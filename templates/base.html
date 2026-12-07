@@ -22,10 +22,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.title }}</title>
   {% if is_page %}
-  {# tell search engines the same page exists in the other languages #}
+  {# --- for search engines and social networks --- #}
+  {% set address = site.url ~ url(page.path) %}
+  {# the official address of this page #}
+  <link rel="canonical" href="{{ address }}">
+  {# the same page in each language, and the one to show to other languages #}
   {% for l in languages %}
   <link rel="alternate" hreflang="{{ l }}" href="{{ site.url }}{{ url(page.path, l) }}">
   {% endfor %}
+  <link rel="alternate" hreflang="x-default" href="{{ site.url }}{{ url(page.path, default_lang) }}">
+  {# the text under the title in Google's results #}
+  <meta name="description" content="{{ page.description }}">
+  {# the card shown when a link to this page is shared (Open Graph, X/Twitter) #}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site.author }}">
+  <meta property="og:title" content="{{ page.title }}">
+  <meta property="og:description" content="{{ page.description }}">
+  <meta property="og:url" content="{{ address }}">
+  <meta property="og:image" content="{{ site.url }}{{ page.image or site.share_image }}">
+  <meta property="og:locale" content="{{ site.locales[lang] }}">
+  {% for l in languages if l != lang %}
+  <meta property="og:locale:alternate" content="{{ site.locales[l] }}">
+  {% endfor %}
+  <meta name="twitter:card" content="summary">
+  {# what the page is about, in a form search engines read (schema.org) #}
+  {% if page.structured %}
+  <script type="application/ld+json">{{ page.structured | tojson }}</script>
+  {% endif %}
+  {% else %}
+  {# 404.html: not a page to show in search results #}
+  <meta name="robots" content="noindex">
   {% endif %}
   <link rel="icon" href="/Website_Logo_Combined.ico" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/Website_Logo_Combined_Dark.ico" media="(prefers-color-scheme: dark)">

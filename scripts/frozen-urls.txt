@@ -56,3 +56,7 @@
 /favicon.svg
 /Website_Logo_Combined.ico
 /Website_Logo_Combined_Dark.ico
+
+# For search engines (since 2.0.1): Google Search Console reads the sitemap
+/sitemap.xml
+/robots.txt

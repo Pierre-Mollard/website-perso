@@ -3,6 +3,7 @@
 name = "braille-snake"
 title = ["braille", "-snake"]  # the second part is drawn in the accent colour
 order = 1  # position in the "Others" menu
+language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/braille-snake"
 accent = "#9ece6a"  # Tokyo Night green
 tags = ["C", "cmake", "terminal", "tmux", "ASCII"]
@@ -15,14 +16,14 @@ subtitle = { en = "A Snake game rendered entirely in Unicode Braille characters,
 kind = "media"
 title = { en = "Screenshot", fr = "Capture d'écran" }
 images = [
-  { file = "braille-snake.png", alt = "braille-snake running in a terminal", caption = { en = "braille-snake — full screen in a tmux pane", fr = "braille-snake — plein écran dans un pane tmux" } },
+  { file = "braille-snake.webp", alt = "braille-snake running in a terminal", caption = { en = "braille-snake — full screen in a tmux pane", fr = "braille-snake — plein écran dans un pane tmux" } },
 ]
 
 [[sections]]
 kind = "media"
 title = { en = "Demo", fr = "Démo" }
 images = [
-  { file = "demo.gif", alt = "braille-snake gameplay demo", caption = { en = "Recorded with `asciinema` + converted to GIF", fr = "Enregistré avec `asciinema` + converti en GIF" } },
+  { file = "demo.webp", alt = "braille-snake gameplay demo", caption = { en = "Recorded with `asciinema` + converted to GIF", fr = "Enregistré avec `asciinema` + converti en GIF" } },
 ]
 
 [[sections]]
@@ -36,7 +37,7 @@ images = [
 kind = "media"
 title = "Configurable"
 images = [
-  { file = "help.png", alt = "braille-snake help function", caption = { en = "braille-snake — cli usage function", fr = "braille-snake — fonction d'utilisation CLI" } },
+  { file = "help.webp", alt = "braille-snake help function", caption = { en = "braille-snake — cli usage function", fr = "braille-snake — fonction d'utilisation CLI" } },
 ]
 
 [[sections]]

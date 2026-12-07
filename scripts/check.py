@@ -12,13 +12,19 @@ every problem if a check fails:
   site points to a file that exists (links to other websites are not fetched);
 - languages: every page exists in every language, and declares the right one
   (<html lang="...">) so browsers and screen readers read it correctly;
-- titles: every page has a <title> (the browser tab, search results).
+- titles: every page has a <title> (the browser tab, search results);
+- search engines: every page (not the redirects) has a description, a
+  canonical link to its own address, a sharing image that exists, valid
+  structured data, and is in sitemap.xml; sitemap.xml lists only pages that
+  exist; robots.txt points to it.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 import tomllib
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
@@ -39,6 +45,11 @@ class PageParser(HTMLParser):
         self.lang: str | None = None
         self.title = ""
         self._in_title = False
+        self.redirect = False  # a <meta http-equiv="refresh"> page
+        self.meta: dict[str, str] = {}  # <meta name/property="..." content="...">
+        self.canonical: str | None = None
+        self.structured: list[str] = []  # <script type="application/ld+json"> contents
+        self._in_structured = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -46,6 +57,13 @@ class PageParser(HTMLParser):
             self.lang = attrs.get("lang")
         if tag == "title":
             self._in_title = True
+        if tag == "meta" and (attrs.get("name") or attrs.get("property")):
+            self.meta[attrs.get("name") or attrs.get("property")] = attrs.get("content") or ""
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonical = attrs.get("href")
+        if tag == "script" and attrs.get("type") == "application/ld+json":
+            self._in_structured = True
+            self.structured.append("")
         for name in ("href", "src"):
             if attrs.get(name):
                 self.links.append(attrs[name])
@@ -53,15 +71,20 @@ class PageParser(HTMLParser):
         if tag == "meta" and (attrs.get("http-equiv") or "").lower() == "refresh":
             _, _, target = (attrs.get("content") or "").partition("url=")
             if target:
+                self.redirect = True
                 self.links.append(target.strip())
 
     def handle_endtag(self, tag):
         if tag == "title":
             self._in_title = False
+        if tag == "script":
+            self._in_structured = False
 
     def handle_data(self, data):
         if self._in_title:
             self.title += data
+        if self._in_structured:
+            self.structured[-1] += data
 
 
 def page_url(file: Path) -> str:
@@ -98,7 +121,11 @@ def main() -> int:
         "internal links": [],
         "languages": [],
         "titles": [],
+        "search engines": [],
     }
+    seo = errors["search engines"]
+    site_url = config["url"]
+    indexable = set()  # full addresses of the real pages
 
     # frozen URLs
     frozen = [
@@ -144,6 +171,37 @@ def main() -> int:
         # titles
         if not parser.title.strip():
             errors["titles"].append(f"{url} has no <title>")
+
+        # search engines: only the real pages (index.html, not a redirect)
+        if url.endswith("/") and not parser.redirect:
+            indexable.add(site_url + url)
+            if not parser.meta.get("description", "").strip():
+                seo.append(f"{url} has no meta description")
+            if parser.canonical != site_url + url:
+                seo.append(f"{url} has canonical {parser.canonical!r}, expected {site_url + url!r}")
+            image = urlsplit(parser.meta.get("og:image", ""))
+            if image.netloc != own_host or not exists(image.path, files):
+                seo.append(f"{url} shares an image that isn't on the site: {parser.meta.get('og:image')!r}")
+            for block in parser.structured:
+                try:
+                    json.loads(block)
+                except json.JSONDecodeError as e:
+                    seo.append(f"{url} has invalid structured data: {e}")
+
+    # sitemap.xml: exactly the real pages; robots.txt points to it
+    sitemap = SITE / "sitemap.xml"
+    if not sitemap.exists():
+        seo.append("no sitemap.xml")
+    else:
+        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        listed = {loc.text for loc in ET.parse(sitemap).getroot().findall("s:url/s:loc", ns)}
+        for missing in sorted(indexable - listed):
+            seo.append(f"{missing} is not in sitemap.xml")
+        for extra in sorted(listed - indexable):
+            seo.append(f"sitemap.xml lists {extra}, which isn't a page of the site")
+    robots = SITE / "robots.txt"
+    if not robots.exists() or f"Sitemap: {site_url}/sitemap.xml" not in robots.read_text(encoding="utf-8"):
+        seo.append("robots.txt missing or not pointing to the sitemap")
 
     failed = False
     for check, problems in errors.items():

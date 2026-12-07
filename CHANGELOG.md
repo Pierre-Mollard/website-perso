@@ -6,19 +6,29 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-07
+
+### Added
+- Search engines (WEB-37): `sitemap.xml` and `robots.txt`; on every page a
+  description (the text under the title in Google's results), its official
+  address (canonical) and its language versions (with `x-default`), a card
+  for when it is shared (Open Graph), and structured data (schema.org: the
+  home page as a person, each app as a mobile app, each project as source
+  code). Page titles stay short. `scripts/check.py` checks all of it.
+- Glitch effects (WEB-34), in `static/css/glitch.css`: the main titles and
+  the contact logo split into orange and cyan slices for a moment on load
+  and every few seconds; buttons, app cards and app logos glitch on hover.
+  None on the legal pages, and none for visitors who ask for less motion.
+
 ### Changed
 - Tokyo Night theme (WEB-33): orange `#ff9e64` as the main accent (buttons,
   current menu entry), cyan `#2ac3de` for links, code, the `$` prompts and
   every hover effect, Tokyo Night background and text colours, all readable
   (WCAG AA contrast). The project pages use Tokyo Night green
-  (braille-snake) and purple (terminal-anim).
-- The starfield takes its colours from the theme.
-
-### Added
-- Glitch effects (WEB-34), in `static/css/glitch.css`: the main titles and
-  the contact logo split into orange and cyan slices for a moment on load
-  and every few seconds; buttons, app cards and app logos glitch on hover.
-  None on the legal pages, and none for visitors who ask for less motion.
+  (braille-snake) and purple (terminal-anim). The starfield takes its
+  colours from the theme.
+- Project screenshots and the braille-snake demo in WebP: 2.6 MB of images
+  down to 0.7 MB, same look (`tmux.gif` stays a GIF: WebP wasn't smaller).
 
 ### Fixed
 - Content (WEB-35): Check-It's description called the app "TrackIt"; the

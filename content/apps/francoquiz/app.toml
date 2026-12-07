@@ -4,6 +4,8 @@
 name = "FrancoQuiz"
 order = 2  # position in the menu and on the home page
 logo = "logo.png"
+# its kind, for search engines (schema.org applicationCategory)
+category = "EducationalApplication"
 color = "#38BDF8"  # glow of its card on the home page
 store_url = "https://play.google.com/store/apps/details?id=com.creepierre.geolearner"
 subtitle = { en = "Learn & Master French Geography", fr = "Apprenez les départements français" }

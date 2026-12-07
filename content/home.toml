@@ -2,3 +2,9 @@
 name = "Pierre Mollard"
 tagline = { en = "Developer · Bordeaux", fr = "Développeur · Bordeaux" }
 apps_title = { en = "Apps", fr = "Applications" }
+
+# For search engines: the text under the title in Google's results, and who
+# the site is about (structured data).
+description = { en = "Pierre Mollard, developer in Bordeaux: the mobile apps Check-It, FrancoQuiz and NeonCuber, and side projects for the terminal.", fr = "Pierre Mollard, développeur à Bordeaux : les applications mobiles Check-It, FrancoQuiz et NeonCuber, et des projets pour le terminal." }
+job_title = { en = "Developer", fr = "Développeur" }
+city = "Bordeaux"

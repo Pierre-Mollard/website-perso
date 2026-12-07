@@ -3,6 +3,7 @@
 name = "terminal-anim"
 title = ["terminal", "-anim"]  # the second part is drawn in the accent colour
 order = 2  # position in the "Others" menu
+language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/terminal-anim"
 accent = "#bb9af7"  # Tokyo Night purple
 tags = ["C", "cmake", "terminal"]
@@ -12,9 +13,9 @@ subtitle = { en = "A C library to draw in the terminal, with no dependencies. In
 kind = "media"
 title = { en = "Screenshots", fr = "Captures d'écran" }
 images = [
-  { file = "shapes.png", alt = "terminal-anim drawing shapes", caption = "shapes" },
-  { file = "lines.png", alt = "terminal-anim drawing lines", caption = "lines" },
-  { file = "game.png", alt = "a game drawn with terminal-anim", caption = "game" },
+  { file = "shapes.webp", alt = "terminal-anim drawing shapes", caption = "shapes" },
+  { file = "lines.webp", alt = "terminal-anim drawing lines", caption = "lines" },
+  { file = "game.webp", alt = "a game drawn with terminal-anim", caption = "game" },
 ]
 
 [[sections]]

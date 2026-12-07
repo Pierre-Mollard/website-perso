@@ -64,8 +64,12 @@ class Page:
     path: str
     lang: str
     template: str
-    title: str
+    title: str  # the browser tab: keep it short
     context: dict = field(default_factory=dict)
+    # for search engines and social networks (see templates/base.html):
+    description: str = ""  # the text under the title in Google's results
+    image: str = ""  # the picture when the page is shared (a site path)
+    structured: dict | None = None  # what the page is about (schema.org JSON-LD)
 
 
 @dataclass
@@ -164,7 +168,7 @@ def load_apps(languages: list[str], doc_names: list[str]) -> list[Entry]:
     for folder in sorted((CONTENT / "apps").glob("*/")):
         rel = folder.relative_to(ROOT)
         data = load_toml(folder / "app.toml")
-        require(data, ["name", "order", "logo", "store_url", "subtitle", "description", "summary"], f"{rel}/app.toml")
+        require(data, ["name", "order", "logo", "category", "store_url", "subtitle", "description", "summary"], f"{rel}/app.toml")
         docs: dict[str, dict[str, Path]] = {}
         for md in sorted(folder.glob("*.md")):
             # "privacy-policy.fr.md" -> ("privacy-policy", "fr")
@@ -191,7 +195,7 @@ def load_projects() -> list[Entry]:
     for folder in sorted((CONTENT / "projects").glob("*/")):
         rel = folder.relative_to(ROOT)
         data = load_toml(folder / "project.toml")
-        require(data, ["name", "title", "order", "github", "accent", "subtitle"], f"{rel}/project.toml")
+        require(data, ["name", "title", "order", "language", "github", "accent", "subtitle"], f"{rel}/project.toml")
         projects.append(Entry(folder.name, folder, f"/others/{folder.name}/", data))
     return sorted(projects, key=lambda project: project.data["order"])
 
@@ -224,7 +228,13 @@ def markdown_inline(text: str) -> Markup:
 # ---------------------------------------------------------------- pages
 
 
-def make_pages(languages, strings, apps, projects, redirects) -> list[Page]:
+def make_pages(site, languages, strings, apps, projects, redirects) -> list[Page]:
+    default = languages[0]
+
+    def address(path: str, lang: str) -> str:
+        """The full address of a page: https://www.pierremollard.com/fr/..."""
+        return site["url"] + ("" if lang == default else f"/{lang}") + path
+
     pages = []
     for lang in languages:
         t = strings[lang]
@@ -233,17 +243,58 @@ def make_pages(languages, strings, apps, projects, redirects) -> list[Page]:
             return localize(value, lang, languages, where)
 
         home = loc(load_toml(CONTENT / "home.toml"), "content/home.toml")
-        pages.append(
-            Page("/", lang, "home.html", home["name"], {"home": home, "starfield": True})
-        )
         contact = loc(load_toml(CONTENT / "contact.toml"), "content/contact.toml")
+        require(home, ["description", "job_title", "city"], "content/home.toml")
+        require(contact, ["meta_description"], "content/contact.toml")
+
+        # who the site is about, for search engines; the apps and projects
+        # point to it as their author
+        person = {
+            "@type": "Person",
+            "@id": site["url"] + "/#person",
+            "name": site["author"],
+            "jobTitle": home["job_title"],
+            "address": {"@type": "PostalAddress", "addressLocality": home["city"]},
+            "url": address("/", lang),
+            "sameAs": [link["url"] for link in contact["links"] if link["url"].startswith("https://")],
+        }
+        author = {"@id": person["@id"]}
+
         pages.append(
-            Page("/contact/", lang, "contact.html", t["nav"]["contact"], {"contact": contact, "starfield": True})
+            Page("/", lang, "home.html", home["name"], {"home": home, "starfield": True},
+                 description=home["description"],
+                 structured={"@context": "https://schema.org", "@graph": [
+                     person,
+                     {"@type": "WebSite", "name": home["name"], "url": address("/", lang), "inLanguage": lang},
+                 ]})
+        )
+        pages.append(
+            Page("/contact/", lang, "contact.html", t["nav"]["contact"], {"contact": contact, "starfield": True},
+                 description=contact["meta_description"],
+                 structured={"@context": "https://schema.org", "@type": "ContactPage",
+                             "url": address("/contact/", lang), "about": person})
         )
         for app in apps:
             data = loc(app.data, f"content/apps/{app.slug}/app.toml")
+            path = f"{app.base}{app.slug}/"
+            logo = app.file_url(data["logo"])
             pages.append(
-                Page(f"{app.base}{app.slug}/", lang, "app.html", app.name, {"app": app, "data": data})
+                Page(path, lang, "app.html", app.name, {"app": app, "data": data},
+                     description=f"{data['subtitle']}. {data['summary']}",
+                     image=logo,
+                     structured={
+                         "@context": "https://schema.org",
+                         "@type": "MobileApplication",
+                         "name": app.name,
+                         "description": data["description"],
+                         "url": address(path, lang),
+                         "image": site["url"] + logo,
+                         "operatingSystem": "Android",
+                         "applicationCategory": data["category"],
+                         "downloadUrl": data["store_url"],
+                         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+                         "author": author,
+                     })
             )
             for doc, files in app.docs.items():
                 html = render_markdown(files[lang].read_text(encoding="utf-8"))
@@ -254,17 +305,57 @@ def make_pages(languages, strings, apps, projects, redirects) -> list[Page]:
                         "doc.html",
                         f"{t['docs'][doc]} · {app.name}",
                         {"app": app, "doc": doc, "html": html},
+                        description=t["doc_description"].format(doc=t["docs"][doc], app=app.name),
+                        image=logo,
                     )
                 )
         for project in projects:
             data = loc(project.data, f"content/projects/{project.slug}/project.toml")
             pages.append(
                 Page(project.base, lang, "project.html", project.name,
-                     {"project": project, "data": data, "starfield": True})
+                     {"project": project, "data": data, "starfield": True},
+                     description=data["subtitle"],
+                     structured={
+                         "@context": "https://schema.org",
+                         "@type": "SoftwareSourceCode",
+                         "name": project.name,
+                         "description": data["subtitle"],
+                         "url": address(project.base, lang),
+                         "codeRepository": data["github"],
+                         "programmingLanguage": data["language"],
+                         "author": author,
+                     })
             )
         for old, new in redirects.items():
             pages.append(Page(old, lang, "redirect.html", new, {"target": new}))
     return pages
+
+
+def make_sitemap(site, languages, pages: list[Page]) -> str:
+    """sitemap.xml: every real page (not the redirects), each with the
+    address of its other language versions, so search engines find them all
+    and know they are translations of each other."""
+    default = languages[0]
+
+    def address(path, lang):
+        return site["url"] + ("" if lang == default else f"/{lang}") + path
+
+    paths = list(dict.fromkeys(p.path for p in pages if p.template != "redirect.html"))
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+        '        xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ]
+    for path in paths:
+        for lang in languages:
+            lines.append("  <url>")
+            lines.append(f"    <loc>{address(path, lang)}</loc>")
+            for other in languages:
+                lines.append(f'    <xhtml:link rel="alternate" hreflang="{other}" href="{address(path, other)}"/>')
+            lines.append(f'    <xhtml:link rel="alternate" hreflang="x-default" href="{address(path, default)}"/>')
+            lines.append("  </url>")
+    lines.append("</urlset>")
+    return "\n".join(lines) + "\n"
 
 
 def make_nav(apps: list[Entry], projects: list[Entry]) -> list[dict]:
@@ -325,7 +416,7 @@ def main() -> int:
         apps = load_apps(languages, list(strings[default]["docs"]))
         projects = load_projects()
         redirects = load_toml(CONTENT / "redirects.toml")
-        pages = make_pages(languages, strings, apps, projects, redirects)
+        pages = make_pages(site, languages, strings, apps, projects, redirects)
         check_paths(pages)
     except BuildError as e:
         print(f"build failed: {e}", file=sys.stderr)
@@ -394,6 +485,12 @@ def main() -> int:
         # every language, so it carries both
         not_found = Page("/404.html", default, "404.html", "404")
         (out / "404.html").write_text(render("404.html", not_found, all_strings=strings), encoding="utf-8")
+        # for search engines: the list of pages, and where to find it
+        (out / "sitemap.xml").write_text(make_sitemap(site, languages, pages), encoding="utf-8")
+        (out / "robots.txt").write_text(
+            f"# Every page may be indexed; the list of pages:\nUser-agent: *\nAllow: /\n\nSitemap: {site['url']}/sitemap.xml\n",
+            encoding="utf-8",
+        )
     except BuildError as e:
         print(f"build failed: {e}", file=sys.stderr)
         shutil.rmtree(out)

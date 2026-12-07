@@ -4,6 +4,8 @@
 name = "Check-It"
 order = 1  # position in the menu and on the home page
 logo = "logo.png"
+# its kind, for search engines (schema.org applicationCategory)
+category = "LifestyleApplication"
 color = "#F9E79F"  # glow of its card on the home page
 store_url = "https://play.google.com/store/apps/details?id=com.creepierre.risearc"
 subtitle = { en = "Habit Logger & Tracker", fr = "Journal & Suiveur d'objectifs" }

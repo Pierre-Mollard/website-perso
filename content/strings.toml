@@ -15,6 +15,8 @@ open_on_github = "Open on GitHub →"
 contribute = "Want to try it or contribute?"
 not_found = "This page doesn't exist."
 switch_language = "Version française"
+# a legal page's description for search engines: "Privacy Policy of the Check-It app..."
+doc_description = "{doc} of the {app} app, by Pierre Mollard."
 
 [en.nav]
 home = "Home"
@@ -40,6 +42,7 @@ open_on_github = "Ouvrir sur GitHub →"
 contribute = "Envie d'essayer ou de contribuer ?"
 not_found = "Cette page n'existe pas."
 switch_language = "English version"
+doc_description = "{doc} de l'application {app}, par Pierre Mollard."
 
 [fr.nav]
 home = "Accueil"

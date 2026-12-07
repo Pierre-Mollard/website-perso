@@ -1,6 +1,8 @@
 # The contact page (/contact/).
 title = { en = "Contact Me", fr = "Me Contacter" }
 image = "/images/contact.png"
+# for search engines: the text under the title in Google's results
+meta_description = { en = "Contact Pierre Mollard, developer in Bordeaux: email, GitHub and Google Play.", fr = "Contacter Pierre Mollard, développeur à Bordeaux : e-mail, GitHub et Google Play." }
 description = { en = "Feel free to reach out for collaborations, questions, or just to say hi!", fr = "N'hésitez pas à me contacter pour une collaboration, une question ou simplement pour dire bonjour !" }
 footer = { en = "I'll do my best to get back to you quickly. Thanks for stopping by!", fr = "Je ferai de mon mieux pour vous répondre rapidement. Merci de votre visite !" }
 

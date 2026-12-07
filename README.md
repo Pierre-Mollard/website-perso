@@ -61,7 +61,9 @@ every publish) fails if:
   sites link to them: never remove a line, redirect instead
   (`content/redirects.toml`);
 - a link between pages of the site leads nowhere;
-- a page is missing in one language, or has no title.
+- a page is missing in one language, or has no title;
+- a page lacks what search engines need: a description, a canonical link,
+  a sharing image, valid structured data, an entry in `sitemap.xml`.
 
 ## Publish
 
