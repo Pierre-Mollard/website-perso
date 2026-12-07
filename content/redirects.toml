@@ -1,0 +1,10 @@
+# Old URLs that only send the visitor elsewhere (scripts/frozen-urls.txt keeps them
+# alive). Written once without the language prefix: scripts/build.py makes
+# one redirect page per language (/check-it/ and /fr/check-it/).
+#
+#   "old path" = "new path"
+
+"/check-it/" = "/check-it/check-it/"
+"/francoquiz/" = "/francoquiz/francoquiz/"
+"/neoncuber/" = "/neoncuber/neoncuber/"
+"/others/" = "/others/braille-snake/"

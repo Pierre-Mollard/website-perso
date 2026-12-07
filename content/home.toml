@@ -1,0 +1,4 @@
+# The home page (/). The apps shown come from content/apps/.
+name = "Pierre Mollard"
+tagline = { en = "Developer · Bordeaux", fr = "Développeur · Bordeaux" }
+apps_title = { en = "Apps", fr = "Applications" }

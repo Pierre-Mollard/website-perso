@@ -1,0 +1,9 @@
+# Python packages for scripts/build.py and scripts/check.py.
+# Exact versions so CI and local builds are identical; Dependabot proposes
+# updates (.github/dependabot.yml). Installed by scripts/serve.py into .venv/.
+markdown==3.11.4
+pymdown-extensions==13.1.2  # magiclink: bare URLs and emails become links, like GitHub markdown
+jinja2==3.1.6
+# needed by the packages above
+markupsafe==3.0.4
+pyyaml==6.0.4

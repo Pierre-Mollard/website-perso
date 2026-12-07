@@ -1,0 +1,117 @@
+# Publish the site: on a pushed v* tag (or by hand for a tag that already
+# exists), build the site from that tag, run the same checks as CI, publish it
+# to GitHub Pages (www.pierremollard.com), then create the GitHub release of
+# the tag with its CHANGELOG.md section as notes.
+#
+# Refused before anything is published: a tag that isn't v<version> of
+# pyproject.toml, and a tag without a "## [x.y.z]" section in CHANGELOG.md
+# (every release says what changed).
+#
+# One-time setting on GitHub: Settings -> Environments -> github-pages ->
+# Deployment branches and tags must allow the tag pattern v*, otherwise the
+# publish step is rejected (by default only main may deploy).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish (e.g. v2.0.0)
+        required: true
+
+permissions:
+  contents: read
+
+# one publish at a time, and a publish that started always finishes
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: build + check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - name: Check the tag matches pyproject.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG but pyproject.toml says $version"
+            exit 1
+          fi
+      # the notes are extracted first, so a missing section stops the release
+      # before the build
+      - name: Notes from the CHANGELOG section of the tag
+        run: |
+          awk -v v="${TAG#v}" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { next }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::no '## [${TAG#v}]' section (or an empty one) in CHANGELOG.md"
+            exit 1
+          fi
+          cat notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: pyproject.toml
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: python scripts/build.py
+      - run: python scripts/check.py
+      # the site handed to Pages as an artifact: nothing is committed
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  publish:
+    name: publish to Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # the release is created only once the site is live
+  release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+      - name: Create the release, or update its notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag \
+              --title "pierremollard.com $TAG" --notes-file notes.md
+          fi

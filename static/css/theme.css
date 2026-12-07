@@ -1,0 +1,48 @@
+/*
+  Theme: every colour and font of the site, and nothing else.
+  The pages only use these variables (var(--name)), so changing the look of
+  the whole site means changing this file only.
+
+  Current theme: the braille-snake "dev style" (dark slate, monospace).
+  Planned next (see WEB-32): Tokyo Night with orange #ff9e64 and cyan #2ac3de.
+*/
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --bg: #090a0f;
+  --bg-glow: #1b2735;                      /* bottom of the starfield pages' gradient */
+  --bg-header: rgba(9, 10, 15, 0.85);
+  --bg-panel: rgba(255, 255, 255, 0.03);
+  --bg-code: #090d13;
+  --bg-code-bar: #161b22;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.2);
+
+  /* text */
+  --text: #cbd5e1;
+  --text-strong: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
+
+  /* the accent: links, buttons, tags, the current menu entry.
+     A page can change it (a project page uses its own colour) */
+  --accent: #86efac;
+  --on-accent: #0f172a;                    /* text on an accent background */
+
+  /* terminal window buttons */
+  --dot-red: #ff5f57;
+  --dot-yellow: #febc2e;
+  --dot-green: #28c840;
+
+  /* fonts: system fonts only, nothing to download */
+  --font-mono: ui-monospace, "JetBrains Mono", "Fira Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* shades of the accent, computed from it wherever it is set */
+:root, .project {
+  --accent-hover: color-mix(in srgb, var(--accent) 65%, white);
+  --accent-subtle: color-mix(in srgb, var(--accent) 8%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 35%, transparent);
+}

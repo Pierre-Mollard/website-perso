@@ -1,0 +1,43 @@
+# Checks only: build the site and run the checks (links, frozen URLs, legal
+# text) on every push to main and every pull request. Nothing is published:
+# publishing happens only on a v* tag (release.yml), so main can hold
+# unfinished work without touching the live site.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push on the same branch cancels the older run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build + check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # the Python version comes from pyproject.toml, the same one used locally
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: pyproject.toml
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      # content + templates -> site/
+      - run: python scripts/build.py
+      - run: python scripts/check.py
+      # the built site, downloadable from the run's page to look at without
+      # building it locally (kept 7 days)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site
+          retention-days: 7

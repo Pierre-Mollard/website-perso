@@ -1,0 +1,27 @@
+# terminal-anim: the page /others/terminal-anim/. The images of this folder
+# are published next to it. Work in progress: the page is short on purpose.
+name = "terminal-anim"
+title = ["terminal", "-anim"]  # the second part is drawn in the accent colour
+order = 2  # position in the "Others" menu
+github = "https://github.com/Pierre-Mollard/terminal-anim"
+accent = "#c084fc"
+tags = ["C", "cmake", "terminal"]
+subtitle = { en = "TBD, not finished, library to draw in the terminal (no deps)", fr = "En cours, pas terminé : bibliothèque pour dessiner dans le terminal (sans dépendances)" }
+
+[[sections]]
+kind = "media"
+title = { en = "Screenshots", fr = "Captures d'écran" }
+images = [
+  { file = "shapes.png", alt = "terminal-anim drawing shapes", caption = "shapes" },
+  { file = "lines.png", alt = "terminal-anim drawing lines", caption = "lines" },
+  { file = "game.png", alt = "a game drawn with terminal-anim", caption = "game" },
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "⚙", name = "C99", text = { en = "Language", fr = "Langage" } },
+  { icon = "🖥", name = "Terminal", text = "Custom TUI rendering" },
+  { icon = "⚙", name = "cmake", text = { en = "Build chain", fr = "Chaîne de compilation" } },
+]

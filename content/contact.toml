@@ -1,0 +1,21 @@
+# The contact page (/contact/).
+title = { en = "Contact Me", fr = "Me Contacter" }
+image = "/images/contact.png"
+description = { en = "Feel free to reach out for collaborations, questions, or just to say hi!", fr = "N'hésitez pas à me contacter pour une collaboration, une question ou simplement pour dire bonjour !" }
+footer = { en = "I'll do my best to get back to you quickly. Thanks for stopping by!", fr = "Je ferai de mon mieux pour vous répondre rapidement. Merci de votre visite !" }
+
+# The list of ways to reach me, in this order.
+[[links]]
+label = "Email"
+text = "pierre.mollard@proton.me"
+url = "mailto:pierre.mollard@proton.me"
+
+[[links]]
+label = "GitHub"
+text = "github.com/Pierre-Mollard"
+url = "https://github.com/Pierre-Mollard"
+
+[[links]]
+label = "Google Play Developer"
+text = "Google Play"
+url = "https://play.google.com/store/apps/dev?id=5497322522671187431"

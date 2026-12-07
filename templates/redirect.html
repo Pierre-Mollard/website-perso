@@ -1,0 +1,19 @@
+{#
+  An old URL that sends the visitor to its new place (content/redirects.toml).
+  GitHub Pages can't send real HTTP redirects, so the page does it itself:
+  the <meta refresh> tag moves the browser at once, the link is for the rare
+  browser that doesn't, and "canonical" tells search engines the real page.
+#}
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ t.redirecting }} {{ url(target) }}</title>
+  <link rel="canonical" href="{{ site.url }}{{ url(target) }}">
+  <meta http-equiv="refresh" content="0; url={{ url(target) }}">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+  <p>{{ t.redirecting }} <a href="{{ url(target) }}">{{ url(target) }}</a></p>
+</body>
+</html>

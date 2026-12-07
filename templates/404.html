@@ -1,0 +1,13 @@
+{#
+  The page GitHub Pages shows for an unknown address (site/404.html). There
+  is one for the whole site, so it speaks every language.
+#}
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>404</h1>
+  {% for l in languages %}
+  <p lang="{{ l }}">{{ all_strings[l].not_found }} <a href="{{ url('/', l) }}">{{ all_strings[l].back_home }}</a></p>
+  {% endfor %}
+</section>
+{% endblock %}

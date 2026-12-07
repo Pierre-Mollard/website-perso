@@ -1,0 +1,15 @@
+{#
+  A legal document of an app (privacy policy, terms, delete account): its
+  markdown, turned into HTML by scripts/build.py, shown as is.
+#}
+{% extends "base.html" %}
+{% block content %}
+{% include "_section_nav.html" %}
+<article class="doc">
+  {{ html | safe }}
+</article>
+<p class="doc-actions">
+  <a class="btn-ghost" href="{{ url('/') }}">{{ t.back_home }}</a>
+  <a class="btn-ghost" href="#top" aria-label="{{ t.back_to_top }}">↑</a>
+</p>
+{% endblock %}

@@ -1,0 +1,19 @@
+{#
+  The contact page: content/contact.toml.
+#}
+{% extends "base.html" %}
+{% block content %}
+<section class="contact">
+  <img class="contact-image" src="{{ contact.image }}" alt="" width="256" height="256">
+  <div>
+    <h1 class="section-heading"><span class="prompt">$</span> {{ contact.title }}</h1>
+    <p>{{ contact.description }}</p>
+    <ul class="contact-links">
+      {% for link in contact.links %}
+      <li><strong>{{ link.label }}:</strong> <a href="{{ link.url }}"{% if not link.url.startswith('mailto:') %} target="_blank" rel="noopener"{% endif %}>{{ link.text }}</a></li>
+      {% endfor %}
+    </ul>
+    <p class="contact-footer">{{ contact.footer }}</p>
+  </div>
+</section>
+{% endblock %}

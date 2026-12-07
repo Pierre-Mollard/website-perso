@@ -1,0 +1,18 @@
+{#
+  An app's presentation page (/check-it/check-it/): content/apps/<app>/app.toml.
+  data = that file with the texts in the page's language.
+#}
+{% extends "base.html" %}
+{% block content %}
+{% include "_section_nav.html" %}
+<section class="app-hero">
+  <img class="app-logo" src="{{ app.file_url(data.logo) }}" alt="{{ app.name }}" width="128" height="128">
+  <h1>{{ app.name }}</h1>
+  <p class="app-subtitle">{{ data.subtitle }}</p>
+  <p class="app-description">{{ data.description }}</p>
+  <p class="buttons">
+    <a class="btn-primary" href="{{ data.store_url }}" target="_blank" rel="noopener">{{ t.download }}</a>
+    <a class="btn-ghost" href="{{ url('/') }}">{{ t.back_home }}</a>
+  </p>
+</section>
+{% endblock %}

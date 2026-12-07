@@ -1,0 +1,25 @@
+{#
+  The home page: content/home.toml, then a card per app (content/apps/).
+#}
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>{{ home.name }}</h1>
+  <p class="tagline">{{ home.tagline }}</p>
+</section>
+<section aria-label="{{ home.apps_title }}">
+  <ul class="app-cards">
+    {% for app, data in localized_apps() %}
+    <li>
+      <a class="app-card" href="{{ url(app.base ~ app.slug ~ '/') }}" style="--glow: {{ data.color }}">
+        <img src="{{ app.file_url(data.logo) }}" alt="" width="96" height="96">
+        <span class="app-card-text">
+          <strong>{{ app.name }}</strong>
+          <span>{{ data.summary }}</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

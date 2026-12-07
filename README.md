@@ -1,53 +1,85 @@
-# Astro Starter Kit: Basics
+# www.pierremollard.com
+
+My website: the legal pages of my apps (privacy policies, terms and
+conditions, account deletion), the apps themselves and my side projects.
+
+Plain HTML, CSS and a little JavaScript, generated from `content/` by a small
+Python script. No framework, nothing to install in the browser.
+
+## Preview
 
 ```sh
-npm create astro@latest -- --template basics
+python3 scripts/serve.py      # then open http://localhost:8000
 ```
 
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/withastro/astro/tree/latest/examples/basics)
-[![Open with CodeSandbox](https://assets.codesandbox.io/github/button-edit-lime.svg)](https://codesandbox.io/p/sandbox/github/withastro/astro/tree/latest/examples/basics)
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/withastro/astro?devcontainer_path=.devcontainer/basics/devcontainer.json)
+The first run creates `.venv/` and installs the Python packages
+(`scripts/requirements.txt`). The site is rebuilt and checked on every saved
+change: refresh the browser to see it. Stop with Ctrl+C.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+## Where things are
 
-![just-the-basics](https://github.com/withastro/astro/assets/2244813/a0a5533c-a856-4198-8470-2d67b1d7c554)
+| Folder | What | Edited by hand |
+|---|---|---|
+| `content/` | everything the site says | yes |
+| `templates/` | the HTML skeleton of each kind of page (Jinja2) | when the layout changes |
+| `static/` | CSS, JavaScript, images, `CNAME`, `app-ads.txt`, icons: copied as is | yes |
+| `scripts/` | build, checks, preview | rarely |
+| `site/` | the built site, what goes online | never (generated, not in git) |
 
-## 🚀 Project Structure
+Inside `content/`:
 
-Inside of your Astro project, you'll see the following folders and files:
+- `site.toml`: address and languages (the first at `/`, the others under `/<lang>/`)
+- `strings.toml`: the interface text (menus, buttons) in each language
+- `home.toml`, `contact.toml`: those two pages
+- `apps/<app>/`: `app.toml` (presentation), the legal documents
+  `<document>.<lang>.md` (`privacy-policy`, `terms-conditions`,
+  `delete-account`) and the images
+- `projects/<project>/`: `project.toml` (the page, section by section) and its images
+- `redirects.toml`: old addresses sent to their new place
 
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src/
-│   ├── layouts/
-│   │   └── Layout.astro
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
+A text that differs by language is written `{ en = "...", fr = "..." }`; the
+build stops if a language is missing.
 
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
+## Common changes
 
-## 🧞 Commands
+- **Edit a legal text**: edit the `.md` file in both languages. Before
+  releasing, `python scripts/compare_live.py` lists what differs from the live
+  site: it should only be what you changed.
+- **Add an app**: a new folder in `content/apps/` with `app.toml`, `logo.png`
+  and its legal documents. The menu, the home page and the pages follow.
+  Add its addresses to `scripts/frozen-urls.txt` once it is online.
+- **Add a project**: a new folder in `content/projects/` with `project.toml`
+  and its images (copy an existing one).
+- **Change the colours or fonts**: `static/css/theme.css` only.
 
-All commands are run from the root of the project, from a terminal:
+## Checks
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+`python scripts/check.py` (run by the preview, by CI on every push and before
+every publish) fails if:
 
-## 👀 Want to learn more?
+- an address of `scripts/frozen-urls.txt` is missing. The stores and other
+  sites link to them: never remove a line, redirect instead
+  (`content/redirects.toml`);
+- a link between pages of the site leads nowhere;
+- a page is missing in one language, or has no title.
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+## Publish
 
+Pushing to `main` builds and checks the site (GitHub Actions, `ci.yml`) but
+publishes nothing. To publish:
 
-## 🍟 Deploy
+1. Bump `version` in `pyproject.toml` (e.g. `2.0.1`).
+2. Move the `[Unreleased]` notes of `CHANGELOG.md` under `## [2.0.1] - <date>`.
+3. Commit, then tag and push: `git tag v2.0.1 && git push origin main v2.0.1`.
 
-**Note: deployment is automated through github automatisation script (workflows) at every commit on main**
+`release.yml` then checks the tag matches `pyproject.toml` and has a
+CHANGELOG section, builds, checks, publishes to GitHub Pages and creates the
+GitHub release. The domain comes from `static/CNAME`.
+
+## Rules of this project
+
+1. Every address the site ever served keeps working (`scripts/frozen-urls.txt`).
+2. Legal texts are never reworded by accident (`scripts/compare_live.py`).
+3. Every change is built and checked before it goes online.
+4. Simple over clever: no web framework, the code is commented.
+5. Each text is written once; menus and languages are generated.

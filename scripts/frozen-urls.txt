@@ -1,0 +1,58 @@
+# Every URL of the site that must keep working (rule 1): app stores and
+# outside pages link to them. scripts/check.py fails the build if one is
+# missing from site/. Never remove a line: point the old URL elsewhere with
+# content/redirects.toml instead.
+#
+# Taken from the live site on 2026-12-07 (Astro version, all answered 200).
+# A path ending in / is a page (served from <path>/index.html), any other
+# path is a file.
+
+# Home and contact
+/
+/contact/
+/fr/
+/fr/contact/
+
+# Check-It (the Play Store listing links the legal pages)
+/check-it/
+/check-it/check-it/
+/check-it/privacy-policy/
+/check-it/terms-conditions/
+/check-it/delete-account/
+/fr/check-it/
+/fr/check-it/check-it/
+/fr/check-it/privacy-policy/
+/fr/check-it/terms-conditions/
+/fr/check-it/delete-account/
+
+# FrancoQuiz
+/francoquiz/
+/francoquiz/francoquiz/
+/francoquiz/privacy-policy/
+/francoquiz/terms-conditions/
+/fr/francoquiz/
+/fr/francoquiz/francoquiz/
+/fr/francoquiz/privacy-policy/
+/fr/francoquiz/terms-conditions/
+
+# NeonCuber
+/neoncuber/
+/neoncuber/neoncuber/
+/neoncuber/privacy-policy/
+/neoncuber/terms-conditions/
+/fr/neoncuber/
+/fr/neoncuber/neoncuber/
+/fr/neoncuber/privacy-policy/
+/fr/neoncuber/terms-conditions/
+
+# Others
+/others/
+/others/braille-snake/
+/fr/others/
+/fr/others/braille-snake/
+
+# Files at the root: app-ads.txt is read by AdMob, the icons by browsers
+/app-ads.txt
+/favicon.svg
+/Website_Logo_Combined.ico
+/Website_Logo_Combined_Dark.ico

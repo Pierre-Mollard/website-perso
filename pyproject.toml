@@ -1,0 +1,15 @@
+# The project's identity card, read by tools (like Cargo.toml for Rust).
+# Nothing is packaged or installed from it: the site is built by
+# scripts/build.py.
+
+[project]
+name = "website-perso"
+description = "www.pierremollard.com: the apps' legal pages, the apps and side projects"
+# The site's version. A release is a git tag v<version> (e.g. v2.0.0):
+# release.yml refuses a tag that doesn't match this line or that has no
+# section in CHANGELOG.md, so bump both before tagging.
+version = "2.0.0"
+# The Python used locally and by CI (GitHub's setup-python reads this line).
+requires-python = "==3.12.*"
+# The packages and their exact versions are in scripts/requirements.txt (pip and
+# Dependabot read it directly).

@@ -1,0 +1,12 @@
+# NeonCuber. Pages: /neoncuber/neoncuber/ (presentation, from this file) and
+# one per legal document: the <document>.<lang>.md files of this folder.
+# The images of this folder are published next to them.
+name = "NeonCuber"
+order = 3  # position in the menu and on the home page
+logo = "logo.png"
+color = "#0C0059"  # glow of its card on the home page
+store_url = "https://play.google.com/store/apps/details?id=com.creepierre.neoncuber"
+subtitle = { en = "3D Puzzle Matching Game", fr = "Jeu de puzzle d'association 3D" }
+# the card on the home page
+summary = { en = "A Rubik's Cube-like game where you match identical colors.", fr = "Jeu inspiré du Rubik's Cube où il faut associer les couleurs identiques." }
+description = { en = "NeonCuber is a fusion of the classic Rubik's Cube logic with modern match-3 games like Candy Crush. Slide, rotate, and match colors as you navigate vibrant 3D shapes made of interconnected cubes. Each puzzle is filled with glowing neon hues and fresh challenges. Every level introduces new combinations and patterns to solve: matching identical faces, triggering chain reactions, racing against timers, earning score multipliers, and more.", fr = "NeonCuber propose une fusion entre la logique du Rubik's Cube classique et les jeux de match comme Candy Crush. Faites pivoter et associez des couleurs en explorant des formes 3D composées de cubes interconnectés. Chaque puzzle est composé de couleurs néon lumineuses et de nouveaux défis. À chaque niveau, découvrez des combinaisons différentes à résoudre, des faces à associer, réactions en chaîne, défis chronométrés, multiplicateurs de score, et bien plus encore." }

@@ -1,0 +1,14 @@
+{#
+  The menu of the section the page is in: an app's presentation and legal
+  documents, or the list of projects of "Others". Included by app.html,
+  doc.html and project.html.
+#}
+{% for item in nav if page.path.startswith(item.section) %}
+<nav class="section-nav" aria-label="{{ item.label if item.label is defined else tr(item.key) }}">
+  <ul>
+    {% for child in item.children %}
+    <li><a href="{{ url(child.path) }}"{% if child.path == page.path %} aria-current="page"{% endif %}>{{ child.label if child.label is defined else tr(child.key) }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+{% endfor %}

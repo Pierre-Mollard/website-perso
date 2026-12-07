@@ -1,0 +1,9 @@
+# Site-wide settings, read by scripts/build.py.
+
+url = "https://www.pierremollard.com"
+author = "Pierre Mollard"
+
+# The first language is served at the root (/), the others under /<lang>/
+# (e.g. /fr/). Every language needs its section in strings.toml and a .md
+# file for each legal document.
+languages = ["en", "fr"]

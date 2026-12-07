@@ -1,0 +1,72 @@
+{#
+  A side project's page (/others/braille-snake/): content/projects/<project>/project.toml.
+  data = that file with the texts in the page's language. Each [[sections]]
+  entry is drawn by its kind: media, features, terminal, stack.
+#}
+{% extends "base.html" %}
+{% block content %}
+{% include "_section_nav.html" %}
+<div class="project" style="--accent: {{ data.accent }}">
+
+  <section class="project-hero">
+    <ul class="tags">
+      {% for tag in data.tags %}<li>{{ tag }}</li>{% endfor %}
+    </ul>
+    <h1>{{ data.title[0] }}<span class="accent">{{ data.title[1] }}</span></h1>
+    <p class="project-subtitle">{{ data.subtitle }}</p>
+    <p class="buttons">
+      <a class="btn-primary" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
+      {% if data.sections and data.sections[0].kind == 'media' %}
+      <a class="btn-ghost" href="#demo">{{ t.see_demo }}</a>
+      {% endif %}
+    </p>
+  </section>
+
+  {% for section in data.sections %}
+  <section class="project-section"{% if loop.first %} id="demo"{% endif %}>
+    <h2 class="section-heading"><span class="prompt">$</span> {{ section.title }}</h2>
+
+    {% if section.kind == 'media' %}
+    {% for image in section.images %}
+    <figure class="frame">
+      <img src="{{ project.file_url(image.file) }}" alt="{{ image.alt }}" loading="lazy">
+      {% if image.caption is defined %}<figcaption>{{ image.caption | md }}</figcaption>{% endif %}
+    </figure>
+    {% endfor %}
+
+    {% elif section.kind == 'features' %}
+    <ul class="features">
+      {% for item in section['items'] %}<li>{{ item | md }}</li>{% endfor %}
+    </ul>
+
+    {% elif section.kind == 'terminal' %}
+    <div class="terminal">
+      <div class="terminal-bar"><span></span><span></span><span></span><em>{{ section.window }}</em></div>
+      {# a line: "" blank, "# ..." comment, "command", or [command, argument] #}
+      <pre><code>
+      {%- for line in section.lines -%}
+        {%- if line == '' %}
+        {%- elif line is string and line.startswith('#') %}<span class="comment">{{ line }}</span>
+        {%- elif line is string %}<span class="command">{{ line }}</span>
+        {%- else %}<span class="command">{{ line[0] }}</span> {{ line[1] }}
+        {%- endif %}{% if not loop.last %}{{ '\n' }}{% endif %}
+      {%- endfor -%}
+      </code></pre>
+    </div>
+
+    {% elif section.kind == 'stack' %}
+    <ul class="stack">
+      {% for card in section.cards %}
+      <li><span class="stack-icon">{{ card.icon }}</span><strong>{{ card.name }}</strong><span>{{ card.text }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <section class="project-cta">
+    <p>{{ t.contribute }}</p>
+    <a class="btn-primary" href="{{ data.github }}" target="_blank" rel="noopener">{{ t.open_on_github }}</a>
+  </section>
+</div>
+{% endblock %}

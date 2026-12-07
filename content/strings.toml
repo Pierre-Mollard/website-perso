@@ -1,0 +1,54 @@
+# Interface text (menus, buttons...), one section per language of site.toml.
+# A key missing from one language stops the build, so no page ends up
+# half-translated. Templates use them as {{ t.key }} or {{ t.section.key }}.
+# Page content (apps, projects, home, contact) is in their own .toml files.
+
+[en]
+back_home = "Back Home"
+back_to_top = "Back to top"
+copyright = "© {year} Pierre Mollard. All rights reserved."
+redirecting = "Redirecting to"
+download = "Download on Google Play"
+view_on_github = "View on GitHub"
+see_demo = "See demo ↓"
+open_on_github = "Open on GitHub →"
+contribute = "Want to try it or contribute?"
+not_found = "This page doesn't exist."
+switch_language = "Version française"
+
+[en.nav]
+home = "Home"
+others = "Others"
+contact = "Contact"
+presentation = "Presentation"
+menu = "Menu"
+
+[en.docs]
+privacy-policy = "Privacy Policy"
+terms-conditions = "Terms & Conditions"
+delete-account = "Delete Account"
+
+[fr]
+back_home = "Retour Accueil"
+back_to_top = "Haut de page"
+copyright = "© {year} Pierre Mollard. Tous droits réservés."
+redirecting = "Redirection vers"
+download = "Télécharger avec Google Play"
+view_on_github = "Voir sur GitHub"
+see_demo = "Voir démo ↓"
+open_on_github = "Ouvrir sur GitHub →"
+contribute = "Envie d'essayer ou de contribuer ?"
+not_found = "Cette page n'existe pas."
+switch_language = "English version"
+
+[fr.nav]
+home = "Accueil"
+others = "Autres"
+contact = "Contact"
+presentation = "Présentation"
+menu = "Menu"
+
+[fr.docs]
+privacy-policy = "Politique de Confidentialité"
+terms-conditions = "Conditions Générales"
+delete-account = "Supprimer votre compte"

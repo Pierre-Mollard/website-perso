@@ -1,0 +1,81 @@
+{#
+  The frame of every page: <head>, header with the menu, footer.
+  A page template starts with {% extends "base.html" %} and fills
+  {% block content %}.
+
+  Available in every template (set by scripts/build.py):
+    page      the page: page.path (URL without language), page.lang, page.title
+    t         the strings of the page's language (content/strings.toml)
+    tr(key)   a string by name: tr("nav.home")
+    url(path) a path in the page's language: url("/contact/") -> /fr/contact/
+    url(path, lang) the same path in another language
+    nav       the menu entries; apps, projects; site, languages, year
+    md        filter: a one-line markdown text as HTML ({{ text | md }})
+    starfield true on the pages with the animated star background
+#}
+{# a real page (".../") exists in every language; 404.html doesn't #}
+{% set is_page = page.path.endswith('/') %}
+<!DOCTYPE html>
+<html lang="{{ lang }}" data-langs="{{ languages | join(' ') }}" data-default-lang="{{ default_lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title }}</title>
+  {% if is_page %}
+  {# tell search engines the same page exists in the other languages #}
+  {% for l in languages %}
+  <link rel="alternate" hreflang="{{ l }}" href="{{ site.url }}{{ url(page.path, l) }}">
+  {% endfor %}
+  {% endif %}
+  <link rel="icon" href="/Website_Logo_Combined.ico" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="/Website_Logo_Combined_Dark.ico" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/site.css">
+  {# not deferred: on the home page it may switch language before drawing #}
+  <script src="/js/lang.js"></script>
+</head>
+<body id="top"{% if starfield %} class="has-starfield"{% endif %}>
+  {% if starfield %}
+  {# the animated background (static/js/starfield.js); still for visitors who ask for less motion #}
+  <canvas id="starfield" aria-hidden="true"></canvas>
+  <script src="/js/starfield.js" defer></script>
+  {% endif %}
+
+  <header class="site-header">
+    <div class="header-bar">
+      <a class="brand" href="{{ url('/') }}" aria-label="{{ t.nav.home }}">
+        <img src="/images/logo.png" alt="" width="32" height="32">
+      </a>
+      {# on a narrow screen the menu scrolls sideways instead of wrapping #}
+      <nav class="main-nav" aria-label="{{ t.nav.menu }}">
+        <ul>
+          <li><a href="{{ url('/') }}"{% if page.path == '/' %} aria-current="page"{% endif %}>{{ t.nav.home }}</a></li>
+          {% for item in nav %}
+          {# aria-current marks the section the visitor is in (styled in site.css) #}
+          <li><a href="{{ url(item.path) }}"{% if page.path.startswith(item.section) %} aria-current="true"{% endif %}>{{ item.label if item.label is defined else tr(item.key) }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      <div class="header-end">
+        {% if is_page %}
+        {# the same page in each other language; lang.js remembers the click #}
+        {% for l in languages if l != lang %}
+        <a class="lang-switch" href="{{ url(page.path, l) }}" hreflang="{{ l }}" lang="{{ l }}" data-lang="{{ l }}" title="{{ t.switch_language }}">{{ l | upper }}</a>
+        {% endfor %}
+        {% endif %}
+        <a class="avatar" href="{{ url('/contact/') }}" title="{{ t.nav.contact }}"{% if page.path == '/contact/' %} aria-current="page"{% endif %}>
+          <img src="/images/me.jpg" alt="{{ t.nav.contact }}" width="32" height="32">
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    {{ t.copyright.format(year=year) }}
+  </footer>
+</body>
+</html>
