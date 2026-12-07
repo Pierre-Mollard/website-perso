@@ -32,7 +32,7 @@ Seules des données agrégées et anonymisées sont périodiquement transmises �
 Veuillez noter que l’Application utilise des services tiers ayant leur propre Politique de Confidentialité concernant la gestion des données. Voici les liens vers les Politiques de Confidentialité des fournisseurs tiers utilisés par l’Application :
 
 - [AdMob](https://support.google.com/admob/answer/6128543?hl=en)
-- [Unity](https://unity3d.com/legal/privacy-policy)
+- [Unity](https://unity.com/legal/privacy-policy)
 
 Le Fournisseur de Services peut divulguer les Informations Fournies par l’Utilisateur et les Informations Collectées Automatiquement :
 

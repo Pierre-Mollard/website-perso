@@ -24,14 +24,14 @@ body {
 
 img { max-width: 100%; height: auto; }
 
-a { color: var(--accent); }
-a:hover { color: var(--accent-hover); }
+a { color: var(--link); }
+a:hover { color: var(--link-hover); }
 
 code {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  color: var(--accent);
-  background: var(--accent-subtle);
+  color: var(--code);
+  background: color-mix(in srgb, var(--code) 10%, transparent);
   padding: 0.1em 0.35em;
   border-radius: 3px;
 }
@@ -87,8 +87,8 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .main-nav::-webkit-scrollbar { display: none; }
 .main-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 1.25rem; white-space: nowrap; }
 .main-nav a { color: var(--text-muted); text-decoration: none; }
-.main-nav a:hover { color: var(--accent); }
 .main-nav a[aria-current] { color: var(--accent); }
+.main-nav a:hover { color: var(--hover); }
 
 .header-end { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 .lang-switch {
@@ -98,10 +98,11 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   border-radius: 4px;
   padding: 0.1rem 0.4rem;
 }
-.lang-switch:hover { color: var(--accent); border-color: var(--accent-border); }
+.lang-switch:hover { color: var(--hover); border-color: var(--hover-border); }
 .avatar { display: flex; border-radius: 50%; outline: 2px solid transparent; outline-offset: 1px; }
 .avatar img { display: block; width: 32px; height: 32px; border-radius: 50%; }
-.avatar:hover, .avatar[aria-current] { outline-color: var(--accent); }
+.avatar[aria-current] { outline-color: var(--accent); }
+.avatar:hover { outline-color: var(--hover); }
 
 /* ---------------------------------------------------------------- footer */
 
@@ -128,8 +129,8 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   border-bottom: 1px solid var(--border);
 }
 .section-nav a { color: var(--text-muted); text-decoration: none; }
-.section-nav a:hover { color: var(--accent); }
 .section-nav a[aria-current] { color: var(--accent); }
+.section-nav a:hover { color: var(--hover); }
 .section-nav a[aria-current]::before { content: "> "; }
 
 .buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; }
@@ -146,9 +147,9 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 .btn-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+.btn-primary:hover { background: var(--hover); color: var(--on-hover); }
 .btn-ghost { border: 1px solid var(--border-strong); color: var(--text); }
-.btn-ghost:hover { border-color: var(--accent-border); color: var(--accent); }
+.btn-ghost:hover { border-color: var(--hover-border); color: var(--hover); }
 
 /* "$ title" headings */
 .section-heading {
@@ -160,7 +161,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   color: var(--text-faint);
   margin: 0 0 1rem;
 }
-.prompt { color: var(--accent); }
+.prompt { color: var(--prompt); }
 
 /* ---------------------------------------------------------------- home */
 
@@ -208,7 +209,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .app-card img { width: 96px; height: 96px; border-radius: 20px; transition: box-shadow 200ms ease; }
 .app-card strong { display: block; font-family: var(--font-mono); font-size: 1.1rem; color: var(--text-strong); }
 .app-card-text span { font-size: 0.9rem; color: var(--text-muted); }
-.app-card:hover { border-color: var(--accent-border); transform: translateY(-2px); color: var(--text); }
+.app-card:hover { border-color: var(--hover-border); transform: translateY(-2px); color: var(--text); }
 .app-card:hover img { box-shadow: 0 0 10px 2px var(--glow), 0 0 24px 4px var(--glow); }
 
 /* phones: the cards become rows, logo on the left */
@@ -246,7 +247,8 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 /* ---------------------------------------------------------------- contact */
 
 .contact { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2rem 3rem; padding: 2rem 0; }
-.contact-image { width: 16rem; max-width: 70vw; border-radius: 12px; }
+.contact-image { width: 16rem; max-width: 70vw; }
+.contact-image img { width: 100%; height: auto; border-radius: 12px; }
 .contact > div { flex: 1 1 20rem; }
 .contact .section-heading { font-size: 1.5rem; text-transform: none; letter-spacing: 0; color: var(--text-strong); }
 .contact-links { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
@@ -315,7 +317,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   font-family: var(--font-mono);
   transition: border-color 160ms ease, background 160ms ease;
 }
-.stack li:hover { border-color: var(--accent-border); background: var(--accent-subtle); }
+.stack li:hover { border-color: var(--hover-border); background: var(--hover-subtle); }
 .stack-icon { font-size: 1.25rem; }
 .stack strong { font-size: 0.875rem; color: var(--text-strong); }
 .stack li > span:last-child { font-family: var(--font-sans); font-size: 0.75rem; color: var(--text-faint); }

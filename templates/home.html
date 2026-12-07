@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="hero">
-  <h1>{{ home.name }}</h1>
+  <h1><span class="glitch" data-text="{{ home.name }}">{{ home.name }}</span></h1>
   <p class="tagline">{{ home.tagline }}</p>
 </section>
 <section aria-label="{{ home.apps_title }}">

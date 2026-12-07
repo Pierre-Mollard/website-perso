@@ -1,0 +1,110 @@
+/*
+  Glitch effects (WEB-34). Colours come from theme.css: --glitch-1 (orange)
+  and --glitch-2 (cyan), the two accents split like a broken screen.
+
+  Opt-in, with classes put in the templates:
+    .glitch         a title: every few seconds, a short burst of shifted
+                    orange and cyan slices of it (and one burst on load).
+                    Needs data-text="same text" (the slices are copies of it).
+    .glitch-img     an image with a transparent background (the contact
+                    logo): the same bursts, with orange and cyan copies of
+                    its shape. Needs style="--img: url(...)" (the same image).
+    .glitch-hover   a button: a short shake with split colours on hover.
+  And, without a class: the app cards of the home page and the app logo of
+  a presentation page split their colours on hover.
+
+  Rules: never on the legal pages (their templates use none of these
+  classes), body text never moves, and nothing moves at all for visitors
+  whose system asks for less motion: everything that moves is inside
+  @media (prefers-reduced-motion: no-preference).
+*/
+
+/* ---------------------------------------------------------------- titles */
+
+.glitch { position: relative; display: inline-block; }
+/* the two copies, on top of the text, hidden between bursts */
+.glitch::before,
+.glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.glitch::before { color: var(--glitch-1); }
+.glitch::after { color: var(--glitch-2); }
+
+/* ---------------------------------------------------------------- images */
+
+.glitch-img { position: relative; display: inline-block; line-height: 0; }
+.glitch-img img { display: block; }
+/* the copies: the image's shape filled with one colour (mask) */
+.glitch-img::before,
+.glitch-img::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  -webkit-mask: var(--img) center / 100% 100% no-repeat;
+  mask: var(--img) center / 100% 100% no-repeat;
+}
+.glitch-img::before { background: var(--glitch-1); }
+.glitch-img::after { background: var(--glitch-2); }
+
+@media (prefers-reduced-motion: no-preference) {
+
+  /* A burst is the first 6% of the cycle (about 0.4 s every 6.5 s), so it
+     plays once when the page opens, then from time to time. The steps()
+     timing makes the slices jump instead of sliding, like a bad signal. */
+  .glitch::before,
+  .glitch-img::before { animation: glitch-slices-1 6.5s steps(1, end) infinite; }
+  .glitch::after,
+  .glitch-img::after { animation: glitch-slices-2 6.5s steps(1, end) infinite; }
+  /* the image bursts out of step with the title next to it */
+  .glitch-img::before,
+  .glitch-img::after { animation-duration: 8s; animation-delay: 1.2s; }
+
+  /* ---------------------------------------------------------------- hovers */
+
+  /* buttons: a short shake, the text split in orange and cyan */
+  .glitch-hover:hover { animation: glitch-shake 0.35s steps(1, end) 1; }
+
+  /* app cards (home) and the app logo (presentation page): the logo's
+     colours split for a moment, then settle */
+  .app-card:hover img,
+  .app-logo:hover { animation: glitch-split 0.45s steps(1, end) 1; }
+  .app-card:hover strong { animation: glitch-shake 0.35s steps(1, end) 1; }
+}
+
+/* the bursts: each step shows a different horizontal slice (clip-path),
+   shifted sideways; sizes in em so they follow the text size */
+@keyframes glitch-slices-1 {
+  0%   { opacity: 0.9; clip-path: inset(12% 0 62% 0); transform: translate(-0.04em, -0.01em); }
+  1.5% { opacity: 0.9; clip-path: inset(58% 0 18% 0); transform: translate(0.05em, 0.01em); }
+  3%   { opacity: 0.9; clip-path: inset(34% 0 44% 0); transform: translate(-0.03em, 0); }
+  4.5% { opacity: 0.9; clip-path: inset(78% 0 4% 0);  transform: translate(0.06em, 0); }
+  6%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
+}
+@keyframes glitch-slices-2 {
+  0%   { opacity: 0.9; clip-path: inset(66% 0 10% 0); transform: translate(0.04em, 0.01em); }
+  1.5% { opacity: 0.9; clip-path: inset(20% 0 56% 0); transform: translate(-0.05em, 0); }
+  3%   { opacity: 0.9; clip-path: inset(48% 0 30% 0); transform: translate(0.03em, -0.01em); }
+  4.5% { opacity: 0.9; clip-path: inset(4% 0 80% 0);  transform: translate(-0.06em, 0); }
+  6%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
+}
+
+@keyframes glitch-shake {
+  0%   { transform: translate(-2px, 0); text-shadow: -2px 0 var(--glitch-1), 2px 0 var(--glitch-2); }
+  25%  { transform: translate(2px, -1px); text-shadow: 2px 0 var(--glitch-1), -2px 0 var(--glitch-2); }
+  50%  { transform: translate(-1px, 1px); text-shadow: -1px 0 var(--glitch-1), 1px 0 var(--glitch-2); }
+  75%  { transform: translate(1px, 0); text-shadow: 1px 0 var(--glitch-1), -1px 0 var(--glitch-2); }
+  100% { transform: none; text-shadow: none; }
+}
+
+@keyframes glitch-split {
+  0%   { transform: translate(-3px, 0); filter: drop-shadow(-4px 0 var(--glitch-1)) drop-shadow(4px 0 var(--glitch-2)); }
+  30%  { transform: translate(3px, 1px); filter: drop-shadow(4px 0 var(--glitch-1)) drop-shadow(-4px 0 var(--glitch-2)); }
+  60%  { transform: translate(-1px, 0); filter: drop-shadow(-2px 0 var(--glitch-1)) drop-shadow(2px 0 var(--glitch-2)); }
+  100% { transform: none; filter: none; }
+}

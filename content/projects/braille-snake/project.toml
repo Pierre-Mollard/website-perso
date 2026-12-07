@@ -4,7 +4,7 @@ name = "braille-snake"
 title = ["braille", "-snake"]  # the second part is drawn in the accent colour
 order = 1  # position in the "Others" menu
 github = "https://github.com/Pierre-Mollard/braille-snake"
-accent = "#86efac"
+accent = "#9ece6a"  # Tokyo Night green
 tags = ["C", "cmake", "terminal", "tmux", "ASCII"]
 subtitle = { en = "A Snake game rendered entirely in Unicode Braille characters, playable inside any terminal — optimised for tmux status bar.", fr = "Un jeu Snake rendu entièrement en caractères Braille Unicode, jouable dans n'importe quel terminal et optimisé pour la barre de statut tmux." }
 

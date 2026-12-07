@@ -5,7 +5,7 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="hero">
-  <h1>404</h1>
+  <h1><span class="glitch" data-text="404">404</span></h1>
   {% for l in languages %}
   <p lang="{{ l }}">{{ all_strings[l].not_found }} <a href="{{ url('/', l) }}">{{ all_strings[l].back_home }}</a></p>
   {% endfor %}

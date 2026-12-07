@@ -13,7 +13,7 @@ L’Application stocke et traite les données personnelles que vous avez fournie
 Veuillez noter que l’Application utilise des services tiers qui ont leurs propres Termes et Conditions. Ci-dessous figurent les liens vers les Termes et Conditions des fournisseurs de services tiers utilisés par l’Application :
 
 *   [AdMob](https://developers.google.com/admob/terms)
-*   [Unity](https://unity3d.com/legal/terms-of-service)
+*   [Unity](https://unity.com/legal/terms-of-service)
 
 Veuillez noter que le Fournisseur de Services n’assume pas la responsabilité de certains aspects. Certaines fonctionnalités de l’Application nécessitent une connexion internet active, qu’elle soit fournie par Wi-Fi ou par votre opérateur mobile. Le Fournisseur de Services ne peut être tenu responsable si l’Application ne fonctionne pas à pleine capacité en raison d’un manque d’accès au Wi-Fi ou si vous avez épuisé votre forfait de données.
 

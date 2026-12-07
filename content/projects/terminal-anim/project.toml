@@ -1,12 +1,12 @@
 # terminal-anim: the page /others/terminal-anim/. The images of this folder
-# are published next to it. Work in progress: the page is short on purpose.
+# are published next to it.
 name = "terminal-anim"
 title = ["terminal", "-anim"]  # the second part is drawn in the accent colour
 order = 2  # position in the "Others" menu
 github = "https://github.com/Pierre-Mollard/terminal-anim"
-accent = "#c084fc"
+accent = "#bb9af7"  # Tokyo Night purple
 tags = ["C", "cmake", "terminal"]
-subtitle = { en = "TBD, not finished, library to draw in the terminal (no deps)", fr = "En cours, pas terminé : bibliothèque pour dessiner dans le terminal (sans dépendances)" }
+subtitle = { en = "A C library to draw in the terminal, with no dependencies. Inspired by Terminal Text Effects.", fr = "Une bibliothèque C pour dessiner dans le terminal, sans dépendances. Inspirée de Terminal Text Effects." }
 
 [[sections]]
 kind = "media"

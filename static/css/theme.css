@@ -3,37 +3,65 @@
   The pages only use these variables (var(--name)), so changing the look of
   the whole site means changing this file only.
 
-  Current theme: the braille-snake "dev style" (dark slate, monospace).
-  Planned next (see WEB-32): Tokyo Night with orange #ff9e64 and cyan #2ac3de.
+  Current theme: Tokyo Night (https://github.com/folke/tokyonight.nvim), with
+  the accents of my tmux theme (dotfiles: stow/tmux/.tmux.conf):
+    orange #ff9e64  the main accent: buttons, current menu entry, bullets
+    cyan   #2ac3de  the second one: links, code, "$" prompts, and everything
+                    the mouse points at (hover)
+
+  Text colours are chosen to stay readable on the backgrounds below (WCAG AA,
+  contrast 4.5:1 or more). Tokyo Night's "comment" grey (#565f89) is too dark
+  for text here: it is only used for lines.
+
+  Colours used by JavaScript (--bg, --star) must stay written as #rrggbb.
 */
 :root {
   color-scheme: dark;
 
   /* surfaces */
-  --bg: #090a0f;
-  --bg-glow: #1b2735;                      /* bottom of the starfield pages' gradient */
-  --bg-header: rgba(9, 10, 15, 0.85);
-  --bg-panel: rgba(255, 255, 255, 0.03);
-  --bg-code: #090d13;
-  --bg-code-bar: #161b22;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.2);
+  --bg: #1a1b26;                           /* Tokyo Night background, as in tmux */
+  --bg-glow: #24283b;                      /* bottom of the starfield pages' gradient */
+  --bg-header: rgba(26, 27, 38, 0.85);
+  --bg-panel: rgba(36, 40, 59, 0.6);       /* cards, boxes */
+  --bg-code: #16161e;
+  --bg-code-bar: #1f2335;
+  --border: #2a2f41;                       /* the tmux separator colour */
+  --border-strong: #565f89;
 
-  /* text */
-  --text: #cbd5e1;
-  --text-strong: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-faint: #64748b;
+  /* text, from the strongest to the faintest */
+  --text-strong: #c0caf5;                  /* titles; contrast 10.6 */
+  --text: #a9b1d6;                         /* body text; 8.1 */
+  --text-muted: #9aa5ce;                   /* secondary text; 7.0 */
+  --text-faint: #8089b3;                   /* captions, footer; 5.0 */
 
-  /* the accent: links, buttons, tags, the current menu entry.
-     A page can change it (a project page uses its own colour) */
-  --accent: #86efac;
-  --on-accent: #0f172a;                    /* text on an accent background */
+  /* the main accent. A page can change it: a project page uses its own colour */
+  --accent: #ff9e64;
+  --on-accent: #1a1b26;                    /* text on an accent background; 8.4 */
+
+  /* the second accent */
+  --accent-2: #2ac3de;
+  --link: var(--accent-2);
+  --link-hover: #7dcfff;                   /* Tokyo Night light cyan */
+  --code: var(--accent-2);
+  --prompt: var(--accent-2);               /* the "$" before headings */
+
+  /* what the mouse points at */
+  --hover: var(--accent-2);
+  --hover-border: color-mix(in srgb, var(--accent-2) 45%, transparent);
+  --hover-subtle: color-mix(in srgb, var(--accent-2) 8%, transparent);
+  --on-hover: #1a1b26;                     /* text on a cyan background; 8.1 */
+
+  /* the glitch effects (glitch.css): the two accents, split */
+  --glitch-1: var(--accent);
+  --glitch-2: var(--accent-2);
 
   /* terminal window buttons */
-  --dot-red: #ff5f57;
-  --dot-yellow: #febc2e;
-  --dot-green: #28c840;
+  --dot-red: #f7768e;
+  --dot-yellow: #e0af68;
+  --dot-green: #9ece6a;
+
+  /* the starfield (static/js/starfield.js) */
+  --star: #c0caf5;
 
   /* fonts: system fonts only, nothing to download */
   --font-mono: ui-monospace, "JetBrains Mono", "Fira Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -42,7 +70,6 @@
 
 /* shades of the accent, computed from it wherever it is set */
 :root, .project {
-  --accent-hover: color-mix(in srgb, var(--accent) 65%, white);
-  --accent-subtle: color-mix(in srgb, var(--accent) 8%, transparent);
-  --accent-border: color-mix(in srgb, var(--accent) 35%, transparent);
+  --accent-subtle: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 40%, transparent);
 }

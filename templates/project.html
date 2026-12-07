@@ -12,12 +12,12 @@
     <ul class="tags">
       {% for tag in data.tags %}<li>{{ tag }}</li>{% endfor %}
     </ul>
-    <h1>{{ data.title[0] }}<span class="accent">{{ data.title[1] }}</span></h1>
+    <h1><span class="glitch" data-text="{{ data.title | join('') }}">{{ data.title[0] }}<span class="accent">{{ data.title[1] }}</span></span></h1>
     <p class="project-subtitle">{{ data.subtitle }}</p>
     <p class="buttons">
-      <a class="btn-primary" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
+      <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
       {% if data.sections and data.sections[0].kind == 'media' %}
-      <a class="btn-ghost" href="#demo">{{ t.see_demo }}</a>
+      <a class="btn-ghost glitch-hover" href="#demo">{{ t.see_demo }}</a>
       {% endif %}
     </p>
   </section>
@@ -66,7 +66,7 @@
 
   <section class="project-cta">
     <p>{{ t.contribute }}</p>
-    <a class="btn-primary" href="{{ data.github }}" target="_blank" rel="noopener">{{ t.open_on_github }}</a>
+    <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{{ t.open_on_github }}</a>
   </section>
 </div>
 {% endblock %}
