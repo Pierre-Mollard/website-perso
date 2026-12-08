@@ -63,12 +63,15 @@
   {# not deferred: on the home page it may switch language before drawing #}
   <script src="/js/lang.js"></script>
   <script src="/js/menu.js" defer></script>
+  <script src="/js/glitch.js" defer></script>
 </head>
 <body id="top"{% if starfield %} class="has-starfield"{% endif %}>
   {% if starfield %}
   {# the animated background (static/js/starfield.js); still for visitors who ask for less motion #}
   <canvas id="starfield" aria-hidden="true"></canvas>
   <script src="/js/starfield.js" defer></script>
+  {# now and then, a flying mascot over the stars (easter egg) #}
+  <script src="/js/easter-egg.js" defer></script>
   {% endif %}
 
   <header class="site-header">
@@ -116,6 +119,13 @@
         </ul>
       </nav>
       <div class="header-end">
+        {% if latest %}
+        {# the latest thing on the site (site.toml latest): its name in its
+           own colour, the rest animated in orange and cyan (site.css) #}
+        <a class="latest" href="{{ url(latest.path) }}" style="--latest-color: {{ latest.color }}"{% if page.path == latest.path %} aria-current="page"{% endif %}>
+          <span class="latest-dot" aria-hidden="true"></span><span class="latest-label">{{ t.nav.latest }}</span> <strong>{{ latest.label }}</strong>
+        </a>
+        {% endif %}
         {% if is_page %}
         {# the same page in each other language; lang.js remembers the click #}
         {% for l in languages if l != lang %}

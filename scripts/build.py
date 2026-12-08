@@ -449,6 +449,22 @@ def make_nav(apps: list[Entry], projects: list[Entry], categories: dict) -> list
     return nav
 
 
+def find_latest(site: dict, apps: list[Entry], projects: list[Entry]) -> dict | None:
+    """site.toml's `latest`: the project or app shown on the right of the
+    header ("New: maxicom"), with its page and its own colour (the one of
+    its card: a project's accent, an app's colour)."""
+    slug = site.get("latest")
+    if not slug:
+        return None
+    for p in projects:
+        if p.slug == slug:
+            return {"label": p.name, "path": p.base, "color": p.data["accent"]}
+    for a in apps:
+        if a.slug == slug:
+            return {"label": a.name, "path": f"{a.base}{a.slug}/", "color": a.data["color"]}
+    raise BuildError(f"content/site.toml: latest = {slug!r} is not a project or an app (or it is a draft)")
+
+
 def check_paths(pages: list[Page]) -> None:
     seen = set()
     for page in pages:
@@ -487,6 +503,7 @@ def main() -> int:
         categories = load_categories()
         projects = load_projects(categories, args.drafts)
         check_slugs(apps, projects, languages)
+        latest = find_latest(site, apps, projects)
         redirects = load_toml(CONTENT / "redirects.toml")
         pages = make_pages(site, languages, strings, apps, projects, categories, redirects)
         check_paths(pages)
@@ -510,6 +527,7 @@ def main() -> int:
         languages=languages,
         default_lang=default,
         nav=make_nav(apps, projects, categories),
+        latest=latest,  # the "New: ..." link of the header, or None
         apps=apps,
         projects=projects,
         year=datetime.date.today().year,

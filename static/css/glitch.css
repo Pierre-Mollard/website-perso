@@ -4,7 +4,8 @@
 
   Opt-in, with classes put in the templates:
     .glitch         a title: every few seconds, a short burst of shifted
-                    orange and cyan slices of it (and one burst on load).
+                    orange and cyan slices of it (and one burst on load,
+                    and one on a click: static/js/glitch.js).
                     Needs data-text="same text" (the slices are copies of it).
     .glitch-img     an image with a transparent background (the contact
                     logo): the same bursts, with orange and cyan copies of
@@ -64,6 +65,13 @@
   /* the image bursts out of step with the title next to it */
   .glitch-img::before,
   .glitch-img::after { animation-duration: 5s; animation-delay: 1.2s; }
+
+  /* a click on a title (static/js/glitch.js): a burst at once, and the
+     text itself shakes. The burst is the start of the same 4 s cycle, run
+     once; the regular bursts resume after it. */
+  .glitch.glitch-now { animation: glitch-shake 0.35s steps(1, end) 1; }
+  .glitch.glitch-now::before { animation: glitch-slices-1 4s steps(1, end) 1; }
+  .glitch.glitch-now::after { animation: glitch-slices-2 4s steps(1, end) 1; }
 
   /* ---------------------------------------------------------------- hovers */
 

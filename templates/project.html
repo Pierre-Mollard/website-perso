@@ -2,7 +2,7 @@
   A project's page (/braille-snake/): content/projects/<project>/project.toml.
   data = that file with the texts in the page's language. Each [[sections]]
   entry is drawn by its kind: media, features, terminal, stack. Optional:
-  `links` (more buttons next to GitHub), `status = "wip"` (a badge).
+  `links` (more buttons next to GitHub; primary = true for a solid one), `status = "wip"` (a badge).
 #}
 {% extends "base.html" %}
 {% block content %}
@@ -20,7 +20,8 @@
     <p class="buttons">
       <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
       {% for link in data.links | default([]) %}
-      <a class="btn-ghost glitch-hover" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }} ↗</a>
+      {# primary = true: a solid button, like GitHub's; otherwise an outline #}
+      <a class="{{ 'btn-primary' if link.primary | default(false) else 'btn-ghost' }} glitch-hover" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }} ↗</a>
       {% endfor %}
       {% if data.sections and data.sections[0].kind == 'media' %}
       <a class="btn-ghost glitch-hover" href="#demo">{{ t.see_demo }}</a>

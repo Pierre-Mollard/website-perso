@@ -24,6 +24,17 @@ body {
 
 img { max-width: 100%; height: auto; }
 
+/* selected text: orange instead of the browser's blue (colours in theme.css) */
+::selection { background: var(--selection-bg); color: var(--selection-text); }
+
+/* scrollbars, the page's and the code blocks': orange on dark. The standard
+   way (Firefox, Chrome, Edge), then the older one for Safari. */
+:root { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 5px; border: 2px solid var(--scrollbar-track); }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
 a { color: var(--link); }
 a:hover { color: var(--link-hover); }
 
@@ -58,6 +69,75 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   pointer-events: none;
 }
 
+/* the easter egg (static/js/easter-egg.js): a mascot flying over the stars,
+   under the content. Its path is set by the script. */
+.easter-egg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  margin: -26px 0 0 -56px;     /* its centre on the path */
+  pointer-events: none;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 6px rgba(217, 119, 87, 0.45));
+}
+.easter-egg svg { display: block; }
+/* the cape flaps: its two drawings take turns */
+.easter-egg .cape-b { animation: cape-flap 0.24s steps(1, end) infinite; }
+.easter-egg .cape-a { animation: cape-flap 0.24s steps(1, end) infinite reverse; }
+@keyframes cape-flap { 0% { opacity: 1; } 50% { opacity: 0; } }
+/* clicked: it falls without its cape and walks off (on foot, 80 x 84) */
+.easter-egg-walker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  margin: -42px 0 0 -40px;     /* its centre on its path */
+  pointer-events: none;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 6px rgba(217, 119, 87, 0.45));
+}
+.easter-egg-walker svg { display: block; overflow: visible; }
+/* falling: arms flailing and legs kicking (their two drawings take turns,
+   fast), "!!" above its head; standing and walking: arms at its sides */
+.easter-egg-walker .flail-a,
+.easter-egg-walker .flail-b,
+.easter-egg-walker .feeling { display: none; }
+.easter-egg-walker.falling .flail-a,
+.easter-egg-walker.falling .flail-b,
+.easter-egg-walker.falling .feeling { display: inline; }
+.easter-egg-walker.falling .arms-side { display: none; }
+.easter-egg-walker.falling .flail-a { animation: cape-flap 0.16s steps(1, end) infinite; }
+.easter-egg-walker.falling .flail-b { animation: cape-flap 0.16s steps(1, end) infinite reverse; }
+.easter-egg-walker.falling .legs-a { animation: cape-flap 0.12s steps(1, end) infinite reverse; }
+.easter-egg-walker.falling .legs-b { animation: cape-flap 0.12s steps(1, end) infinite; }
+/* the "!!": pops up (grows past its size, settles), then trembles */
+.easter-egg-walker .feeling {
+  transform-box: fill-box;      /* scale it around its own centre */
+  transform-origin: center bottom;
+  animation: feeling-pop 0.25s ease-out, feeling-shake 0.18s steps(1, end) 0.25s infinite;
+}
+@keyframes feeling-pop {
+  0%   { transform: scale(0); }
+  60%  { transform: scale(1.4); }
+  100% { transform: scale(1); }
+}
+@keyframes feeling-shake {
+  0%   { transform: translate(0, 0); }
+  50%  { transform: translate(0.5px, -0.5px); }
+}
+/* landed: a drop of sweat slides down a little and fades (about 1 s) */
+.easter-egg-walker .sweat { display: none; }
+.easter-egg-walker.sweating .sweat { display: inline; animation: sweat-drop 1.1s ease-in forwards; }
+@keyframes sweat-drop {
+  0%   { transform: translateY(0); opacity: 0; }
+  15%  { opacity: 1; }
+  70%  { opacity: 1; }
+  100% { transform: translateY(2px); opacity: 0; }
+}
+/* walking: the two drawings of the legs take turns */
+.easter-egg-walker .legs-b { opacity: 0; }
+.easter-egg-walker.walking .legs-a { animation: cape-flap 0.3s steps(1, end) infinite reverse; }
+.easter-egg-walker.walking .legs-b { animation: cape-flap 0.3s steps(1, end) infinite; }
+
 /* ---------------------------------------------------------------- header */
 
 .site-header {
@@ -86,7 +166,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .main-nav > ul { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 1.25rem; white-space: nowrap; }
 .main-nav a { color: var(--text-muted); text-decoration: none; }
 .main-nav a[aria-current] { color: var(--accent); }
-.main-nav a:hover { color: var(--hover); }
+.main-nav a:hover { color: var(--link-hover); }
 /* phones: no "Home", the logo on the left leads there too */
 @media (max-width: 40rem) {
   .nav-home { display: none; }
@@ -105,7 +185,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .menu summary::after { content: " ▾"; }
 .menu[open] summary::after { content: " ▴"; }
 .menu summary.current { color: var(--accent); }
-.menu summary:hover { color: var(--hover); }
+.menu summary:hover { color: var(--link-hover); }
 .menu-panel {
   position: absolute;
   top: calc(100% + 0.9rem);    /* just under the header bar */
@@ -132,7 +212,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   border-radius: 4px;
   color: var(--text);
 }
-.menu-panel a:hover { background: var(--hover-subtle); color: var(--hover); }
+.menu-panel a:hover { background: var(--link-hover-subtle); color: var(--link-hover); }
 .menu-panel a[aria-current] { color: var(--accent); }
 .menu-panel img { width: 24px; height: 24px; border-radius: 6px; }
 .menu-panel .badge { margin-left: auto; }
@@ -147,6 +227,73 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .menu-group:first-child { margin-top: 0.3rem; }
 
 .header-end { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
+/* "New: maxicom": the latest thing on the site. Its name in its own colour;
+   the rest in the two accents of the theme: an orange-cyan border and
+   "New:" that flow sideways, a dot that
+   pulses from one colour to the other, slowly, and every 12 s a short
+   glitch like the titles'. Still for visitors who ask for less motion.
+   Phones: no room, left out. */
+.latest {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  /* two backgrounds: the inside (plain), and under it, showing only
+     through the transparent border, the orange-cyan gradient */
+  background:
+    linear-gradient(var(--bg), var(--bg)) padding-box,
+    linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent)) border-box;
+  background-size: 100% 100%, 200% 100%;
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* the name, in its own colour (the one of its card) */
+.latest strong { font-weight: 600; color: var(--latest-color); }
+/* "New:": the same gradient as the border, drawn inside the letters */
+.latest-label {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.latest:hover { color: var(--hover); }
+.latest-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .latest { animation: latest-flow 8s linear infinite, latest-glitch 12s steps(1, end) infinite; }
+  .latest-label { animation: latest-flow-text 8s linear infinite; }
+  .latest-dot { animation: latest-pulse 4s ease-in-out infinite; }
+}
+/* the gradient slides by one period, so the loop has no seam */
+@keyframes latest-flow {
+  from { background-position: 0 0, 0% 0; }
+  to   { background-position: 0 0, -200% 0; }
+}
+@keyframes latest-flow-text {
+  from { background-position: 0% 0; }
+  to   { background-position: -200% 0; }
+}
+/* orange, then cyan, each with its glow */
+@keyframes latest-pulse {
+  0%, 100% { background: var(--accent); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); }
+  25%      { box-shadow: 0 0 0 4px transparent; }
+  50%      { background: var(--accent-2); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-2) 70%, transparent); }
+  75%      { box-shadow: 0 0 0 4px transparent; }
+}
+/* the last 0.3 s of each 12 s: shaken, split in orange and cyan (as glitch.css) */
+@keyframes latest-glitch {
+  0%, 97.5% { transform: none; text-shadow: none; }
+  98.3% { transform: translate(-2px, 0); text-shadow: -2px 0 var(--glitch-1), 2px 0 var(--glitch-2); }
+  99.1% { transform: translate(2px, -1px); text-shadow: 2px 0 var(--glitch-1), -2px 0 var(--glitch-2); }
+  99.6% { transform: translate(-1px, 1px); text-shadow: -1px 0 var(--glitch-1), 1px 0 var(--glitch-2); }
+}
+@media (max-width: 40rem) {
+  .latest { display: none; }
+}
+
 .lang-switch {
   text-decoration: none;
   color: var(--text-muted);
@@ -186,7 +333,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 }
 .section-nav a { color: var(--text-muted); text-decoration: none; }
 .section-nav a[aria-current] { color: var(--accent); }
-.section-nav a:hover { color: var(--hover); }
+.section-nav a:hover { color: var(--link-hover); }
 .section-nav a[aria-current]::before { content: "> "; }
 /* a project's category, before the projects it holds: "Terminal /" */
 .section-nav-title { color: var(--text-faint); }

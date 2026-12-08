@@ -11,5 +11,9 @@ languages = ["en", "fr"]
 # How each language is named for social networks (Open Graph og:locale).
 locales = { en = "en_US", fr = "fr_FR" }
 
+# The latest thing on the site, shown on the right of the header on every
+# page ("New: maxicom"): the folder name of a project or an app.
+latest = "maxicom"
+
 # The picture shown when a page without its own (an app logo) is shared.
 share_image = "/images/contact.png"

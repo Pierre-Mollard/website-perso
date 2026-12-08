@@ -55,6 +55,8 @@ build stops if a language is missing.
   and its images (copy an existing one). Its `category` places it in the
   menu and on the home page; `status = "wip"` adds a "Work in progress"
   badge; `links` adds buttons next to GitHub (see `maxicom`).
+- **Change the "New: ..." link of the header**: `latest` in
+  `content/site.toml` (the folder name of a project or an app).
 - **Prepare a project that isn't ready**: add `draft = true` to its
   `project.toml`. The preview (`serve.py`) shows it with a "Draft" badge;
   CI and releases leave it out. Remove the line to publish it.

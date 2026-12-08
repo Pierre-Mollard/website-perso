@@ -20,6 +20,8 @@ doc_description = "{doc} of the {app} app, by Pierre Mollard."
 
 [en.nav]
 home = "Home"
+# before the latest thing, on the right of the header (site.toml latest)
+latest = "New:"
 apps = "Apps"
 projects = "Projects"
 contact = "Contact"
@@ -55,6 +57,8 @@ doc_description = "{doc} de l'application {app}, par Pierre Mollard."
 
 [fr.nav]
 home = "Accueil"
+# before the latest thing, on the right of the header (site.toml latest)
+latest = "Nouveau :"  # a space before ":" in French
 apps = "Apps"
 projects = "Projets"
 contact = "Contact"

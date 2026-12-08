@@ -5,9 +5,11 @@
 
   Current theme: Tokyo Night (https://github.com/folke/tokyonight.nvim), with
   the accents of my tmux theme (dotfiles: stow/tmux/.tmux.conf):
-    orange #ff9e64  the main accent: buttons, current menu entry, bullets
-    cyan   #2ac3de  the second one: links, code, "$" prompts, and everything
-                    the mouse points at (hover)
+    orange #ff9e64  the main accent: buttons, current menu entry, bullets,
+                    selected text, scrollbars, and links and menu entries
+                    the mouse points at
+    cyan   #2ac3de  the second one: links, code, "$" prompts, and the
+                    buttons and cards the mouse points at (hover)
 
   Text colours are chosen to stay readable on the backgrounds below (WCAG AA,
   contrast 4.5:1 or more). Tokyo Night's "comment" grey (#565f89) is too dark
@@ -38,10 +40,21 @@
   --accent: #ff9e64;
   --on-accent: #1a1b26;                    /* text on an accent background; 8.4 */
 
+  /* selected text (with the mouse): orange on every page, even on a
+     project page whose --accent is its own colour */
+  --selection-bg: #ff9e64;
+  --selection-text: #1a1b26;               /* contrast 8.4 */
+
+  /* scrollbars: an orange thumb on the page's background */
+  --scrollbar-thumb: #ff9e64;
+  --scrollbar-thumb-hover: #ffb88c;        /* lighter, under the mouse (Safari) */
+  --scrollbar-track: #16161e;
+
   /* the second accent */
   --accent-2: #2ac3de;
   --link: var(--accent-2);
-  --link-hover: #7dcfff;                   /* Tokyo Night light cyan */
+  --link-hover: #ff9e64;                   /* links and menu entries under the mouse: orange */
+  --link-hover-subtle: color-mix(in srgb, #ff9e64 10%, transparent);
   --code: var(--accent-2);
   --prompt: var(--accent-2);               /* the "$" before headings */
 

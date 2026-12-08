@@ -9,6 +9,12 @@ its section below becomes the notes of the GitHub release (see README.md).
 ## [2.0.2] - 2026-12-08
 
 ### Added
+- An easter egg: now and then, a small pixel mascot with a red cape flies
+  across the starfield, behind the content (`static/js/easter-egg.js`).
+  Click it: it loses its cape, falls to the bottom of the screen (arms
+  flailing, legs kicking, "!!" above its head), sweats a drop of relief
+  once landed, and walks off by the nearest side; no other flight until
+  it is gone. Never for visitors who ask for less motion.
 - Project categories (WEB-38): `content/categories.toml` (Tools, Terminal,
   Embedded, Config); each project says its `category`. The menu is now
   Home · Apps ▾ · Projects ▾ (drop-down lists, the projects grouped by
@@ -16,6 +22,10 @@ its section below becomes the notes of the GitHub release (see README.md).
 - The home page shows the projects under the apps: one grid of cards, with
   a button per category to show only its projects.
 - maxicom page (WEB-36), esp32-ledstripfx-lib and dotfiles pages (WEB-38).
+- "New: maxicom" on the right of the header, a link to the latest thing on
+  the site (`latest` in `site.toml`): the name in its own colour, the rest
+  animated in orange and cyan (a slowly flowing border and "New:", a
+  pulsing dot, a short glitch every 12 s). Not on phones (no room).
 - A "Work in progress" badge (`status = "wip"`), and drafts
   (`draft = true`): shown by the preview only, never published.
 
@@ -24,7 +34,14 @@ its section below becomes the notes of the GitHub release (see README.md).
   width of the header, the app cards are rows (logo on the left, same size)
   on wide screens, and the space around the title is tighter. No card got
   smaller.
-- The titles glitch every 4 s instead of every 6.5 s.
+- The titles glitch every 4 s instead of every 6.5 s, and at once when
+  clicked (`static/js/glitch.js`).
+- Selected text and scrollbars are orange (the theme's accent) instead of
+  the browser's blue and grey; links and menu entries turn orange under the
+  mouse (buttons and cards stay cyan).
+- maxicom: the "User guide" button is a solid one, like GitHub's (a
+  project's extra links can be `primary = true`), and the first screenshot
+  is the animation of its looks, from the top of its README.
 - Darker background: Tokyo Night's `bg_dark` (`#16161e`), the gradient of
   the starfield pages going down to the former background (`#1a1b26`).
   Text contrast goes up a little (body text 8.5:1).
