@@ -1,0 +1,50 @@
+# dotfiles: the page /dotfiles/. No images yet.
+# Texts in `backticks` are shown as code.
+name = "dotfiles"
+title = ["dot", "files"]  # the second part is drawn in the accent colour
+category = "config"  # see content/categories.toml
+order = 1  # position in its category (menu, home page)
+language = "Shell"  # for search engines
+github = "https://github.com/Pierre-Mollard/dotfiles"
+accent = "#73daca"  # Tokyo Night teal
+tags = ["Linux", "stow", "tmux", "Neovim", "zsh"]
+subtitle = { en = "My Linux setup as GNU stow packages: tmux, Neovim (LazyVim), zsh, Ghostty, Hyprland, and the config of my AI coding agents. Tokyo Night everywhere, the theme of this site.", fr = "Ma configuration Linux en paquets GNU stow : tmux, Neovim (LazyVim), zsh, Ghostty, Hyprland, et la configuration de mes agents de code IA. Tokyo Night partout, le thème de ce site." }
+
+[[sections]]
+kind = "features"
+title = { en = "What's inside", fr = "Ce qu'il y a dedans" }
+items = [
+  { en = "One `stow` package per program, linked into `~` in one command: pick only the ones you want", fr = "Un paquet `stow` par programme, lié dans `~` en une commande : on ne prend que ceux qu'on veut" },
+  { en = "tmux: popups for a scratch shell, a project picker and a theme picker (about twenty themes), sessions saved every 15 minutes and restored at start (tmux-resurrect, continuum)", fr = "tmux : des popups pour un shell brouillon, un sélecteur de projets et un sélecteur de thèmes (une vingtaine), sessions sauvegardées toutes les 15 minutes et restaurées au démarrage (tmux-resurrect, continuum)" },
+  { en = "Moving between tmux panes and Neovim splits with the same `Ctrl-h/j/k/l` keys, even inside a container", fr = "Passer des panes tmux aux splits Neovim avec les mêmes touches `Ctrl-h/j/k/l`, même dans un conteneur" },
+  { en = "zsh with autosuggestions, syntax highlighting, fzf (`Ctrl-R` history, `Ctrl-T` files, `Alt-C` folders) and a Starship prompt", fr = "zsh avec autosuggestions, coloration syntaxique, fzf (`Ctrl-R` historique, `Ctrl-T` fichiers, `Alt-C` dossiers) et un prompt Starship" },
+  { en = "Neovim with LazyVim, and a lighter config on Neovim 0.12's own plugin manager (`vim.pack`)", fr = "Neovim avec LazyVim, et une config plus légère sur le gestionnaire de plugins intégré de Neovim 0.12 (`vim.pack`)" },
+  { en = "Ghostty and Hyprland with Waybar on Arch Linux, with an install script for the whole setup", fr = "Ghostty et Hyprland avec Waybar sur Arch Linux, avec un script d'installation pour tout le reste" },
+  { en = "AI coding agents: settings for Claude Code, OpenCode and Pi, Tokyo Night themes and a status line, and maxicom as an MCP server", fr = "Agents de code IA : réglages pour Claude Code, OpenCode et Pi, thèmes Tokyo Night et barre de statut, et maxicom comme serveur MCP" },
+]
+
+# A line is: "" (blank), "# ..." (a comment), a command, or [command, argument]
+[[sections]]
+kind = "terminal"
+title = { en = "Install", fr = "Installation" }
+window = "bash"
+lines = [
+  ["git clone", "https://github.com/Pierre-Mollard/dotfiles"],
+  ["cd", "dotfiles"],
+  "",
+  { en = "# Link the packages you want into your home folder", fr = "# Lier les paquets voulus dans votre dossier personnel" },
+  ["stow -d stow -t", "\"$HOME\" tmux zsh nvim"],
+  "",
+  { en = "# Arch Linux: everything else (Ghostty, CLI tools, C and Rust tooling)", fr = "# Arch Linux : tout le reste (Ghostty, outils CLI, outils C et Rust)" },
+  ["bash", "scripts/install_arch.sh"],
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "🔗", name = "GNU stow", text = { en = "Symlinks", fr = "Liens symboliques" } },
+  { icon = "⬛", name = "tmux", text = { en = "Multiplexer", fr = "Multiplexeur" } },
+  { icon = "✎", name = "Neovim", text = "LazyVim" },
+  { icon = "🌃", name = "Tokyo Night", text = { en = "Theme", fr = "Thème" } },
+]

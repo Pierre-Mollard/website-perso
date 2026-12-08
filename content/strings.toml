@@ -20,10 +20,19 @@ doc_description = "{doc} of the {app} app, by Pierre Mollard."
 
 [en.nav]
 home = "Home"
-others = "Others"
+apps = "Apps"
+projects = "Projects"
 contact = "Contact"
 presentation = "Presentation"
 menu = "Menu"
+
+[en.projects]
+# the badge of a project with status = "wip", and of a draft (preview only)
+wip = "Work in progress"
+draft = "Draft: not online"
+# the home page's category filter
+all = "All"
+filter = "Show the projects of a category"
 
 [en.docs]
 privacy-policy = "Privacy Policy"
@@ -46,10 +55,19 @@ doc_description = "{doc} de l'application {app}, par Pierre Mollard."
 
 [fr.nav]
 home = "Accueil"
-others = "Autres"
+apps = "Apps"
+projects = "Projets"
 contact = "Contact"
 presentation = "Présentation"
 menu = "Menu"
+
+[fr.projects]
+# the badge of a project with status = "wip", and of a draft (preview only)
+wip = "En cours"
+draft = "Brouillon : pas en ligne"
+# the home page's category filter
+all = "Tous"
+filter = "Afficher les projets d'une catégorie"
 
 [fr.docs]
 privacy-policy = "Politique de Confidentialité"

@@ -1,14 +1,16 @@
 {#
-  The menu of the section the page is in: an app's presentation and legal
-  documents, or the list of projects of "Others". Included by app.html,
-  doc.html and project.html.
+  The menu above an app's or a project's pages: section_nav, set by
+  scripts/build.py. An app: its presentation and legal documents. A project:
+  the projects of its category, after the category's name.
+  Included by app.html, doc.html and project.html.
 #}
-{% for item in nav if page.path.startswith(item.section) %}
-<nav class="section-nav" aria-label="{{ item.label if item.label is defined else tr(item.key) }}">
+{% if section_nav %}
+<nav class="section-nav" aria-label="{{ section_nav.label }}">
   <ul>
-    {% for child in item.children %}
+    {% if section_nav.show_label %}<li class="section-nav-title">{{ section_nav.label }}</li>{% endif %}
+    {% for child in section_nav.children %}
     <li><a href="{{ url(child.path) }}"{% if child.path == page.path %} aria-current="page"{% endif %}>{{ child.label if child.label is defined else tr(child.key) }}</a></li>
     {% endfor %}
   </ul>
 </nav>
-{% endfor %}
+{% endif %}

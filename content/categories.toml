@@ -1,0 +1,17 @@
+# The project categories (content/projects/<project>/project.toml says
+# `category = "terminal"`). The "Projects" menu and the home page group the
+# projects by these, in the order written here; a category without any
+# project is left out. The category is not in the URL: a project's page is
+# /<project>/ whatever its category, so moving one never breaks a link.
+
+[tools]
+name = { en = "Tools", fr = "Outils" }
+
+[terminal]
+name = { en = "Terminal", fr = "Terminal" }
+
+[embedded]
+name = { en = "Embedded", fr = "Embarqué" }
+
+[config]
+name = { en = "Config", fr = "Config" }

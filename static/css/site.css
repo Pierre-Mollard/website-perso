@@ -44,6 +44,9 @@ main {
   margin: 0 auto;
   padding: 1.5rem 1rem 3rem;
 }
+/* the home page: as wide as the header, so that on a desktop screen
+   (1920 x 1080) the apps and projects fit without scrolling */
+main.wide { max-width: 76rem; padding-top: 1rem; padding-bottom: 1rem; }
 
 /* the starfield pages: a gradient behind, the canvas over it, content on top */
 body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glow) 0%, var(--bg) 100%) fixed; }
@@ -68,7 +71,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   font-size: 0.875rem;
 }
 .header-bar {
-  max-width: 64rem;
+  max-width: 76rem;
   margin: 0 auto;
   padding: 0.5rem 1rem;
   display: flex;
@@ -78,17 +81,70 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .brand { display: flex; flex-shrink: 0; }
 .brand img { display: block; width: 32px; height: 32px; }
 
-/* the menu takes the free space and, when too narrow, scrolls sideways */
-.main-nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-/* phones: the right edge fades, a hint that the menu scrolls */
-@media (max-width: 40rem) {
-  .main-nav { mask-image: linear-gradient(to right, black 80%, transparent); padding-right: 1.5rem; }
-}
-.main-nav::-webkit-scrollbar { display: none; }
-.main-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 1.25rem; white-space: nowrap; }
+/* the menu: Home, then the drop-down lists (Apps, Projects) */
+.main-nav { flex: 1; min-width: 0; }
+.main-nav > ul { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 1.25rem; white-space: nowrap; }
 .main-nav a { color: var(--text-muted); text-decoration: none; }
 .main-nav a[aria-current] { color: var(--accent); }
 .main-nav a:hover { color: var(--hover); }
+/* phones: no "Home", the logo on the left leads there too */
+@media (max-width: 40rem) {
+  .nav-home { display: none; }
+}
+
+/* a drop-down list: a <details> element (see base.html). <summary> is its
+   title, always visible; the panel shows while it is open. */
+.menu { position: relative; }
+.menu summary {
+  list-style: none;            /* no default triangle... */
+  cursor: pointer;
+  color: var(--text-muted);
+  user-select: none;
+}
+.menu summary::-webkit-details-marker { display: none; }  /* ...in Safari either */
+.menu summary::after { content: " ▾"; }
+.menu[open] summary::after { content: " ▴"; }
+.menu summary.current { color: var(--accent); }
+.menu summary:hover { color: var(--hover); }
+.menu-panel {
+  position: absolute;
+  top: calc(100% + 0.9rem);    /* just under the header bar */
+  left: -0.75rem;
+  z-index: 20;
+  min-width: 15rem;
+  padding: 0.4rem;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+/* phones: the panel spans the width of the screen, under the header */
+@media (max-width: 40rem) {
+  .menu { position: static; }   /* the panel is then placed in .site-header */
+  .menu-panel { top: 100%; left: 0.5rem; right: 0.5rem; }
+}
+.menu-panel ul { list-style: none; margin: 0; padding: 0; }
+.menu-panel a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  color: var(--text);
+}
+.menu-panel a:hover { background: var(--hover-subtle); color: var(--hover); }
+.menu-panel a[aria-current] { color: var(--accent); }
+.menu-panel img { width: 24px; height: 24px; border-radius: 6px; }
+.menu-panel .badge { margin-left: auto; }
+/* a category's name, above its projects */
+.menu-group {
+  margin: 0.6rem 0.6rem 0.1rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.menu-group:first-child { margin-top: 0.3rem; }
 
 .header-end { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 .lang-switch {
@@ -132,6 +188,30 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .section-nav a[aria-current] { color: var(--accent); }
 .section-nav a:hover { color: var(--hover); }
 .section-nav a[aria-current]::before { content: "> "; }
+/* a project's category, before the projects it holds: "Terminal /" */
+.section-nav-title { color: var(--text-faint); }
+.section-nav-title::after { content: " /"; }
+
+/* a small label: "Work in progress", "Draft" */
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  color: var(--wip);
+  border: 1px solid color-mix(in srgb, var(--wip) 50%, transparent);
+  background: color-mix(in srgb, var(--wip) 10%, transparent);
+}
+.badge-draft {
+  color: var(--draft);
+  border-color: color-mix(in srgb, var(--draft) 50%, transparent);
+  background: color-mix(in srgb, var(--draft) 10%, transparent);
+}
 
 .buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; }
 .btn-primary, .btn-ghost {
@@ -165,7 +245,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 
 /* ---------------------------------------------------------------- home */
 
-.hero { text-align: center; padding: 3rem 0 2.5rem; }
+.hero { text-align: center; padding: 0.75rem 0 1.25rem; }
 .hero h1 {
   font-family: var(--font-mono);
   font-size: clamp(1.75rem, 6vw, 2.75rem);
@@ -212,11 +292,77 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .app-card:hover { border-color: var(--hover-border); transform: translateY(-2px); color: var(--text); }
 .app-card:hover img { box-shadow: 0 0 10px 2px var(--glow), 0 0 24px 4px var(--glow); }
 
+/* wide screens: the cards are rows, logo on the left (same size), so they
+   take less height */
+@media (min-width: 64rem) {
+  .app-cards { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+  .app-card { flex-direction: row; text-align: left; gap: 1.25rem; }
+  .app-card img { flex-shrink: 0; }
+}
 /* phones: the cards become rows, logo on the left */
 @media (max-width: 40rem) {
   .app-card { flex-direction: row; text-align: left; padding: 0.75rem; }
   .app-card img { width: 64px; height: 64px; border-radius: 14px; flex-shrink: 0; }
 }
+
+.home-section { margin-bottom: 1.5rem; }
+.home-section .section-heading { margin-bottom: 0.75rem; }
+
+/* a project's card: its name in its accent colour, its description, tags */
+.project-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 100%;
+  padding: 1rem 1.1rem;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  backdrop-filter: blur(4px);
+  transition: border-color 200ms ease, transform 200ms ease;
+}
+.project-card:hover { border-color: var(--hover-border); border-left-color: var(--accent); transform: translateY(-2px); color: var(--text); }
+.project-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; }
+.project-card strong { font-family: var(--font-mono); font-size: 1.05rem; color: var(--text-strong); }
+/* the description: 3 lines at most, then "..." */
+.project-card-text {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.project-card-tags { margin-top: auto; font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-faint); }
+
+/* the category filter above the projects */
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.chips[hidden] { display: none; }   /* until filter.js shows them */
+.chips button {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.chips button span { color: var(--text-faint); }
+.chips button:hover { border-color: var(--hover-border); color: var(--hover); }
+.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chips button[aria-pressed="true"] span { color: var(--on-accent); }
 
 /* ---------------------------------------------------------------- app presentation */
 
@@ -258,6 +404,7 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 /* ---------------------------------------------------------------- project pages */
 
 .project-hero { text-align: center; padding: 1.5rem 0 3rem; margin-bottom: 3rem; border-bottom: 1px solid var(--border); }
+.project-hero > .badge { margin: 0 0 1rem; }
 .project-hero h1 {
   font-family: var(--font-mono);
   font-size: clamp(2.25rem, 9vw, 3.75rem);
@@ -290,8 +437,11 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .frame figcaption { padding: 0.5rem 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-faint); }
 
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-.features li { display: flex; gap: 0.75rem; }
-.features li::before { content: "▸"; color: var(--accent); flex-shrink: 0; }
+/* the "▸" sits in the left padding, so the text (code included) flows as
+   one paragraph next to it */
+.features li { position: relative; padding-left: 1.5rem; }
+.features li::before { content: "▸"; color: var(--accent); position: absolute; left: 0; }
+.features code { overflow-wrap: anywhere; }   /* a long function name may break on a phone */
 
 /* a terminal window */
 .terminal { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-code); }

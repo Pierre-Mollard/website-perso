@@ -1,0 +1,14 @@
+{#
+  A project's card on the home page. Expects `project` (its Entry) and
+  `data` (its project.toml in the page's language). Drawn in its own accent
+  colour (--accent), like its page.
+#}
+<a class="project-card" href="{{ url(project.base) }}" style="--accent: {{ data.accent }}">
+  <span class="project-card-head">
+    <strong>{{ data.title[0] }}<span class="accent">{{ data.title[1] }}</span></strong>
+    {% if data.draft %}<span class="badge badge-draft">{{ t.projects.draft }}</span>
+    {% elif data.status == 'wip' %}<span class="badge">{{ t.projects.wip }}</span>{% endif %}
+  </span>
+  <span class="project-card-text">{{ data.subtitle }}</span>
+  <span class="project-card-tags">{{ data.tags[:4] | join(' · ') }}</span>
+</a>

@@ -1,5 +1,6 @@
 {#
-  The home page: content/home.toml, then a card per app (content/apps/).
+  The home page: content/home.toml, a card per app (content/apps/), then the
+  projects (content/projects/) with their category filter: _home_projects.html.
 #}
 {% extends "base.html" %}
 {% block content %}
@@ -7,7 +8,8 @@
   <h1><span class="glitch" data-text="{{ home.name }}">{{ home.name }}</span></h1>
   <p class="tagline">{{ home.tagline }}</p>
 </section>
-<section aria-label="{{ home.apps_title }}">
+<section class="home-section" aria-labelledby="apps-title">
+  <h2 class="section-heading" id="apps-title"><span class="prompt">$</span> {{ home.apps_title }}</h2>
   <ul class="app-cards">
     {% for app, data in localized_apps() %}
     <li>
@@ -22,4 +24,12 @@
     {% endfor %}
   </ul>
 </section>
+{% set groups = project_groups() %}
+{% if groups %}
+{# id="projects": the old /others/ address leads here (content/redirects.toml) #}
+<section class="home-section" id="projects" aria-labelledby="projects-title">
+  <h2 class="section-heading" id="projects-title"><span class="prompt">$</span> {{ home.projects_title }}</h2>
+  {% include "_home_projects.html" %}
+</section>
+{% endif %}
 {% endblock %}

@@ -10,7 +10,8 @@ What it does:
    project) and installs scripts/requirements.txt in it; again whenever
    that file changes. Then it runs itself inside .venv/, so it works
    with any python3, no "activate" needed.
-2. It builds the site (scripts/build.py), runs the checks (scripts/check.py)
+2. It builds the site with the drafts (scripts/build.py --drafts), runs the
+   checks (scripts/check.py)
    and serves site/ the way GitHub Pages does: /contact is redirected to
    /contact/, a missing page answers 404.
 3. It watches content/, templates/, static/, scripts/ and pyproject.toml:
@@ -71,7 +72,8 @@ def ensure_venv() -> None:
 def build_and_check() -> None:
     """Run build.py then check.py, as CI does, and print the outcome."""
     print(f"\n--- {time.strftime('%H:%M:%S')} build")
-    built = subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py")], cwd=ROOT)
+    # --drafts: the projects marked draft = true show here, never online
+    built = subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), "--drafts"], cwd=ROOT)
     if built.returncode != 0:
         print("--- build FAILED (see above): fix it and save, it rebuilds")
         return

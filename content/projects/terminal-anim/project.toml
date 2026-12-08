@@ -1,8 +1,9 @@
-# terminal-anim: the page /others/terminal-anim/. The images of this folder
+# terminal-anim: the page /terminal-anim/. The images of this folder
 # are published next to it.
 name = "terminal-anim"
 title = ["terminal", "-anim"]  # the second part is drawn in the accent colour
-order = 2  # position in the "Others" menu
+category = "terminal"  # see content/categories.toml
+order = 2  # position in its category (menu, home page)
 language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/terminal-anim"
 accent = "#bb9af7"  # Tokyo Night purple

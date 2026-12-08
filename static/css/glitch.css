@@ -54,16 +54,16 @@
 
 @media (prefers-reduced-motion: no-preference) {
 
-  /* A burst is the first 6% of the cycle (about 0.4 s every 6.5 s), so it
+  /* A burst is the first 10% of the cycle (0.4 s every 4 s), so it
      plays once when the page opens, then from time to time. The steps()
      timing makes the slices jump instead of sliding, like a bad signal. */
   .glitch::before,
-  .glitch-img::before { animation: glitch-slices-1 6.5s steps(1, end) infinite; }
+  .glitch-img::before { animation: glitch-slices-1 4s steps(1, end) infinite; }
   .glitch::after,
-  .glitch-img::after { animation: glitch-slices-2 6.5s steps(1, end) infinite; }
+  .glitch-img::after { animation: glitch-slices-2 4s steps(1, end) infinite; }
   /* the image bursts out of step with the title next to it */
   .glitch-img::before,
-  .glitch-img::after { animation-duration: 8s; animation-delay: 1.2s; }
+  .glitch-img::after { animation-duration: 5s; animation-delay: 1.2s; }
 
   /* ---------------------------------------------------------------- hovers */
 
@@ -80,18 +80,18 @@
 /* the bursts: each step shows a different horizontal slice (clip-path),
    shifted sideways; sizes in em so they follow the text size */
 @keyframes glitch-slices-1 {
-  0%   { opacity: 0.9; clip-path: inset(12% 0 62% 0); transform: translate(-0.04em, -0.01em); }
-  1.5% { opacity: 0.9; clip-path: inset(58% 0 18% 0); transform: translate(0.05em, 0.01em); }
-  3%   { opacity: 0.9; clip-path: inset(34% 0 44% 0); transform: translate(-0.03em, 0); }
-  4.5% { opacity: 0.9; clip-path: inset(78% 0 4% 0);  transform: translate(0.06em, 0); }
-  6%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
+  0%    { opacity: 0.9; clip-path: inset(12% 0 62% 0); transform: translate(-0.04em, -0.01em); }
+  2.5%  { opacity: 0.9; clip-path: inset(58% 0 18% 0); transform: translate(0.05em, 0.01em); }
+  5%    { opacity: 0.9; clip-path: inset(34% 0 44% 0); transform: translate(-0.03em, 0); }
+  7.5%  { opacity: 0.9; clip-path: inset(78% 0 4% 0);  transform: translate(0.06em, 0); }
+  10%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
 }
 @keyframes glitch-slices-2 {
-  0%   { opacity: 0.9; clip-path: inset(66% 0 10% 0); transform: translate(0.04em, 0.01em); }
-  1.5% { opacity: 0.9; clip-path: inset(20% 0 56% 0); transform: translate(-0.05em, 0); }
-  3%   { opacity: 0.9; clip-path: inset(48% 0 30% 0); transform: translate(0.03em, -0.01em); }
-  4.5% { opacity: 0.9; clip-path: inset(4% 0 80% 0);  transform: translate(-0.06em, 0); }
-  6%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
+  0%    { opacity: 0.9; clip-path: inset(66% 0 10% 0); transform: translate(0.04em, 0.01em); }
+  2.5%  { opacity: 0.9; clip-path: inset(20% 0 56% 0); transform: translate(-0.05em, 0); }
+  5%    { opacity: 0.9; clip-path: inset(48% 0 30% 0); transform: translate(0.03em, -0.01em); }
+  7.5%  { opacity: 0.9; clip-path: inset(4% 0 80% 0);  transform: translate(-0.06em, 0); }
+  10%, 100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
 }
 
 @keyframes glitch-shake {

@@ -6,6 +6,38 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-08
+
+### Added
+- Project categories (WEB-38): `content/categories.toml` (Tools, Terminal,
+  Embedded, Config); each project says its `category`. The menu is now
+  Home · Apps ▾ · Projects ▾ (drop-down lists, the projects grouped by
+  category), so it stays short however many projects there are.
+- The home page shows the projects under the apps: one grid of cards, with
+  a button per category to show only its projects.
+- maxicom page (WEB-36), esp32-ledstripfx-lib and dotfiles pages (WEB-38).
+- A "Work in progress" badge (`status = "wip"`), and drafts
+  (`draft = true`): shown by the preview only, never published.
+
+### Changed
+- The home page fits a 1920 x 1080 screen without scrolling: it uses the
+  width of the header, the app cards are rows (logo on the left, same size)
+  on wide screens, and the space around the title is tighter. No card got
+  smaller.
+- The titles glitch every 4 s instead of every 6.5 s.
+- Darker background: Tokyo Night's `bg_dark` (`#16161e`), the gradient of
+  the starfield pages going down to the former background (`#1a1b26`).
+  Text contrast goes up a little (body text 8.5:1).
+- The projects moved from `/others/<project>/` to `/<project>/`, like the
+  apps. The old addresses redirect to the new ones; `/others/` leads to the
+  projects on the home page.
+
+### Fixed
+- The feature lists of the project pages split an item with `code` in it
+  into columns.
+- The starfield left a faint line behind every star: each frame now starts
+  from a clear canvas, so the page's background gradient also shows again.
+
 ## [2.0.1] - 2026-12-07
 
 ### Added

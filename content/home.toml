@@ -1,10 +1,12 @@
-# The home page (/). The apps shown come from content/apps/.
+# The home page (/). The apps come from content/apps/, the projects from
+# content/projects/ (grouped by content/categories.toml).
 name = "Pierre Mollard"
 tagline = { en = "Developer · Bordeaux", fr = "Développeur · Bordeaux" }
 apps_title = { en = "Apps", fr = "Applications" }
+projects_title = { en = "Projects", fr = "Projets" }
 
 # For search engines: the text under the title in Google's results, and who
 # the site is about (structured data).
-description = { en = "Pierre Mollard, developer in Bordeaux: the mobile apps Check-It, FrancoQuiz and NeonCuber, and side projects for the terminal.", fr = "Pierre Mollard, développeur à Bordeaux : les applications mobiles Check-It, FrancoQuiz et NeonCuber, et des projets pour le terminal." }
+description = { en = "Pierre Mollard, developer in Bordeaux: the mobile apps Check-It, FrancoQuiz and NeonCuber, the serial terminal maxicom, programs for the terminal and ESP32 libraries.", fr = "Pierre Mollard, développeur à Bordeaux : les applications mobiles Check-It, FrancoQuiz et NeonCuber, le terminal série maxicom, des programmes pour le terminal et des bibliothèques ESP32." }
 job_title = { en = "Developer", fr = "Développeur" }
 city = "Bordeaux"

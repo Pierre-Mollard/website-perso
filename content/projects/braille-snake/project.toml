@@ -1,8 +1,9 @@
-# braille-snake: the page /others/braille-snake/. The images of this folder
+# braille-snake: the page /braille-snake/. The images of this folder
 # are published next to it. Texts in `backticks` are shown as code.
 name = "braille-snake"
 title = ["braille", "-snake"]  # the second part is drawn in the accent colour
-order = 1  # position in the "Others" menu
+category = "terminal"  # see content/categories.toml
+order = 1  # position in its category (menu, home page)
 language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/braille-snake"
 accent = "#9ece6a"  # Tokyo Night green

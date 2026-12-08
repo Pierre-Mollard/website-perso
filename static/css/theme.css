@@ -13,26 +13,26 @@
   contrast 4.5:1 or more). Tokyo Night's "comment" grey (#565f89) is too dark
   for text here: it is only used for lines.
 
-  Colours used by JavaScript (--bg, --star) must stay written as #rrggbb.
+  Colours used by JavaScript (--star) must stay written as #rrggbb.
 */
 :root {
   color-scheme: dark;
 
   /* surfaces */
-  --bg: #1a1b26;                           /* Tokyo Night background, as in tmux */
-  --bg-glow: #24283b;                      /* bottom of the starfield pages' gradient */
-  --bg-header: rgba(26, 27, 38, 0.85);
+  --bg: #16161e;                           /* Tokyo Night's darker background (bg_dark) */
+  --bg-glow: #1a1b26;                      /* bottom of the starfield pages' gradient: Tokyo Night background, as in tmux */
+  --bg-header: rgba(22, 22, 30, 0.85);
   --bg-panel: rgba(36, 40, 59, 0.6);       /* cards, boxes */
-  --bg-code: #16161e;
+  --bg-code: #101015;                      /* a step darker than --bg */
   --bg-code-bar: #1f2335;
   --border: #2a2f41;                       /* the tmux separator colour */
   --border-strong: #565f89;
 
   /* text, from the strongest to the faintest */
-  --text-strong: #c0caf5;                  /* titles; contrast 10.6 */
-  --text: #a9b1d6;                         /* body text; 8.1 */
-  --text-muted: #9aa5ce;                   /* secondary text; 7.0 */
-  --text-faint: #8089b3;                   /* captions, footer; 5.0 */
+  --text-strong: #c0caf5;                  /* titles; contrast 11.1 */
+  --text: #a9b1d6;                         /* body text; 8.5 */
+  --text-muted: #9aa5ce;                   /* secondary text; 7.4 */
+  --text-faint: #8089b3;                   /* captions, footer; 5.3 */
 
   /* the main accent. A page can change it: a project page uses its own colour */
   --accent: #ff9e64;
@@ -59,6 +59,10 @@
   --dot-red: #f7768e;
   --dot-yellow: #e0af68;
   --dot-green: #9ece6a;
+
+  /* badges on projects: status = "wip", and drafts (preview only) */
+  --wip: #e0af68;                          /* Tokyo Night yellow */
+  --draft: #f7768e;                        /* Tokyo Night red */
 
   /* the starfield (static/js/starfield.js) */
   --star: #c0caf5;

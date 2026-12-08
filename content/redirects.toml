@@ -7,4 +7,7 @@
 "/check-it/" = "/check-it/check-it/"
 "/francoquiz/" = "/francoquiz/francoquiz/"
 "/neoncuber/" = "/neoncuber/neoncuber/"
-"/others/" = "/others/braille-snake/"
+# the projects were under /others/ until 2.0.1 (WEB-38)
+"/others/" = "/#projects"
+"/others/braille-snake/" = "/braille-snake/"
+"/others/terminal-anim/" = "/terminal-anim/"

@@ -1,7 +1,8 @@
 {#
-  A side project's page (/others/braille-snake/): content/projects/<project>/project.toml.
+  A project's page (/braille-snake/): content/projects/<project>/project.toml.
   data = that file with the texts in the page's language. Each [[sections]]
-  entry is drawn by its kind: media, features, terminal, stack.
+  entry is drawn by its kind: media, features, terminal, stack. Optional:
+  `links` (more buttons next to GitHub), `status = "wip"` (a badge).
 #}
 {% extends "base.html" %}
 {% block content %}
@@ -9,6 +10,8 @@
 <div class="project" style="--accent: {{ data.accent }}">
 
   <section class="project-hero">
+    {% if data.draft %}<p class="badge badge-draft">{{ t.projects.draft }}</p>
+    {% elif data.status == 'wip' %}<p class="badge">{{ t.projects.wip }}</p>{% endif %}
     <ul class="tags">
       {% for tag in data.tags %}<li>{{ tag }}</li>{% endfor %}
     </ul>
@@ -16,6 +19,9 @@
     <p class="project-subtitle">{{ data.subtitle }}</p>
     <p class="buttons">
       <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
+      {% for link in data.links | default([]) %}
+      <a class="btn-ghost glitch-hover" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }} ↗</a>
+      {% endfor %}
       {% if data.sections and data.sections[0].kind == 'media' %}
       <a class="btn-ghost glitch-hover" href="#demo">{{ t.see_demo }}</a>
       {% endif %}

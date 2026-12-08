@@ -1,18 +1,18 @@
 // The animated star background of the home, contact and project pages:
 // stars flying out from the centre, drawn on <canvas id="starfield">.
 // A visitor whose system asks for less motion (prefers-reduced-motion) gets a
-// still background instead. Its colours come from theme.css (--bg, --star).
+// still background instead. The star colour comes from theme.css (--star);
+// behind the canvas, the page's own background shows through.
 (function () {
   const canvas = document.getElementById('starfield');
   const ctx = canvas.getContext('2d');
 
-  // "#1a1b26" -> "26, 27, 38", to build rgba() colours with an opacity
+  // "#c0caf5" -> "192, 202, 245", to build rgba() colours with an opacity
   function rgb(variable, fallback) {
     const hex = getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
     const n = parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(', ');
   }
-  const BG = rgb('--bg', '#1a1b26');
   const STAR = rgb('--star', '#ffffff');
 
   const STAR_COUNT = 300;
@@ -22,6 +22,8 @@
   // 60 or 120 frames per second.
   const SPEED = 0.117;
   const MAX_RADIUS = 2.5;
+  // Length of a star's streak: where it was this many seconds ago.
+  const TRAIL = 0.06;
 
   let W, H, cx, cy;
   let stars = [];
@@ -35,7 +37,6 @@
       x:  cx + Math.cos(angle) * dist,
       y:  cy + Math.sin(angle) * dist,
       z:  randomZ ? Math.random() * (W * 0.85) + W * 0.15 : W,
-      pz: 0,
     };
   }
 
@@ -55,12 +56,15 @@
     last = now;
     const step = SPEED * W * dt;
 
-    ctx.fillStyle = `rgba(${BG}, 0.35)`;  // fading trails
-    ctx.fillRect(0, 0, W, H);
+    // Each frame starts from a clear canvas: the page's background shows
+    // through, and a star's streak is drawn whole every time (below).
+    // (Painting the background half-transparent over the last frame to fade
+    // it never fully erased it: 8-bit colour rounding left a faint line
+    // behind every star.)
+    ctx.clearRect(0, 0, W, H);
 
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      s.pz = s.z;
       s.z -= step;
 
       if (s.z <= 0) {
@@ -70,8 +74,10 @@
 
       const sx  = (s.x - cx) * (W / s.z)  + cx;
       const sy  = (s.y - cy) * (W / s.z)  + cy;
-      const spx = (s.x - cx) * (W / s.pz) + cx;
-      const spy = (s.y - cy) * (W / s.pz) + cy;
+      // the tail of the streak: where the star was TRAIL seconds ago
+      const tz  = Math.min(W, s.z + SPEED * W * TRAIL);
+      const spx = (s.x - cx) * (W / tz) + cx;
+      const spy = (s.y - cy) * (W / tz) + cy;
 
       if (sx < 0 || sx > W || sy < 0 || sy > H) {
         stars[i] = createStar(false);
@@ -110,8 +116,7 @@
     cancelAnimationFrame(animId);
     init();
     if (lessMotion.matches) {
-      ctx.fillStyle = `rgb(${BG})`;
-      ctx.fillRect(0, 0, W, H);
+      ctx.clearRect(0, 0, W, H);  // no stars: the page's background alone
       return;
     }
     last = 0;

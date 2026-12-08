@@ -1,0 +1,21 @@
+{#
+  The projects on the home page: one grid, with a button per category
+  above it. The buttons need JavaScript (static/js/filter.js): they
+  stay hidden without it, and the grid then simply shows everything.
+#}
+<div class="project-filter" data-filter>
+  <div class="chips" role="group" aria-label="{{ t.projects.filter }}" hidden>
+    <button type="button" aria-pressed="true" data-category="">{{ t.projects.all }}</button>
+    {% for key, name, members in groups %}
+    <button type="button" aria-pressed="false" data-category="{{ key }}">{{ name }} <span>{{ members | length }}</span></button>
+    {% endfor %}
+  </div>
+  <ul class="project-cards">
+    {% for key, name, members in groups %}
+    {% for project, data in members %}
+    <li data-category="{{ key }}">{% include "_project_card.html" %}</li>
+    {% endfor %}
+    {% endfor %}
+  </ul>
+</div>
+<script src="/js/filter.js" defer></script>

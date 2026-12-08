@@ -34,7 +34,10 @@ Inside `content/`:
 - `apps/<app>/`: `app.toml` (presentation), the legal documents
   `<document>.<lang>.md` (`privacy-policy`, `terms-conditions`,
   `delete-account`) and the images
-- `projects/<project>/`: `project.toml` (the page, section by section) and its images
+- `projects/<project>/`: `project.toml` (the page, section by section) and its
+  images. Served at `/<project>/`, whatever its category
+- `categories.toml`: the project categories (Tools, Terminal, Embedded,
+  Config), in the order of the "Projects" menu and the home page
 - `redirects.toml`: old addresses sent to their new place
 
 A text that differs by language is written `{ en = "...", fr = "..." }`; the
@@ -49,7 +52,12 @@ build stops if a language is missing.
   and its legal documents. The menu, the home page and the pages follow.
   Add its addresses to `scripts/frozen-urls.txt` once it is online.
 - **Add a project**: a new folder in `content/projects/` with `project.toml`
-  and its images (copy an existing one).
+  and its images (copy an existing one). Its `category` places it in the
+  menu and on the home page; `status = "wip"` adds a "Work in progress"
+  badge; `links` adds buttons next to GitHub (see `maxicom`).
+- **Prepare a project that isn't ready**: add `draft = true` to its
+  `project.toml`. The preview (`serve.py`) shows it with a "Draft" badge;
+  CI and releases leave it out. Remove the line to publish it.
 - **Change the colours or fonts**: `static/css/theme.css` only.
 
 ## Checks

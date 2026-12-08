@@ -1,0 +1,77 @@
+# maxicom: the page /maxicom/. The images of this folder are published next
+# to it (taken from the maxicom repo, docs/guide/images/, PNG/GIF -> WebP).
+# Texts in `backticks` are shown as code.
+name = "maxicom"
+title = ["maxi", "com"]  # the second part is drawn in the accent colour
+category = "tools"  # see content/categories.toml
+order = 1  # position in its category (menu, home page)
+language = "Rust"  # for search engines
+github = "https://github.com/Pierre-Mollard/maxicom"
+accent = "#7aa2f7"  # Tokyo Night blue
+tags = ["Rust", "serial", "TUI", "embedded", "MCP"]
+subtitle = { en = "A serial terminal for the console, in the spirit of minicom, written in Rust: a terminal emulator, a line mode for logs, the raw bytes in hex, live plots, and an API for scripts and AI agents.", fr = "Un terminal série pour la console, dans l'esprit de minicom, écrit en Rust : un émulateur de terminal, un mode ligne pour les logs, les octets bruts en hexa, des graphes en direct, et une API pour les scripts et les agents IA." }
+
+# more buttons next to "View on GitHub"
+links = [
+  { label = { en = "User guide", fr = "Guide d'utilisation" }, url = "https://pierre-mollard.github.io/maxicom/" },
+  { label = "crates.io", url = "https://crates.io/crates/maxicom" },
+]
+
+[[sections]]
+kind = "media"
+title = { en = "Screenshots", fr = "Captures d'écran" }
+images = [
+  { file = "terminal-mode.webp", alt = "maxicom in terminal mode, running a full-screen process viewer on a board", caption = { en = "Terminal mode: a full terminal emulator for shells and full-screen programs", fr = "Mode terminal : un vrai émulateur de terminal pour les shells et les programmes plein écran" } },
+  { file = "line-mode.webp", alt = "maxicom in line mode: a boot log with timestamps and an input box", caption = { en = "Line mode: for logs, each line timestamped, with an input box and its history", fr = "Mode ligne : pour les logs, chaque ligne horodatée, avec une zone de saisie et son historique" } },
+  { file = "terminal-dump.webp", alt = "maxicom with the raw side panel: the bytes in hex next to the screen", caption = { en = "Raw side panel: select something on the screen, the bytes that drew it light up", fr = "Panneau brut : sélectionnez du texte à l'écran, les octets qui l'ont dessiné s'allument" } },
+  { file = "plots-live.webp", alt = "maxicom charting a PID loop's values live under the log", caption = { en = "Plots: the numbers the device prints (`temp=23.4`) charted live", fr = "Graphes : les nombres que la carte affiche (`temp=23.4`) tracés en direct" } },
+]
+
+[[sections]]
+kind = "media"
+title = { en = "AI agents", fr = "Agents IA" }
+images = [
+  { file = "mcp-demo.gif", alt = "An AI agent on the left drives maxicom on the right: it restarts a U-Boot board, reads the boot and comments the lines that matter", caption = { en = "An agent finds why a board doesn't boot, through `maxicom mcp`, while you watch (4x speed)", fr = "Un agent trouve pourquoi une carte ne démarre pas, via `maxicom mcp`, sous vos yeux (vitesse x4)" } },
+]
+
+[[sections]]
+kind = "features"
+title = { en = "Features", fr = "Fonctionnalités" }
+items = [
+  { en = "Two views of the same data: a terminal emulator, and a line mode for logs", fr = "Deux vues des mêmes données : un émulateur de terminal, et un mode ligne pour les logs" },
+  { en = "Serial ports, and TCP links raw, telnet or RFC 2217 (ser2net, ESP32 bridges, QEMU)", fr = "Ports série, et liaisons TCP brutes, telnet ou RFC 2217 (ser2net, ponts ESP32, QEMU)" },
+  { en = "Scrollback, search, copy mode with vi keys, mouse selection", fr = "Historique, recherche, mode copie avec les touches vi, sélection à la souris" },
+  { en = "Every session backed up and restored at the next launch; recordings and replays", fr = "Chaque session sauvegardée et restaurée au lancement suivant ; enregistrements et relectures" },
+  { en = "Triggers that answer boot prompts, a command line (`send`, `dtr`, `break`...)", fr = "Des déclencheurs qui répondent aux invites de démarrage, une ligne de commande (`send`, `dtr`, `break`...)" },
+  { en = "An API for scripts and AI agents, off by default: `maxicom cli`, a Python client, `maxicom mcp`", fr = "Une API pour les scripts et les agents IA, désactivée par défaut : `maxicom cli`, un client Python, `maxicom mcp`" },
+  { en = "minicom's keys and options: `maxicom -D /dev/ttyUSB0 -b 115200`", fr = "Les touches et options de minicom : `maxicom -D /dev/ttyUSB0 -b 115200`" },
+  { en = "Keys, colours, status bar and per-device profiles, reloaded live with `Ctrl-a r`", fr = "Touches, couleurs, barre de statut et profils par carte, rechargés à chaud avec `Ctrl-a r`" },
+]
+
+# A line is: "" (blank), "# ..." (a comment), a command, or [command, argument]
+[[sections]]
+kind = "terminal"
+title = { en = "Install & run", fr = "Installation & lancement" }
+window = "bash"
+lines = [
+  { en = "# Prebuilt binaries for Linux, macOS and Windows: see the releases on GitHub", fr = "# Binaires pour Linux, macOS et Windows : voir les releases sur GitHub" },
+  { en = "# Or build it with Cargo", fr = "# Ou compilation avec Cargo" },
+  ["cargo install", "maxicom"],
+  "",
+  { en = "# Open a port (115200 8N1 by default)", fr = "# Ouvrir un port (115200 8N1 par défaut)" },
+  ["maxicom", "/dev/ttyUSB0"],
+  ["maxicom", "/dev/ttyUSB0 -b 9600"],
+  "",
+  { en = "# Or pick one in the directory", fr = "# Ou en choisir un dans l'annuaire" },
+  "maxicom",
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "🦀", name = "Rust", text = { en = "Language", fr = "Langage" } },
+  { icon = "🖥", name = "ratatui", text = { en = "Terminal UI", fr = "Interface terminal" } },
+  { icon = "🔌", name = "Serial · TCP", text = "RFC 2217, telnet" },
+  { icon = "🤖", name = "MCP", text = { en = "AI agents", fr = "Agents IA" } },
+]

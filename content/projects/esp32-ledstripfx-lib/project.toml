@@ -1,0 +1,52 @@
+# esp32-ledstripfx-lib: the page /esp32-ledstripfx-lib/. No images yet: the
+# library has no photo or video of a strip running.
+# Texts in `backticks` are shown as code.
+name = "esp32-ledstripfx-lib"
+title = ["led", "stripfx"]  # the second part is drawn in the accent colour
+category = "embedded"  # see content/categories.toml
+order = 1  # position in its category (menu, home page)
+status = "wip"  # extracted from another project, still being cleaned up
+language = "C"  # for search engines
+github = "https://github.com/Pierre-Mollard/esp32-ledstripfx-lib"
+accent = "#f7768e"  # Tokyo Night red
+tags = ["C", "ESP32", "ESP-IDF", "FreeRTOS", "WS2812"]
+subtitle = { en = "An ESP-IDF component that plays animated effects on WS2812 addressable LED strips: rainbow, breathe, chase, spin, progress bars, set from a small struct or a JSON preset.", fr = "Un composant ESP-IDF qui joue des effets animés sur les rubans LED adressables WS2812 : arc-en-ciel, respiration, chenillard, rotation, barres de progression, réglés par une petite structure ou un preset JSON." }
+
+[[sections]]
+kind = "features"
+title = { en = "Features", fr = "Fonctionnalités" }
+items = [
+  { en = "Effects: solid, rainbow, breathe, blink, colour wipe, chase, spin, pulse, gradient spin", fr = "Effets : couleur unie, arc-en-ciel, respiration, clignotement, balayage, chenillard, rotation, pulsation, dégradé tournant" },
+  { en = "Progress bars: one value (`percent`) or two on the same strip (`dual percent`)", fr = "Barres de progression : une valeur (`percent`) ou deux sur le même ruban (`dual percent`)" },
+  { en = "Palettes: rainbow, heat, ocean, French (blue, white, red), or up to 3 colours of your own", fr = "Palettes : arc-en-ciel, chaleur, océan, tricolore (bleu, blanc, rouge), ou jusqu'à 3 couleurs au choix" },
+  { en = "Runs in its own FreeRTOS task at about 60 frames per second; calls only post to a queue, they never block", fr = "Tourne dans sa propre tâche FreeRTOS à environ 60 images par seconde ; les appels ne font que poster dans une file, ils ne bloquent jamais" },
+  { en = "An effect can last a set time, then the previous one comes back (`ledstripfx_set_effect_with_duration`)", fr = "Un effet peut durer un temps donné, puis le précédent revient (`ledstripfx_set_effect_with_duration`)" },
+  { en = "Presets read from and written to JSON (cJSON), to store them or set them from an API", fr = "Presets lus et écrits en JSON (cJSON), pour les sauvegarder ou les régler depuis une API" },
+]
+
+# A line is: "" (blank), "# ..." (a comment), a command, or [command, argument]
+[[sections]]
+kind = "terminal"
+title = { en = "Add it to an ESP-IDF project", fr = "L'ajouter à un projet ESP-IDF" }
+window = "bash"
+lines = [
+  { en = "# As a component of your project", fr = "# Comme composant de votre projet" },
+  ["cd", "my-project/components"],
+  ["git clone", "https://github.com/Pierre-Mollard/esp32-ledstripfx-lib ledstripfx"],
+  "",
+  { en = "# Then in your code: #include \"ledstripfx.h\"", fr = "# Puis dans votre code : #include \"ledstripfx.h\"" },
+  { en = "# ledstripfx_init(GPIO_NUM_13, 125, 24);  (data pin, brightness, LED count)", fr = "# ledstripfx_init(GPIO_NUM_13, 125, 24);  (broche data, luminosité, nombre de LED)" },
+  "",
+  ["cd", ".."],
+  "idf.py build flash monitor",
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "⚙", name = "C", text = { en = "Language", fr = "Langage" } },
+  { icon = "📟", name = "ESP-IDF", text = "led_strip, RMT" },
+  { icon = "⏱", name = "FreeRTOS", text = { en = "Task & queue", fr = "Tâche & file" } },
+  { icon = "💡", name = "WS2812", text = { en = "Addressable LEDs", fr = "LED adressables" } },
+]
