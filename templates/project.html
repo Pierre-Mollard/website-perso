@@ -1,7 +1,7 @@
 {#
   A project's page (/braille-snake/): content/projects/<project>/project.toml.
   data = that file with the texts in the page's language. Each [[sections]]
-  entry is drawn by its kind: media, features, terminal, stack. Optional:
+  entry is drawn by its kind: media, features, terminal, code, faq, stack. Optional:
   `links` (more buttons next to GitHub; primary = true for a solid one), `status = "wip"` (a badge).
 #}
 {% extends "base.html" %}
@@ -59,6 +59,24 @@
         {%- endif %}{% if not loop.last %}{{ '\n' }}{% endif %}
       {%- endfor -%}
       </code></pre>
+    </div>
+
+    {% elif section.kind == 'code' %}
+    {# a source file coloured by scripts/highlight_code.lua; `text` (optional) above it #}
+    {% if section.text is defined %}<p class="section-text">{{ section.text | md }}</p>{% endif %}
+    <div class="terminal code">
+      <div class="terminal-bar"><span></span><span></span><span></span><em>{{ section.window }}</em></div>
+      <pre><code>{{ project.fragment(section.file) }}</code></pre>
+    </div>
+
+    {% elif section.kind == 'faq' %}
+    {# questions people type in a search engine, each with its answer; also
+       given to search engines as a FAQPage (scripts/build.py) #}
+    <div class="faq">
+      {% for item in section['items'] %}
+      <h3>{{ item.q }}</h3>
+      <p>{{ item.a | md }}</p>
+      {% endfor %}
     </div>
 
     {% elif section.kind == 'stack' %}

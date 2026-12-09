@@ -77,6 +77,21 @@
   --wip: #e0af68;                          /* Tokyo Night yellow */
   --draft: #f7768e;                        /* Tokyo Night red */
 
+  /* highlighted code ("code" sections, scripts/highlight_code.lua): the
+     colours tokyonight.nvim gives each tree-sitter capture */
+  --syn-comment: var(--text-faint);
+  --syn-keyword: #bb9af7;                  /* magenta: TEST, ELEMENT, SERVICE */
+  --syn-keyword-soft: #9d7cd8;             /* purple: END, INIT, EV */
+  --syn-preproc: #7dcfff;                  /* light cyan: HEADER, VAR, #include */
+  --syn-variable: #c0caf5;
+  --syn-number: #ff9e64;                   /* orange: numbers, constants */
+  --syn-string: #9ece6a;
+  --syn-doc: #e0af68;
+  --syn-type: #2ac3de;
+  --syn-function: #7aa2f7;
+  --syn-operator: #89ddff;
+  --syn-member: #73daca;                   /* teal: table keys, fields */
+
   /* the starfield (static/js/starfield.js) */
   --star: #c0caf5;
 

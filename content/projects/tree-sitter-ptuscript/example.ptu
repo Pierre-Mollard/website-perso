@@ -1,0 +1,41 @@
+HEADER filter, 1.2, 1.0
+
+-- Unit test of filter.c: a low-pass filter on an ADC input
+##include "filter.h"
+
+BEGIN
+
+DEFINE STUB adc
+    #int read_adc(int _in channel, int _out *raw);
+END DEFINE
+
+ENVIRONMENT defaults
+    VAR gain, init = 0.5, ev = init
+END ENVIRONMENT
+
+SERVICE filter_step
+SERVICE_TYPE extern
+
+    # float input, output;
+
+    TEST nominal
+    FAMILY nominal
+    USE defaults
+        ELEMENT
+            VAR input,  init from 0 to 100 step 25, ev = init
+            VAR output, init = 0, ev = input * 0.5, delta = 1%
+            STUB read_adc (0, 512) 0
+            #output = filter_step(input);
+        END ELEMENT
+    END TEST
+
+    TEST saturation
+    FAMILY robustness
+        ELEMENT
+            VAR input,  init in {-1e6, 1e6}, ev = init
+            VAR output, init = 0, min = -100, max = 100
+            #output = filter_step(input);
+        END ELEMENT
+    END TEST
+
+END SERVICE

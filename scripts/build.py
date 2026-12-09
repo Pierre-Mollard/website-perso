@@ -52,7 +52,9 @@ OUT = ROOT / "site"
 
 # files of content/apps/<app>/ and content/projects/<project>/ that are data,
 # not files to publish (images and others are copied next to the page)
-DATA_SUFFIXES = {".toml", ".md"}
+# not copied to site/: read by the build. An .html in content/ is a fragment
+# included in a page (a "code" section), not a page of its own.
+DATA_SUFFIXES = {".toml", ".md", ".html"}
 
 
 class BuildError(Exception):
@@ -98,6 +100,14 @@ class Entry:
         if not (self.folder / name).is_file():
             raise BuildError(f"{self.folder.relative_to(ROOT)}: no file {name}")
         return self.base + name
+
+    def fragment(self, name: str) -> Markup:
+        """An HTML file of the folder, included as is in the page (the
+        highlighted code of a "code" section, made by scripts/highlight_code.lua)."""
+        path = self.folder / name
+        if not path.is_file():
+            raise BuildError(f"{self.folder.relative_to(ROOT)}: no file {name}")
+        return Markup(path.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- loading
@@ -365,20 +375,37 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects) 
                 "show_label": True,
                 "children": [{"label": p.name, "path": p.base} for p in projects if p.data["category"] == category],
             }
+            # for search engines, all optional: seo_title (the browser tab and
+            # Google's blue link, the name otherwise), seo_description (the
+            # text under it, the subtitle otherwise), keywords (with the tags)
+            structured = {
+                "@context": "https://schema.org",
+                "@type": "SoftwareSourceCode",
+                "name": project.name,
+                "description": data["subtitle"],
+                "url": address(project.base, lang),
+                "codeRepository": data["github"],
+                "programmingLanguage": data["language"],
+                "keywords": ", ".join(dict.fromkeys(data.get("tags", []) + data.get("keywords", []))),
+                "author": author,
+            }
+            # a "faq" section is also given to search engines as questions
+            # and answers (schema.org FAQPage), next to the project
+            faq = [item for s in data.get("sections", []) if s["kind"] == "faq" for item in s["items"]]
+            if faq:
+                structured = {"@context": "https://schema.org", "@graph": [
+                    {k: v for k, v in structured.items() if k != "@context"},
+                    {"@type": "FAQPage", "url": address(project.base, lang), "mainEntity": [
+                        {"@type": "Question", "name": item["q"],
+                         "acceptedAnswer": {"@type": "Answer", "text": str(markdown_inline(item["a"]))}}
+                        for item in faq
+                    ]},
+                ]}
             pages.append(
-                Page(project.base, lang, "project.html", project.name,
+                Page(project.base, lang, "project.html", data.get("seo_title", project.name),
                      {"project": project, "data": data, "starfield": True, "section_nav": section_nav},
-                     description=data["subtitle"],
-                     structured={
-                         "@context": "https://schema.org",
-                         "@type": "SoftwareSourceCode",
-                         "name": project.name,
-                         "description": data["subtitle"],
-                         "url": address(project.base, lang),
-                         "codeRepository": data["github"],
-                         "programmingLanguage": data["language"],
-                         "author": author,
-                     })
+                     description=data.get("seo_description", data["subtitle"]),
+                     structured=structured)
             )
         for old, new in redirects.items():
             pages.append(Page(old, lang, "redirect.html", new, {"target": new}))

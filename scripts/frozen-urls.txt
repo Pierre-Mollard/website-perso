@@ -51,6 +51,18 @@
 /fr/others/
 /fr/others/braille-snake/
 
+# Projects (published in 2.0.2, all answered 200 on 2026-12-09)
+/maxicom/
+/braille-snake/
+/terminal-anim/
+/esp32-ledstripfx-lib/
+/dotfiles/
+/fr/maxicom/
+/fr/braille-snake/
+/fr/terminal-anim/
+/fr/esp32-ledstripfx-lib/
+/fr/dotfiles/
+
 # Files at the root: app-ads.txt is read by AdMob, the icons by browsers
 /app-ads.txt
 /favicon.svg

@@ -602,6 +602,31 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 .terminal .comment { color: var(--text-faint); }
 .terminal .command { color: var(--accent); }
 
+/* highlighted source code ("code" section): one class per tree-sitter
+   capture, "ts-keyword-function" for @keyword.function. [class^=...] matches
+   a whole family (every ts-keyword-...); the more precise rules come after */
+.code code { color: var(--syn-variable); }
+.code [class^="ts-comment"] { color: var(--syn-comment); font-style: italic; }
+.code [class^="ts-keyword"], .code .ts-type-qualifier { color: var(--syn-keyword-soft); }
+.code .ts-keyword-function, .code .ts-keyword-exception, .code .ts-keyword-conditional-ternary { color: var(--syn-keyword); }
+.code .ts-keyword-import, .code .ts-keyword-macro, .code .ts-keyword-directive, .code .ts-preproc { color: var(--syn-preproc); }
+.code [class^="ts-number"], .code [class^="ts-constant"] { color: var(--syn-number); }
+.code [class^="ts-string"] { color: var(--syn-string); }
+.code .ts-string-documentation { color: var(--syn-doc); }
+.code [class^="ts-type"]:not(.ts-type-qualifier) { color: var(--syn-type); }
+.code [class^="ts-function"] { color: var(--syn-function); }
+.code .ts-operator, .code .ts-punctuation-delimiter { color: var(--syn-operator); }
+.code .ts-property, .code .ts-variable-member { color: var(--syn-member); }
+.code .ts-constructor { color: var(--syn-operator); }
+
+/* a short paragraph between a section's title and its content */
+.section-text { margin: 0 0 1rem; color: var(--text-muted); }
+
+/* questions and answers */
+.faq h3 { margin: 1.5rem 0 0.4rem; font-size: 1rem; color: var(--text-strong); }
+.faq h3:first-child { margin-top: 0; }
+.faq p { margin: 0; }
+
 .stack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.75rem; }
 .stack li {
   display: flex;

@@ -1,0 +1,93 @@
+# tree-sitter-ptuscript: the page /tree-sitter-ptuscript/.
+# Texts in `backticks` are shown as code.
+#
+# The page is written for search engines first: nobody else had made a PTU
+# plugin, so whoever needs one will search for the words below (PTU, .ptu,
+# RTRT, Rational Test RealTime, HCL OneTest Embedded, Vim, Neovim, syntax
+# highlighting). They are in the title, the description, the text and the
+# questions at the bottom.
+#
+# The three code windows are made by scripts/highlight_code.lua from
+# example.ptu, setup.lua and setup.vim (see that script); rerun it when one
+# of them, or the grammar, changes.
+name = "tree-sitter-ptuscript"
+title = ["tree-sitter-", "ptuscript"]  # the second part is drawn in the accent colour
+category = "tools"  # see content/categories.toml
+order = 2  # position in its category (menu, home page)
+language = "JavaScript"  # for search engines: the grammar is grammar.js
+github = "https://github.com/Pierre-Mollard/tree-sitter-ptuscript"
+accent = "#e0af68"  # Tokyo Night yellow
+tags = ["Vim", "Neovim", "tree-sitter", "PTU", "RTRT"]
+
+# for search engines (see scripts/build.py): the browser tab and Google's blue
+# link (about 60 characters), the text under it (about 155 characters), and
+# more words for the structured data, next to the tags
+seo_title = { en = "PTU syntax highlighting for Vim and Neovim (RTRT .ptu files)", fr = "Coloration syntaxique PTU pour Vim et Neovim (fichiers .ptu RTRT)" }
+seo_description = { en = "Syntax highlighting of .ptu test scripts (IBM Rational Test RealTime, HCL OneTest Embedded) in Vim and Neovim: the whole C test script language, C lines as C.", fr = "Coloration syntaxique des scripts de test .ptu (IBM Rational Test RealTime, HCL OneTest Embedded) dans Vim et Neovim : tout le langage de test C, le C en C." }
+keywords = ["PTU", "PTUScript", ".ptu", "PTU test script", "C Test Script Language", "RTRT", "Rational Test RealTime", "IBM Rational Test RealTime", "Test RealTime", "HCL OneTest Embedded", "HCL DevOps Test Embedded", "Component Testing for C", "vim syntax", "vim-plug", "nvim-treesitter", "syntax highlighting", "unit testing", "embedded", "C"]
+
+subtitle = { en = "Syntax highlighting for PTU test scripts (.ptu files) of IBM Rational Test RealTime (RTRT), now HCL OneTest Embedded, in Vim and Neovim. It covers the whole C Test Script Language, with the C lines coloured as C.", fr = "La coloration syntaxique des scripts de test PTU (fichiers .ptu) d'IBM Rational Test RealTime (RTRT), aujourd'hui HCL OneTest Embedded, dans Vim et Neovim. Elle couvre tout le langage de script de test C, avec les lignes de C colorées comme du C." }
+
+links = [
+  { label = { en = "PTU language reference (IBM, PDF)", fr = "Référence du langage PTU (IBM, PDF)" }, url = "https://public.dhe.ibm.com/software/rational/docs/v2003/test_realtime/rtrt-ref.pdf" },
+]
+
+[[sections]]
+kind = "code"
+title = { en = "What it looks like", fr = "À quoi ça ressemble" }
+text = { en = "A PTU test script in Neovim with the plugin: the test structure (`SERVICE`, `TEST`, `ELEMENT`), stubs, environments, the `VAR` lines with their `init` and `ev` values, comments, and the lines starting with `#`, which are C. This is the plugin's real output, not a mock-up.", fr = "Un script de test PTU dans Neovim avec le plugin : la structure du test (`SERVICE`, `TEST`, `ELEMENT`), les stubs, les environnements, les lignes `VAR` avec leurs valeurs `init` et `ev`, les commentaires, et les lignes qui commencent par `#`, qui sont du C. C'est le vrai rendu du plugin, pas une maquette." }
+window = "test_filter.ptu"
+file = "example.ptu.html"
+
+[[sections]]
+kind = "features"
+title = { en = "Features", fr = "Fonctionnalités" }
+items = [
+  { en = "The whole C Test Script Language of the RTRT reference manual (Test RealTime v2003, pages 127-166): every example of that chapter is one of the parser's tests", fr = "Tout le langage de script de test C du manuel de référence RTRT (Test RealTime v2003, pages 127 à 166) : chaque exemple de ce chapitre est un des tests du parser" },
+  { en = "Every instruction: `HEADER`, `BEGIN`, `SERVICE`, `SERVICE_TYPE`, `TEST`, `FAMILY`, `ELEMENT`, `ENVIRONMENT`, `USE`, `DEFINE STUB`, `STUB`, `INCLUDE`, `FORMAT`, `IF` / `ELSE`, `SIMUL` / `ELSE_SIMUL`, `NEXT_TEST`, `INITIALIZATION`, `TERMINATION`, `COMMENT`", fr = "Toutes les instructions : `HEADER`, `BEGIN`, `SERVICE`, `SERVICE_TYPE`, `TEST`, `FAMILY`, `ELEMENT`, `ENVIRONMENT`, `USE`, `DEFINE STUB`, `STUB`, `INCLUDE`, `FORMAT`, `IF` / `ELSE`, `SIMUL` / `ELSE_SIMUL`, `NEXT_TEST`, `INITIALIZATION`, `TERMINATION`, `COMMENT`" },
+  { en = "Test variables `VAR`, `ARRAY`, `STR` with every form of `INIT` (`= `, `IN {...}`, `FROM ... TO ... STEP`, `NB_TIMES`, `NB_RANDOM`) and `EV` (`DELTA`, `MIN` / `MAX`, `IN {...}`)", fr = "Les variables de test `VAR`, `ARRAY`, `STR` avec toutes les formes d'`INIT` (`= `, `IN {...}`, `FROM ... TO ... STEP`, `NB_TIMES`, `NB_RANDOM`) et d'`EV` (`DELTA`, `MIN` / `MAX`, `IN {...}`)" },
+  { en = "Stubs: prototypes with `_in`, `_out`, `_inout` and `_no` parameters, call ranges (`1..3=>`, `others=>`), return values", fr = "Les stubs : prototypes avec paramètres `_in`, `_out`, `_inout` et `_no`, plages d'appels (`1..3=>`, `others=>`), valeurs de retour" },
+  { en = "The native C lines (`#...`, `##include`, `@...`) highlighted as real C", fr = "Les lignes de C natif (`#...`, `##include`, `@...`) colorées comme du vrai C" },
+  { en = "Neovim: a tree-sitter grammar, with folding of every block and automatic indentation", fr = "Neovim : une grammaire tree-sitter, avec le repli de chaque bloc et l'indentation automatique" },
+  { en = "Vim: a classic syntax plugin (Vim has no tree-sitter), with `.ptu` detection and `--` as the comment string for `gc`", fr = "Vim : un plugin de syntaxe classique (Vim n'a pas tree-sitter), avec la détection des `.ptu` et `--` comme commentaire pour `gc`" },
+  { en = "Keywords in any case (`TEST`, `test`, `Test`), as the test tool accepts them; `--` and `++` comments", fr = "Les mots-clés dans toutes les casses (`TEST`, `test`, `Test`), comme l'outil de test les accepte ; les commentaires `--` et `++`" },
+]
+
+[[sections]]
+kind = "code"
+title = { en = "Install in Neovim", fr = "Installation dans Neovim" }
+text = { en = "With [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) (`main` branch): add this to your config, then run `:TSInstall ptuscript`. More in the [README](https://github.com/Pierre-Mollard/tree-sitter-ptuscript#neovim).", fr = "Avec [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) (branche `main`) : ajoutez ceci à votre config, puis lancez `:TSInstall ptuscript`. Plus de détails dans le [README](https://github.com/Pierre-Mollard/tree-sitter-ptuscript#neovim)." }
+window = "init.lua"
+file = "setup.lua.html"
+
+[[sections]]
+kind = "code"
+title = { en = "Install in Vim", fr = "Installation dans Vim" }
+text = { en = "The `vim/` folder of the repo is a Vim plugin: add it with your plugin manager, or to the `runtimepath`. On Debian and Ubuntu, a manual install needs a few more lines: see the [README](https://github.com/Pierre-Mollard/tree-sitter-ptuscript#vim).", fr = "Le dossier `vim/` du dépôt est un plugin Vim : ajoutez-le avec votre gestionnaire de plugins, ou au `runtimepath`. Sur Debian et Ubuntu, l'installation à la main demande quelques lignes de plus : voir le [README](https://github.com/Pierre-Mollard/tree-sitter-ptuscript#vim)." }
+window = ".vimrc"
+file = "setup.vim.html"
+
+# Questions people type in a search engine; also given to search engines as
+# a FAQPage. An answer is one paragraph, markdown allowed.
+[[sections]]
+kind = "faq"
+title = { en = "Questions", fr = "Questions" }
+items = [
+  { q = { en = "What is a .ptu file?", fr = "Qu'est-ce qu'un fichier .ptu ?" }, a = { en = "A PTU test script: the unit tests of C code for IBM Rational Test RealTime (RTRT), a test tool for embedded software, now sold by HCL as HCL OneTest Embedded (renamed HCL DevOps Test Embedded). It is written in the C Test Script Language: test keywords (`SERVICE`, `TEST`, `ELEMENT`, `VAR`...) mixed with lines of C that start with `#`. The tool turns it into a C test harness.", fr = "Un script de test PTU : les tests unitaires d'un code C pour IBM Rational Test RealTime (RTRT), un outil de test de logiciel embarqué, aujourd'hui vendu par HCL sous le nom HCL OneTest Embedded (renommé HCL DevOps Test Embedded). Il est écrit dans le langage de script de test C : des mots-clés de test (`SERVICE`, `TEST`, `ELEMENT`, `VAR`...) mêlés à des lignes de C qui commencent par `#`. L'outil en fait un harnais de test en C." } },
+  { q = { en = "How do I get syntax highlighting for .ptu files in Vim?", fr = "Comment avoir la coloration syntaxique des fichiers .ptu dans Vim ?" }, a = { en = "Install the `vim/` folder of this repo as a plugin, as shown above (`Plug 'Pierre-Mollard/tree-sitter-ptuscript', { 'rtp': 'vim' }` with vim-plug). `.ptu` files are then detected and highlighted, with the C lines coloured by Vim's C syntax.", fr = "Installez le dossier `vim/` de ce dépôt comme un plugin, comme ci-dessus (`Plug 'Pierre-Mollard/tree-sitter-ptuscript', { 'rtp': 'vim' }` avec vim-plug). Les fichiers `.ptu` sont alors détectés et colorés, les lignes de C avec la syntaxe C de Vim." } },
+  { q = { en = "How do I get syntax highlighting for .ptu files in Neovim?", fr = "Comment avoir la coloration syntaxique des fichiers .ptu dans Neovim ?" }, a = { en = "Install the tree-sitter grammar with nvim-treesitter, as shown above: map the `.ptu` extension to `ptuscript`, register the parser, run `:TSInstall ptuscript`. Highlighting, folding and indentation then work in every `.ptu` file.", fr = "Installez la grammaire tree-sitter avec nvim-treesitter, comme ci-dessus : associez l'extension `.ptu` à `ptuscript`, déclarez le parser, lancez `:TSInstall ptuscript`. La coloration, le repli et l'indentation marchent alors dans tous les fichiers `.ptu`." } },
+  { q = { en = "Does it work in VS Code or another editor?", fr = "Est-ce que ça marche dans VS Code ou un autre éditeur ?" }, a = { en = "It is tested and documented for Vim and Neovim. VS Code doesn't use tree-sitter grammars. Editors built on tree-sitter (Helix, Zed, Emacs 29 and later) can load a grammar like this one, but need their own setup and highlight queries.", fr = "Il est testé et documenté pour Vim et Neovim. VS Code n'utilise pas de grammaires tree-sitter. Les éditeurs basés sur tree-sitter (Helix, Zed, Emacs 29 et suivants) peuvent charger une grammaire comme celle-ci, mais demandent leur propre configuration et leurs propres requêtes de coloration." } },
+  { q = { en = "Are the Ada and C++ test scripts supported?", fr = "Les scripts de test Ada et C++ sont-ils pris en charge ?" }, a = { en = "No: only the C Test Script Language, the one of `.ptu` files. Test RealTime's Ada and C++ script languages are out of scope.", fr = "Non : seulement le langage de script de test C, celui des fichiers `.ptu`. Les langages de script Ada et C++ de Test RealTime ne sont pas couverts." } },
+  { q = { en = "Where is the PTU language documented?", fr = "Où le langage PTU est-il documenté ?" }, a = { en = "In the [Rational Test RealTime reference manual](https://public.dhe.ibm.com/software/rational/docs/v2003/test_realtime/rtrt-ref.pdf) (IBM, PDF, chapter \"C Test Script Language\"), which this grammar follows, and in HCL's [Writing a test script](https://help.hcl-software.com/devops/test/embedded/9.0.0/docs/topics/tctwritingscript.html) pages. The repo's [SPEC.md](https://github.com/Pierre-Mollard/tree-sitter-ptuscript/blob/main/SPEC.md) lists each instruction of the manual and how it is supported.", fr = "Dans le [manuel de référence de Rational Test RealTime](https://public.dhe.ibm.com/software/rational/docs/v2003/test_realtime/rtrt-ref.pdf) (IBM, PDF, en anglais, chapitre « C Test Script Language »), que suit cette grammaire, et dans les pages [Writing a test script](https://help.hcl-software.com/devops/test/embedded/9.0.0/docs/topics/tctwritingscript.html) d'HCL. Le fichier [SPEC.md](https://github.com/Pierre-Mollard/tree-sitter-ptuscript/blob/main/SPEC.md) du dépôt liste chaque instruction du manuel et sa prise en charge." } },
+  { q = { en = "Is it an IBM or HCL product?", fr = "Est-ce un produit IBM ou HCL ?" }, a = { en = "No: an independent open-source project, not affiliated with IBM or HCL. It only reads and colours the scripts; you still need the test tool to run them. Issues and pull requests are welcome on GitHub.", fr = "Non : un projet open source indépendant, sans lien avec IBM ou HCL. Il ne fait que lire et colorer les scripts ; il faut toujours l'outil de test pour les exécuter. Les issues et pull requests sont les bienvenues sur GitHub." } },
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "🌳", name = "tree-sitter", text = { en = "Parser generator", fr = "Générateur de parser" } },
+  { icon = "✎", name = "Neovim", text = "nvim-treesitter" },
+  { icon = "▤", name = "Vim", text = { en = "Syntax plugin", fr = "Plugin de syntaxe" } },
+  { icon = "🧪", name = "PTU", text = "RTRT" },
+]

@@ -6,6 +6,25 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-09
+
+### Added
+- tree-sitter-ptuscript page: syntax highlighting of PTU test scripts
+  (RTRT, HCL OneTest Embedded) in Vim and Neovim. Written to be found by
+  search engines: its own title and description (`seo_title`,
+  `seo_description`), extra `keywords`, and questions and answers given to
+  search engines as a FAQPage.
+- Two section kinds for project pages: `code`, a source file coloured by
+  `scripts/highlight_code.lua` with Neovim's tree-sitter highlighting (the
+  colours are in `theme.css`), and `faq`, questions and answers.
+
+### Changed
+- Every project page tells search engines its tags as keywords (structured
+  data).
+- The project pages published in 2.0.2 (maxicom, braille-snake,
+  terminal-anim, esp32-ledstripfx-lib, dotfiles, in English and French)
+  are in `scripts/frozen-urls.txt`: the build fails if one goes missing.
+
 ## [2.0.2] - 2026-12-08
 
 ### Added

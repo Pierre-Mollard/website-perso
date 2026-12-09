@@ -55,6 +55,15 @@ build stops if a language is missing.
   and its images (copy an existing one). Its `category` places it in the
   menu and on the home page; `status = "wip"` adds a "Work in progress"
   badge; `links` adds buttons next to GitHub (see `maxicom`).
+- **Help search engines find a project**: in its `project.toml`,
+  `seo_title` (the browser tab and the link in Google's results; the name
+  otherwise), `seo_description` (the text under it, about 155 characters;
+  the subtitle otherwise), `keywords`, and a `faq` section: the questions
+  people would type, with their answers (see `tree-sitter-ptuscript`).
+- **Show coloured source code**: a `code` section with an `.html` file made
+  by `scripts/highlight_code.lua` (Neovim colours the file with tree-sitter,
+  the way the editor shows it; the command is at the top of the script).
+  Rerun it when the source changes: the build doesn't need Neovim.
 - **Change the "New: ..." link of the header**: `latest` in
   `content/site.toml` (the folder name of a project or an app).
 - **Prepare a project that isn't ready**: add `draft = true` to its
