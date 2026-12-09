@@ -4,6 +4,7 @@ name = "terminal-anim"
 title = ["terminal", "-anim"]  # the second part is drawn in the accent colour
 category = "terminal"  # see content/categories.toml
 order = 2  # position in its category (menu, home page)
+status = "wip"  # the library is not quite ready yet
 language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/terminal-anim"
 accent = "#bb9af7"  # Tokyo Night purple

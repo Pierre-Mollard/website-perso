@@ -6,6 +6,16 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+### Changed
+- The tree-sitter-ptuscript pages (English and French) are in
+  `scripts/frozen-urls.txt`.
+- tree-sitter-ptuscript title: the `-` before "ptuscript" is in the accent
+  colour, like braille-snake and terminal-anim.
+- terminal-anim is marked "Work in progress": the library is not quite
+  ready yet.
+- Project cards: under the mouse, the border takes the project's own accent
+  colour (yellow for tree-sitter-ptuscript...) instead of the theme's cyan.
+
 ## [2.0.3] - 2026-12-09
 
 ### Added

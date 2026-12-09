@@ -479,7 +479,9 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   backdrop-filter: blur(4px);
   transition: border-color 200ms ease, transform 200ms ease;
 }
-.project-card:hover { border-color: var(--hover-border); border-left-color: var(--accent); transform: translateY(-2px); color: var(--text); }
+/* under the mouse, the border takes the project's own accent colour (the
+   same mix as --hover-border), the left edge stays full */
+.project-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); border-left-color: var(--accent); transform: translateY(-2px); color: var(--text); }
 .project-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; }
 .project-card strong { font-family: var(--font-mono); font-size: 1.05rem; color: var(--text-strong); }
 /* the description: 3 lines at most, then "..." */

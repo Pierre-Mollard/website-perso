@@ -11,7 +11,7 @@
 # example.ptu, setup.lua and setup.vim (see that script); rerun it when one
 # of them, or the grammar, changes.
 name = "tree-sitter-ptuscript"
-title = ["tree-sitter-", "ptuscript"]  # the second part is drawn in the accent colour
+title = ["tree-sitter", "-ptuscript"]  # the second part is drawn in the accent colour
 category = "tools"  # see content/categories.toml
 order = 2  # position in its category (menu, home page)
 language = "JavaScript"  # for search engines: the grammar is grammar.js

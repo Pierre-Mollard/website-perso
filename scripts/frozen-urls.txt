@@ -63,6 +63,10 @@
 /fr/esp32-ledstripfx-lib/
 /fr/dotfiles/
 
+# Projects (published in 2.0.3, answered 200 on 2026-12-09)
+/tree-sitter-ptuscript/
+/fr/tree-sitter-ptuscript/
+
 # Files at the root: app-ads.txt is read by AdMob, the icons by browsers
 /app-ads.txt
 /favicon.svg
