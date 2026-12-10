@@ -10,14 +10,31 @@
   instead of the screen, to be reused by a later step (bloom, shadows).
 */
 
-// Compile several programs at once without freezing the page, where the
-// graphics card can (KHR_parallel_shader_compile: it compiles them on the
-// side, and says when it is done); elsewhere, one after the other.
+// Lets the page run (draw, scroll, answer a click) before the next piece of
+// work: a promise that resolves in a new task, when the browser says it is
+// idle (requestIdleCallback; not in Safari), at most `wait` ms later.
+// Long work cut into such pieces never freezes the page for long.
+export function nextTask(wait = 100) {
+  return new Promise((resolve) => {
+    if (window.requestIdleCallback) requestIdleCallback(() => resolve(), { timeout: wait });
+    else setTimeout(resolve, 0);
+  });
+}
+
+// Compile several programs without freezing the page. Where the graphics
+// card can (KHR_parallel_shader_compile) it compiles them on the side and
+// says when it is done. Elsewhere, the first question about a program
+// (did it link?) waits until it is compiled, and in Safari, whatever it
+// says (WebKit bug 251514), linking itself waits: so one program per task,
+// each asked about in a task of its own, the page running in between, the
+// biggest first (put it first in `list`).
 // list: { name: [vertex, fragment, defines] } -> a promise of { name: program }
 export async function programs(gl, list) {
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const head = (defines) => '#version 300 es\n' + Object.entries(defines).map(([k, v]) => `#define ${k} ${v}\n`).join('');
-  const started = Object.entries(list).map(([name, [vertex, fragment, defines = {}]]) => {
+  const started = [];
+  for (const [name, [vertex, fragment, defines = {}]] of Object.entries(list)) {
+    if (started.length) await nextTask();
     const prog = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type);
@@ -26,8 +43,13 @@ export async function programs(gl, list) {
       gl.attachShader(prog, shader);
     }
     gl.linkProgram(prog);
-    return [name, prog];
-  });
+    started.push([name, prog]);
+    if (!parallel) {
+      // (compiling meanwhile, elsewhere: asked a task later, it waits less)
+      await nextTask();
+      gl.getProgramParameter(prog, gl.LINK_STATUS);
+    }
+  }
   if (parallel) {
     // asking whether it is done does not wait
     const done = () => started.every(([, prog]) => gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR));
@@ -93,9 +115,12 @@ export function texture(gl, width, height, internal, format, type, filter = gl.L
 }
 
 // a depth texture for shadows: read with a "shadow sampler", which
-// compares depths itself and smooths the edge between 4 texels
+// compares depths itself and smooths the edge between 4 texels.
+// 16 bits a texel (half the memory of 24): over the moon map's 58 km of
+// depth, a step of 0.9 unit, far finer than the shadows' bias (shaders.js,
+// about 46 units there): the shadows look the same.
 export function shadowTexture(gl, width, height) {
-  const tex = texture(gl, width, height, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT);
+  const tex = texture(gl, width, height, gl.DEPTH_COMPONENT16, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
   return tex;

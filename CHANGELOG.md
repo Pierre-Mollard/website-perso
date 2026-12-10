@@ -23,19 +23,25 @@ its section below becomes the notes of the GitHub release (see README.md).
   footer stays for screen readers). Buildings in front of a panel hide
   it (each panel is clipped to what the camera sees of it). The night
   comes in without a jump: the city is made in the background (a Web
-  Worker, shaders compiled on the side, a hidden first frame) while the
-  plain CV shows; the sections turn into panels on the page, then lift
+  Worker, shaders compiled on the side, a hidden first frame), in small
+  steps so the plain CV never freezes, scrolls freely and is not slowed
+  by a test of the graphics card before it is drawn; the sections turn into panels on the page, then lift
   off exactly as they look there, and fly to their places down the
   streets (never through a building), some rising over the street,
   some diving into it, glitching like holograms in transit, light trails
   behind them; the city's signs, lamps and screens power on as they pass.
   On a phone each panel fills the width, centred; a tall one is read in
   steps, the camera going down it. Quality follows the device: measured
-  before the night shows, then adjusted both ways (resolution, lights,
-  bloom, far detail); only the parts of the city in view are drawn; a
-  device far too slow (no graphics card) keeps the plain CV. Settled, it
-  draws 30 frames a second; back to plain, it frees the graphics card's
-  memory. `?debug` shows what each frame costs. On a slow connection the
+  before the night shows, then adjusted both ways, the resolution first
+  and the lights only on slow devices (the rooms behind the windows, soft
+  shadows, the whole glow and the far details stay at every level), with
+  no hitch when it changes; while the camera rests at a panel, the city
+  has the best quality the device holds at 30 frames a second, and the
+  resolution is lowered only while it moves. Only the parts of the city in
+  view are drawn, each with only the lights that reach it; a device far
+  too slow (no graphics card) keeps the plain CV. At most 60 frames a
+  second, on 120 Hz screens too, 30 once settled; back to plain, it frees
+  the graphics card's memory. `?debug` shows what each frame costs. On a slow connection the
   plain CV loads alone first (the city's code only after it; with "save
   data" or on 2G, only when asked); the camera glides from panel to panel
   like a spring that does not bounce, slower on a narrow (phone) screen. On arrival a panel unfolds: its details open one by
@@ -67,6 +73,18 @@ its section below becomes the notes of the GitHub release (see README.md).
   gives the plain CV; without WebGL2 there is only the plain CV; visitors
   who ask for less motion get the plain CV and the night only on request.
   Its projects come from their own folders, so their texts are written once.
+  On the fronts nothing goes through anything else: signs, screens,
+  balconies, iron stairs, elevators, sky streets, skybridges and
+  footbridges each keep their own room (a thing that would cross another
+  moves a little, or is left out; balconies stop where a screen hangs).
+  The panels are glass a little more opaque, the city blurred behind
+  them, for reading.
+
+### Changed
+- The site's JavaScript and CSS are published minified: the build leaves
+  out comments and indentation (`rjsmin`, `rcssmin`, and the same for the
+  shaders' GLSL), the sources in `static/` keep them. About 40% less to
+  download: the CV page goes from 165 KB to 117 KB.
 
 ## [2.0.4] - 2026-12-09
 

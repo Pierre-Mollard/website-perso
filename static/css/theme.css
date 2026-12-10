@@ -106,7 +106,7 @@
   --cv-night-ink: #eeeef3;                 /* night: text; 15.9 on --cv-panel */
   --cv-night-muted: #a9a9b6;               /* night: dates, places; 7.9 */
   --cv-night-rule: rgba(238, 238, 243, 0.2);
-  --cv-panel: rgba(9, 9, 13, 0.8);         /* night: behind a panel's text */
+  --cv-panel: rgba(22, 22, 30, 0.82);     /* night: behind a panel's text (like the header, a little more see-through) */
   --cv-neon: #ffffff;                      /* night: the glow of titles */
   /* the 3D city; JavaScript reads these: write them #rrggbb */
   --cv-sky: #0a0b10;                       /* the sky, overhead */

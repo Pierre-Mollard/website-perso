@@ -22,7 +22,7 @@ change: refresh the browser to see it. Stop with Ctrl+C.
 |---|---|---|
 | `content/` | everything the site says | yes |
 | `templates/` | the HTML skeleton of each kind of page (Jinja2) | when the layout changes |
-| `static/` | CSS, JavaScript, images, `CNAME`, `app-ads.txt`, icons: copied as is (the three CSS files are joined into `css/style.css`) | yes |
+| `static/` | CSS, JavaScript, images, `CNAME`, `app-ads.txt`, icons: copied as is, but the CSS and JavaScript are published minified (comments and indentation left out; the three CSS files are joined into `css/style.css`) | yes |
 | `scripts/` | build, checks, preview | rarely |
 | `site/` | the built site, what goes online | never (generated, not in git) |
 

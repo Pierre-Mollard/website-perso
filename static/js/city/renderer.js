@@ -12,21 +12,32 @@
      depth only, then its colour (so each pixel's costly colour is computed
      once), then the sky behind, then the glass over all (see-through).
      Only the cells of the city the camera sees, the nearest first, and of
-     a far cell only what is big enough to be seen (prepare.js).
+     a far cell only what is big enough to be seen (prepare.js); each cell
+     with only the lights that can reach it (lightMask).
   5. Bloom: the bright parts blurred wide.
   6. The final picture on screen (shaders.js COMPOSITE_FS).
 
-  Quality follows the computer (adapt): too slow (frames over ~21 ms), it
-  goes down a level: no multisampling, then fewer pixels (the browser
-  stretches them), fewer lights, less bloom, fewer far details; fast again
-  for a while, back up (not to a level it had to leave twice).
+  Quality follows the computer, as a level (LEVELS): multisampling, then
+  fewer pixels, and on a slow device only, fewer lights. The images are
+  made once at the screen's size; a lower level draws into a smaller part
+  of them, stretched to the screen at the end (COMPOSITE_FS), so a change
+  of level costs nothing and can happen at any frame. Two levels at a time:
+  - `level`, while the camera moves: the best that holds 60 frames a
+    second (pickLevel measures it, adapt follows it: too slow, down a
+    level; fast again for a while, back up, but not to a level it had to
+    leave twice);
+  - `restLevel`, while the camera rests at a panel (render's `resting`):
+    the best that holds 30 frames a second, so a panel being read has the
+    city at its best; the resolution glides back up when the camera
+    stops, and drops at once when it moves (unseen then).
 
-  Made in two steps, so the page never freezes: the constructor (quick),
-  then init() (the shaders, compiled on the side where the graphics card
-  can), then warm() draws one hidden frame (the driver's last work).
+  Made in steps, so the page never freezes for long: the constructor (the
+  graphics card's context), init() (the shaders, one program per task),
+  load(city) (the city's data, a piece per task), warm() (one hidden
+  frame: the driver's last work), pickLevel() (how fast this computer is).
 */
 
-import { programs, texture, shadowTexture, framebuffer, multisampleFramebuffer, deleteFramebuffer, unitBox } from './gl.js';
+import { programs, nextTask, texture, shadowTexture, framebuffer, multisampleFramebuffer, deleteFramebuffer, unitBox } from './gl.js';
 import { SCENE_VS, SCENE_FS, DEPTH_FS, FULLSCREEN_VS, SKY_FS, DOWN_FS, UP_FS, COMPOSITE_FS } from './shaders.js';
 import { KIND, FLOATS, STEPS } from './format.js';
 import { paintAtlas } from './atlas.js';
@@ -36,27 +47,30 @@ const HEROES = 6;          // signs with shadows: one per panel
 const LAMP_ROWS = 8;       // rows of street lamps the shader knows (generate.js lampRow)
 const SPOT_COLS = 3;       // their shadow maps, side by side in one texture
 const SPOT_ROWS = 2;
+const ALL_LIGHTS = 0xffffffff;   // a light mask with every light in it (lightMask)
 
-// the quality levels (adapt): share of the pixels drawn, multisampling,
-// share of the lights, bloom steps left out, the smallest thing drawn far
-// away (in pixels on screen)
-// (cheap: the costliest touches left out: rooms behind the windows, soft
-// shadow edges; shaders.js uCheap)
+// The quality levels: share of the screen's pixels drawn (across and up),
+// multisampling (smooth edges), share of the lights. The resolution goes
+// first; the lights only on slow devices, at the bottom (measured: fewer
+// pixels save the most for what they cost to the eye). The rooms behind
+// the windows, the soft shadows, the whole bloom and the far details stay
+// at every level: leaving them out saved 1% or less of a frame.
 const LEVELS = [
-  { scale: 1, samples: true, lights: 1, bloomCut: 0, lod: 1, cheap: false },
-  { scale: 1, samples: false, lights: 1, bloomCut: 0, lod: 1.2, cheap: false },
-  { scale: 0.85, samples: false, lights: 0.8, bloomCut: 0, lod: 1.6, cheap: false },
-  { scale: 0.72, samples: false, lights: 0.6, bloomCut: 1, lod: 2.2, cheap: true },
-  { scale: 0.6, samples: false, lights: 0.45, bloomCut: 1, lod: 3, cheap: true },
-  { scale: 0.5, samples: false, lights: 0.35, bloomCut: 2, lod: 4, cheap: true },
+  { scale: 1, samples: true, lights: 1 },
+  { scale: 1, samples: false, lights: 1 },
+  { scale: 0.85, samples: false, lights: 1 },
+  { scale: 0.72, samples: false, lights: 1 },
+  { scale: 0.66, samples: false, lights: 1 },
+  { scale: 0.6, samples: false, lights: 0.8 },
+  { scale: 0.5, samples: false, lights: 0.6 },
+  { scale: 0.42, samples: false, lights: 0.45 },
 ];
 
 export class CityRenderer {
-  // canvas: the <canvas>; palette: colours from theme.css; city: the city,
-  // ready (prepare.js makeCity, made in city/worker.js); options.calm: no
+  // canvas: the <canvas>; palette: colours from theme.css; options.calm: no
   // flicker nor blink (visitors who ask for less motion); options.light: a
-  // phone. Then init(), then warm().
-  constructor(canvas, { palette, city, calm = false, light = false }) {
+  // phone. Then init(), load(city), warm(), pickLevel().
+  constructor(canvas, { palette, calm = false, light = false }) {
     // (the browser chooses the graphics card: a laptop's powerful one is
     // not woken for a CV page; the quality follows what it can do)
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false });
@@ -74,17 +88,23 @@ export class CityRenderer {
     this.encode = this.hdr ? 1 : 1 / 8;
     this.colorFormat = this.hdr ? gl.RGBA16F : gl.RGBA8;
     this.colorType = this.hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 
     this.maxLights = light ? 12 : 28;
     // multisampling at most 2x (on an HDR picture each sample is costly in
-    // memory; the bloom and the fog soften the edges anyway)
+    // memory; the bloom and the fog soften the edges anyway); never on a phone
     this.maxSamples = light || !this.hdr ? 0 : Math.min(2, gl.getParameter(gl.MAX_SAMPLES));
-    this.maxPixels = light ? 1.2e6 : 2.6e6;
-    // the quality level (LEVELS): a phone starts lower
-    this.level = light ? 2 : 0;
+    // the most pixels drawn: a 1440p screen on a computer, about a phone's
+    // screen at twice its CSS size (render: a level draws a share of them)
+    this.maxPixels = light ? 1.2e6 : 3.7e6;
+    this.lodPixels = 1;   // the smallest thing drawn far away, in pixels on screen (visibleRuns)
+    // the quality levels (LEVELS): measured by pickLevel, from the best
+    // (a phone has no multisampling: its best is level 1)
+    this.level = light ? 1 : 0;
+    this.restLevel = this.level;
     this.drops = LEVELS.map(() => 0);   // how many times each level was left, too slow
     this.applyLevel();
+    this.scaleNow = LEVELS[this.level].scale;   // the share of the pixels drawn now (render: it glides)
 
     // ---- colours (linear light)
     const c = (name) => linearColor(palette[name]);
@@ -93,7 +113,41 @@ export class CityRenderer {
       ambient: c('ambient'), warm: c('warm'), cool: c('cool'),
     };
 
-    // ---- the city
+    // where the lights glow: the camera's position (setCamera)
+    this.camPos = [0, 400, 0];
+    this.view = null;
+    this.frameTimes = [];
+    this.cpuTimes = [];
+    this.restTimes = [];
+    this.goodWindows = 0;
+    // its time on the graphics card, where it can tell (adapt)
+    this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.queries = [];
+    this.gpuTimes = this.timer ? [] : null;
+    // what the last frame took (cv.js ?debug)
+    this.stats = { cpu: 0, gpu: null, runs: 0, boxes: 0, level: 0, rest: 0, scale: 1 };
+    this.resize();
+  }
+
+  // the shaders, compiled without freezing the page (gl.js programs): the
+  // biggest first, each in its own task
+  async init() {
+    const defines = { MAX_LIGHTS: this.maxLights, HEROES, LAMP_ROWS };
+    Object.assign(this, await programs(this.gl, {
+      scene: [SCENE_VS, SCENE_FS, defines],
+      depth: [SCENE_VS, DEPTH_FS, defines],
+      sky: [FULLSCREEN_VS, SKY_FS, { ...defines, FAR: '1.0' }],
+      down: [FULLSCREEN_VS, DOWN_FS, { FAR: '0.0' }],
+      up: [FULLSCREEN_VS, UP_FS, { FAR: '0.0' }],
+      composite: [FULLSCREEN_VS, COMPOSITE_FS, { FAR: '0.0' }],
+    }));
+  }
+
+  // The city, ready (prepare.js makeCity, made in city/worker.js), handed to
+  // the graphics card a piece per task: its boxes, its glass, the words of
+  // its signs (a big picture to paint and upload), its shadow maps.
+  async load(city) {
+    const gl = this.gl;
     this.city = city;
     this.cells = city.cells;
     this.always = city.always;
@@ -106,7 +160,6 @@ export class CityRenderer {
       if (l.hero >= 0) { l.cone = 0.34; this.heroes[l.hero] = l; }
     }
     this.panelLights = [];
-
 
     // ---- geometry: the unit box, the city's instances, the panels' instances
     const boxMesh = unitBox();
@@ -142,7 +195,20 @@ export class CityRenderer {
     const cityBoxes = makeVao(city.instances, gl.STATIC_DRAW);
     this.cityVao = cityBoxes.vao;
     this.cityBuffer = cityBoxes.buffer;
-    // the glass, drawn last (sorted: the farthest first, so the nearer is over it)
+    const panels = makeVao(new Float32Array(FLOATS * 8), gl.DYNAMIC_DRAW);
+    this.panelVao = panels.vao;
+    this.panelBuffer = panels.buffer;
+    this.panelCount = 0;
+    // light trails (setTrails): glowing lines, a few hundred at most
+    this.trailMax = 600;
+    const trails = makeVao(new Float32Array(FLOATS * this.trailMax), gl.DYNAMIC_DRAW);
+    this.trailVao = trails.vao;
+    this.trailBuffer = trails.buffer;
+    this.trailData = new Float32Array(FLOATS * this.trailMax);
+    this.trailCount = 0;
+    this.emptyVao = gl.createVertexArray();  // the full-screen triangle needs no data
+    await nextTask();
+
     // the glass, drawn last, the farthest first so the nearer is over it:
     // four orders, for looking down a street along -z, +z, -x or +x (the
     // side streets run along x); the one for the camera's way is used
@@ -158,27 +224,20 @@ export class CityRenderer {
       // looking along -z the farthest are at the lowest z: first
       this.glassVaos = { '-z': order(2, 1), '+z': order(2, -1), '-x': order(0, 1), '+x': order(0, -1) };
     }
-    const panels = makeVao(new Float32Array(FLOATS * 8), gl.DYNAMIC_DRAW);
-    this.panelVao = panels.vao;
-    // light trails (setTrails): glowing lines, a few hundred at most
-    this.trailMax = 600;
-    const trails = makeVao(new Float32Array(FLOATS * this.trailMax), gl.DYNAMIC_DRAW);
-    this.trailVao = trails.vao;
-    this.trailBuffer = trails.buffer;
-    this.trailData = new Float32Array(FLOATS * this.trailMax);
-    this.trailCount = 0;
-    this.panelBuffer = panels.buffer;
-    this.panelCount = 0;
-    this.emptyVao = gl.createVertexArray();  // the full-screen triangle needs no data
+    await nextTask();
 
-    // ---- textures: the signs' words, the states
+    // ---- textures: the signs' words (painted, then uploaded in a task of
+    // its own), the states
+    const words = paintAtlas(city.atlas, this.light ? 0.5 : 1);
+    await nextTask();
     this.atlas = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paintAtlas(city.atlas, light ? 0.5 : 1));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    await nextTask();
 
     this.stateRows = Math.ceil(city.states.length / 256);
     this.stateData = new Float32Array(256 * this.stateRows);
@@ -189,7 +248,7 @@ export class CityRenderer {
     const moonSize = 2048;
     this.moonMap = shadowTexture(gl, moonSize, moonSize);
     this.moonFb = framebuffer(gl, null, this.moonMap);
-    const tile = light ? 512 : 1024;
+    const tile = this.light ? 512 : 1024;
     this.spotMap = shadowTexture(gl, tile * SPOT_COLS, tile * SPOT_ROWS);
     this.spotFb = framebuffer(gl, null, this.spotMap);
     this.tile = tile;
@@ -202,18 +261,6 @@ export class CityRenderer {
     this.spotQueue = [];
     // the spot map starts empty (no shadow: depth 1)
 
-    // where the lights glow: the camera's position (setCamera)
-    this.camPos = [0, 400, 0];
-    this.view = null;
-    this.frameTimes = [];
-    this.cpuTimes = [];
-    this.goodWindows = 0;
-    // its time on the graphics card, where it can tell (adapt)
-    this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-    this.queries = [];
-    this.gpuTimes = this.timer ? [] : null;
-    // what the last frame took (cv.js ?debug)
-    this.stats = { cpu: 0, gpu: null, runs: 0, boxes: 0, level: 0 };
     // the street lamps, for the shader: the same every frame
     const lamps = city.lamps, rows = lamps.rows.slice(0, LAMP_ROWS);
     this.lampRows = new Float32Array(LAMP_ROWS * 4);
@@ -221,20 +268,6 @@ export class CityRenderer {
     rows.forEach((r, k) => { this.lampRows.set([r.axis, r.c, r.from, r.step], k * 4); this.lampCounts.set([r.count, r.base], k * 2); });
     this.lampRowCount = rows.length;
     this.lampColor = lamps.color.map((c) => c * lamps.power);
-    this.resize();
-  }
-
-  // the shaders, compiled without freezing the page (gl.js programs)
-  async init() {
-    const defines = { MAX_LIGHTS: this.maxLights, HEROES, LAMP_ROWS };
-    Object.assign(this, await programs(this.gl, {
-      scene: [SCENE_VS, SCENE_FS, defines],
-      depth: [SCENE_VS, DEPTH_FS, defines],
-      sky: [FULLSCREEN_VS, SKY_FS, { ...defines, FAR: '1.0' }],
-      down: [FULLSCREEN_VS, DOWN_FS, { FAR: '0.0' }],
-      up: [FULLSCREEN_VS, UP_FS, { FAR: '0.0' }],
-      composite: [FULLSCREEN_VS, COMPOSITE_FS, { FAR: '0.0' }],
-    }));
   }
 
   // one frame, black, unseen (the scene is still hidden): the driver
@@ -250,94 +283,111 @@ export class CityRenderer {
     this.lastT = undefined;
   }
 
-  // How long a frame takes here, in ms, the picture finished (reading one
-  // of its pixels waits for the graphics card)
-  timeFrame() {
+  // How long a frame takes here, in ms, the picture finished. A "fence" is
+  // put in the graphics card's queue after the frame, and asked once per
+  // task whether the card is past it: the page never waits for it (reading
+  // a pixel back, as before, froze the page until the card was done).
+  async timeFrame() {
+    let worst = 0;
+    // (at each view given to pickLevel: the slowest counts)
+    for (const view of this.views || [null]) {
+      if (view) this.setCamera(view, this.fovy);
+      worst = Math.max(worst, await this.timeOne());
+    }
+    return worst;
+  }
+  async timeOne() {
     const gl = this.gl;
     const t0 = performance.now();
     this.render(0, { exposure: 0, adapt: false });
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel || (this.pixel = new Uint8Array(4)));
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    // (WebGL updates the answer only between tasks)
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((resolve) => setTimeout(resolve, 0));
+    gl.deleteSync(fence);
     return performance.now() - t0;
   }
 
   // Before the night shows (the scene still hidden): the best level whose
-  // frames take at most `budget` ms here, tried one after the other, a
-  // frame or two each, one per animation frame (the page never freezes
-  // long). Returns how long a frame takes at the level chosen.
-  async pickLevel(budget = 14) {
-    const nextFrame = () => new Promise(requestAnimationFrame);
+  // frames take at most `budget` ms here (moving: 60 a second), tried one
+  // after the other from the best, a few frames each; and the best of those
+  // tried within `restBudget` ms (resting: 30 a second, with room to spare).
+  // views: camera poses to time (the heaviest views the visitor sees first);
+  // each level counts its slowest. Returns how long a frame takes at the
+  // level chosen for moving. restMs: at the resting level (cv.js: over 14
+  // ms, it can't hold 60 a second: resting frames come at a steady 30).
+  async pickLevel(budget = 14, restBudget = 24, views = null) {
+    const measured = [];
+    this.views = views;
     for (;;) {
-      await nextFrame();
-      this.timeFrame();   // the first at a new size is slower: not counted
-      await nextFrame();
-      const first = this.timeFrame();
-      await nextFrame();
-      const ms = Math.min(first, this.timeFrame());
-      if (ms <= budget || this.level === LEVELS.length - 1) {
-        this.frameTimes = [];
-        this.lastT = undefined;
-        return ms;
-      }
+      this.applyLevel();
+      this.scaleNow = LEVELS[this.level].scale;   // at once, not gliding
+      await this.timeFrame();   // the first at a level is slower: not counted
+      const ms = Math.min(await this.timeFrame(), await this.timeFrame());
+      measured[this.level] = ms;
+      if (ms <= budget || this.level === LEVELS.length - 1) break;
       // how many levels down: the pixels drawn go as the square of the scale
       this.level = Math.min(LEVELS.length - 1, this.level + (ms > 3 * budget ? 2 : 1));
-      this.applyLevel();
-      this.width = 0;
-      this.resize();
     }
+    const rest = measured.findIndex((ms) => ms !== undefined && ms <= restBudget);
+    this.restLevel = rest >= 0 && rest < this.level ? rest : this.level;
+    this.restMs = measured[this.restLevel];
+    this.views = null;
+    this.frameTimes = [];
+    this.lastT = undefined;
+    return measured[this.level];
   }
 
-  // the quality level's settings (LEVELS)
+  // the moving level's settings (LEVELS): its share of the lights, used
+  // whether moving or resting (more lights at rest would light up the
+  // street when the camera stops); the resting level never worse than it
   applyLevel() {
-    const q = LEVELS[this.level];
-    this.scale = q.scale * (this.light ? 0.82 : 1);
-    this.samples = q.samples ? this.maxSamples : 0;
-    this.lightShare = q.lights;
-    this.bloomCut = q.bloomCut;
-    this.lodPixels = q.lod;
-    this.cheap = q.cheap;
+    this.lightShare = LEVELS[this.level].lights;
+    if (this.restLevel > this.level) this.restLevel = this.level;
   }
 
   // ------------------------------------------------------------ sizes
 
+  // The images, made at the screen's size (each level draws a share of
+  // them, render): made again only when the window's size changes.
   resize() {
     const gl = this.gl;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = this.canvas.clientWidth || window.innerWidth;
     const cssH = this.canvas.clientHeight || window.innerHeight;
-    let w = cssW * dpr * this.scale, h = cssH * dpr * this.scale;
+    // a phone: a little under its pixels (they are tiny; the city is soft anyway)
+    const share = this.light ? 0.82 : 1;
+    let w = cssW * dpr * share, h = cssH * dpr * share;
     const limit = Math.sqrt(this.maxPixels / (w * h));
     if (limit < 1) { w *= limit; h *= limit; }
     w = Math.max(2, Math.round(w));
     h = Math.max(2, Math.round(h));
-    if (w === this.width && h === this.height) return;
-    this.width = w;
-    this.height = h;
+    if (w === this.fullWidth && h === this.fullHeight) return;
+    this.fullWidth = w;
+    this.fullHeight = h;
     this.canvas.width = w;
     this.canvas.height = h;
 
-    // the HDR picture (and its multisampled version, if any), the bloom steps
-    [this.sceneFb, this.resolveFb].forEach((fb) => deleteFramebuffer(gl, fb));
+    [this.sceneFb, this.msaaFb, this.resolveFb].forEach((fb) => deleteFramebuffer(gl, fb));
     (this.bloom || []).forEach((level) => { gl.deleteTexture(level.tex); deleteFramebuffer(gl, level.fb); });
     if (this.sceneTex) gl.deleteTexture(this.sceneTex);
     if (this.sceneDepth) gl.deleteTexture(this.sceneDepth);
 
+    // the HDR picture and its depth; where multisampling is possible, also
+    // a multisampled twin (level 0), copied into the picture once drawn
     this.sceneTex = texture(gl, w, h, this.colorFormat, gl.RGBA, this.colorType);
-    if (this.samples) {
-      this.sceneFb = multisampleFramebuffer(gl, w, h, this.colorFormat, this.samples);
-      this.resolveFb = framebuffer(gl, this.sceneTex, null);
-    } else {
-      this.sceneDepth = texture(gl, w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
-      this.sceneFb = framebuffer(gl, this.sceneTex, this.sceneDepth);
-      this.resolveFb = null;
-    }
+    this.sceneDepth = texture(gl, w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+    this.sceneFb = framebuffer(gl, this.sceneTex, this.sceneDepth);
+    this.msaaFb = this.maxSamples ? multisampleFramebuffer(gl, w, h, this.colorFormat, this.maxSamples) : null;
+    this.resolveFb = this.maxSamples ? framebuffer(gl, this.sceneTex, null) : null;
+    // the bloom steps, each half the one before
     this.bloom = [];
     let bw = w, bh = h;
-    const levels = (this.light ? 5 : 6) - this.bloomCut;
-    for (let i = 0; i < levels; i++) {
+    for (let i = 0; i < (this.light ? 5 : 6); i++) {
       bw = Math.max(1, bw >> 1);
       bh = Math.max(1, bh >> 1);
       const tex = texture(gl, bw, bh, this.colorFormat, gl.RGBA, this.colorType);
-      this.bloom.push({ tex, fb: framebuffer(gl, tex, null), w: bw, h: bh });
+      this.bloom.push({ tex, fb: framebuffer(gl, tex, null), w: bw, h: bh, used: [bw, bh] });
     }
   }
 
@@ -517,6 +567,25 @@ export class CityRenderer {
     return { pos, col, dir, count: best.length };
   }
 
+  // Which of the lights of the moment (pickLights) can reach a cell of the
+  // city (its bounding box within the light's range): one bit each, for
+  // the shader (SCENE_FS uLightMask). The others add exactly nothing to
+  // that cell's pixels, so they are skipped there. No cell (what is drawn
+  // every frame: the ground, the streets, the cars): all of them.
+  lightMask(cell, lights) {
+    if (!cell) return ALL_LIGHTS;
+    const { min, max } = cell, p = lights.pos;
+    let mask = 0;
+    for (let i = 0; i < lights.count; i++) {
+      const o = i * 4, x = p[o], y = p[o + 1], z = p[o + 2], r = p[o + 3];
+      const dx = Math.max(min[0] - x, 0, x - max[0]);
+      const dy = Math.max(min[1] - y, 0, y - max[1]);
+      const dz = Math.max(min[2] - z, 0, z - max[2]);
+      if (dx * dx + dy * dy + dz * dz <= r * r) mask |= 1 << i;
+    }
+    return mask >>> 0;
+  }
+
 
   // ------------------------------------------------------------ shadows
 
@@ -591,20 +660,38 @@ export class CityRenderer {
 
   // ------------------------------------------------------------ the frame
 
-  // t: seconds; exposure: 0 (black) .. 1; glitch: 0 .. 1
-  render(t, { exposure = 1, glitch = 0, adapt = true } = {}) {
-    if (this.lost || !this.viewProj) return;
+  // t: seconds; exposure: 0 (black) .. 1; glitch: 0 .. 1; resting: the
+  // camera rests at a panel (its own level, restLevel); adapt: this frame
+  // counts for the moving level's governor (adapt)
+  render(t, { exposure = 1, glitch = 0, adapt = true, resting = false } = {}) {
+    if (this.lost || !this.viewProj || !this.city) return;
     const gl = this.gl;
     const cpuStart = performance.now();
     if (adapt) this.adapt(t); else this.lastT = undefined;
+    this.checkRest(t, resting);
     const query = this.timerStart();
     this.updateStates(t);
     const lights = this.pickLights();
     if (this.moonDirty || this.spotQueue.length) this.renderShadows(t);
 
+    // ---- how much of the images this frame draws: the level's share of
+    // the pixels, gliding up (over about half a second) when the camera
+    // comes to rest, dropping at once when it moves
+    const shown = resting ? this.restLevel : this.level;
+    const q = LEVELS[shown];
+    const dt = this.lastRenderT === undefined ? 0 : Math.max(0, t - this.lastRenderT);
+    this.lastRenderT = t;
+    if (q.scale <= this.scaleNow || dt === 0) this.scaleNow = q.scale;
+    else this.scaleNow = Math.min(q.scale, this.scaleNow + (q.scale - this.scaleNow) * (1 - Math.exp(-dt / 0.15)) + 0.002);
+    const w = Math.max(2, Math.round(this.fullWidth * this.scaleNow));
+    const h = Math.max(2, Math.round(this.fullHeight * this.scaleNow));
+    this.width = w;
+    this.height = h;
+    const samples = q.samples && this.msaaFb;
+
     // ---- the city
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFb);
-    gl.viewport(0, 0, this.width, this.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, samples ? this.msaaFb : this.sceneFb);
+    gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 1);
     gl.clearDepth(1);
     gl.depthMask(true);
@@ -645,7 +732,6 @@ export class CityRenderer {
     gl.uniform3fv(u.uWindowWarm, this.colors.warm);
     gl.uniform3fv(u.uWindowCool, this.colors.cool);
     gl.uniform1f(u.uEncode, this.encode);
-    gl.uniform1f(u.uCheap, this.cheap ? 1 : 0);
     gl.uniform3fv(u.uZenith, this.colors.zenith);
     gl.uniform4fv(u.uLampRow, this.lampRows);
     gl.uniform2fv(u.uLampCount, this.lampCounts);
@@ -656,7 +742,13 @@ export class CityRenderer {
     this.bindTexture(s, 'uStates', this.states, 1);
     this.bindTexture(s, 'uSpotShadow', this.spotMap, 2);
     this.bindTexture(s, 'uMoonShadow', this.moonMap, 3);
-    for (const [start, count] of runs) this.drawRun(start, count);
+    // each cell with the lights that can reach it
+    for (const [start, count, , cell] of runs) {
+      gl.uniform1ui(u.uLightMask, this.lightMask(cell, lights));
+      this.drawRun(start, count);
+    }
+    // (what follows, with every light)
+    gl.uniform1ui(u.uLightMask, ALL_LIGHTS);
 
     // the light trails, glowing, hidden where the city is in front
     if (this.trailCount) {
@@ -696,24 +788,28 @@ export class CityRenderer {
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(true);
 
-    // multisampled: copy into a texture that can be read
-    if (this.resolveFb) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.sceneFb);
+    // multisampled: copy into the picture, a texture that can be read
+    if (samples) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaaFb);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resolveFb);
-      gl.blitFramebuffer(0, 0, this.width, this.height, 0, 0, this.width, this.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     }
 
-    // ---- bloom: down the steps, then back up, adding
+    // ---- bloom: down the steps, then back up, adding; each step the used
+    // part of its texture (half the step before), read from the used part
+    // of the one before (shaders.js DOWN_FS uUsed)
     gl.useProgram(this.down);
-    let src = this.sceneTex, sw = this.width, sh = this.height;
+    let src = this.sceneTex, srcW = this.fullWidth, srcH = this.fullHeight, usedW = w, usedH = h;
     this.bloom.forEach((level, i) => {
+      level.used = [Math.max(1, usedW >> 1), Math.max(1, usedH >> 1)];
       gl.bindFramebuffer(gl.FRAMEBUFFER, level.fb);
-      gl.viewport(0, 0, level.w, level.h);
+      gl.viewport(0, 0, level.used[0], level.used[1]);
       this.bindTexture(this.down, 'uSrc', src, 0);
-      gl.uniform2f(this.down.u.uTexel, 1 / sw, 1 / sh);
+      gl.uniform2f(this.down.u.uTexel, 1 / srcW, 1 / srcH);
+      gl.uniform2f(this.down.u.uUsed, usedW / srcW, usedH / srcH);
       gl.uniform1i(this.down.u.uFirst, i === 0 ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      src = level.tex; sw = level.w; sh = level.h;
+      src = level.tex; srcW = level.w; srcH = level.h; [usedW, usedH] = level.used;
     });
     gl.useProgram(this.up);
     gl.enable(gl.BLEND);
@@ -721,21 +817,26 @@ export class CityRenderer {
     for (let i = this.bloom.length - 1; i > 0; i--) {
       const from = this.bloom[i], to = this.bloom[i - 1];
       gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb);
-      gl.viewport(0, 0, to.w, to.h);
+      gl.viewport(0, 0, to.used[0], to.used[1]);
       this.bindTexture(this.up, 'uSrc', from.tex, 0);
       gl.uniform2f(this.up.u.uTexel, 1 / from.w, 1 / from.h);
+      gl.uniform2f(this.up.u.uUsed, from.used[0] / from.w, from.used[1] / from.h);
       gl.uniform1f(this.up.u.uRadius, 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.disable(gl.BLEND);
 
-    // ---- on screen
+    // ---- on screen: the drawn part of the picture, stretched to it
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.width, this.height);
+    gl.viewport(0, 0, this.fullWidth, this.fullHeight);
     gl.useProgram(this.composite);
-    const cu = this.composite.u;
+    const cu = this.composite.u, b0 = this.bloom[0];
     this.bindTexture(this.composite, 'uScene', this.sceneTex, 0);
-    this.bindTexture(this.composite, 'uBloom', this.bloom[0].tex, 1);
+    this.bindTexture(this.composite, 'uBloom', b0.tex, 1);
+    gl.uniform2f(cu.uSceneUsed, w / this.fullWidth, h / this.fullHeight);
+    gl.uniform2f(cu.uSceneTexel, 1 / this.fullWidth, 1 / this.fullHeight);
+    gl.uniform2f(cu.uBloomUsed, b0.used[0] / b0.w, b0.used[1] / b0.h);
+    gl.uniform2f(cu.uBloomTexel, 1 / b0.w, 1 / b0.h);
     gl.uniform1f(cu.uExposure, exposure * 0.25);
     gl.uniform1f(cu.uBloomStrength, 0.2);
     gl.uniform1f(cu.uDecode, 1 / this.encode);
@@ -747,6 +848,8 @@ export class CityRenderer {
     const cpu = performance.now() - cpuStart;
     this.stats.cpu = cpu;
     this.stats.level = this.level;
+    this.stats.rest = this.restLevel;
+    this.stats.scale = this.scaleNow;
     if (adapt) this.cpuTimes.push(cpu / 1000);
   }
 
@@ -772,10 +875,11 @@ export class CityRenderer {
     gl.uniform1i(prog.u[name], unit);
   }
 
-  // The quality follows the computer, over ~40 frames at a time (half a
-  // second or so): slow frames, a level down (LEVELS); fast for three
-  // such stretches in a row, a level up, unless that level had to be left
-  // twice already (no pumping up and down).
+  // The moving level follows the computer, over ~40 moving frames at a
+  // time (half a second or so): slow frames, a level down (LEVELS); fast
+  // for three such stretches in a row, a level up, unless that level had
+  // to be left twice already (no pumping up and down). A change costs
+  // nothing (the images keep their size: render).
   // Slow is judged on the work, not only on the time between frames: a
   // browser holding the page at 30 frames a second (a phone saving its
   // battery) has slow frames whatever the quality. Where the graphics card
@@ -784,7 +888,7 @@ export class CityRenderer {
   // a drop that did not make the frames quicker is undone, and frames as
   // slow are then taken as the browser's pace (`pace`).
   // cv.js pauses it while the page changes (holdUntil), and on frames it
-  // skips on purpose (render's `adapt`).
+  // does not count (render's `adapt`: resting, or held back on purpose).
   adapt(t) {
     if (t < (this.holdUntil || 0)) { this.frameTimes = []; this.lastT = undefined; return; }
     if (this.lastT !== undefined) this.frameTimes.push(t - this.lastT);
@@ -805,14 +909,15 @@ export class CityRenderer {
       this.pace = Math.max(this.pace || 0, interval);
       this.goodWindows = 0;
       this.applyLevel();
-      this.width = 0;
-      this.resize();
       return;
     }
     const work = Math.max(cpu, gpu ?? 0);
+    // (where the graphics card tells its time, slow only if the city itself
+    // takes too long for 60 frames a second: frames late for another reason
+    // would not come sooner with less detail)
     const slow = interval > 1 / 48
       && !(this.pace && interval < 1.25 * this.pace)      // the browser's pace
-      && !(gpu !== null && work < 0.6 * interval);        // waiting, not working
+      && (gpu === null || work > 0.0145);                 // working too long, not waiting
     if (slow && this.level < LEVELS.length - 1) {
       this.drops[this.level]++;
       this.lastDrop = { from: this.level, interval };
@@ -828,8 +933,22 @@ export class CityRenderer {
       return;
     }
     this.applyLevel();
-    this.width = 0;  // force the new size
-    this.resize();
+  }
+
+  // The resting level, checked on the frames drawn at rest (30 to 60 a
+  // second, cv.js): if they come slower than 24 a second, a level down
+  // (never below the moving level's).
+  checkRest(t, resting) {
+    if (!resting || t < (this.holdUntil || 0)) { this.restTimes = []; this.lastRestT = undefined; return; }
+    if (this.lastRestT !== undefined) this.restTimes.push(t - this.lastRestT);
+    this.lastRestT = t;
+    if (this.restTimes.length < 30) return;
+    const interval = this.restTimes.slice().sort((a, b) => a - b)[this.restTimes.length >> 1];
+    this.restTimes = [];
+    // (where the graphics card tells its time: only if the city itself takes
+    // too long for 30 frames a second)
+    const gpu = this.stats.gpu;
+    if (interval > 1 / 24 && this.restLevel < this.level && (gpu === null || gpu > 30)) this.restLevel++;
   }
 
   // the graphics card's time for each frame, where it can tell it (a query
@@ -872,7 +991,8 @@ export class CityRenderer {
 
   // the runs of instances to draw now: the cells in the camera's view, the
   // nearest first, each down to the smallest thing it would show bigger
-  // than lodPixels on screen; then what is in no cell (prepare.js)
+  // than lodPixels on screen; then what is in no cell (prepare.js).
+  // Each run: [start, count, distance, cell (null: in no cell)]
   // (another view: viewProj, eye; lod false: all of each cell)
   visibleRuns(m = this.viewProj, eye = this.camPos, lod = true) {
     const [cx, cy, cz] = eye;
@@ -901,10 +1021,10 @@ export class CityRenderer {
       const smallest = distance * perUnit;
       let count = cell.count;
       for (let k = 0; k < STEPS.length; k++) if (STEPS[k] <= smallest) { count = cell.lod[k]; break; }
-      if (count) out.push([cell.start, count, distance]);
+      if (count) out.push([cell.start, count, distance, cell]);
     }
     out.sort((a, b) => a[2] - b[2]);
-    if (this.always.count) out.push([this.always.start, this.always.count, 0]);
+    if (this.always.count) out.push([this.always.start, this.always.count, 0, null]);
     return out;
   }
 }

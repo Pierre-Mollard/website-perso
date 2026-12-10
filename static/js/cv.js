@@ -3,8 +3,10 @@
   the 3D city from static/js/city/.
 
   The page opens as a plain CV. Meanwhile, out of sight, the city is made
-  (prepare): generated in a worker (city/worker.js: the page never
-  freezes), its shaders compiled on the side, one hidden frame drawn.
+  (prepare), in small steps so the page never freezes for long: generated
+  in a worker (city/worker.js), while the graphics card's context is made
+  and the shaders compiled; then handed to the card a piece at a time, one
+  hidden frame drawn, and the quality this computer can hold measured.
   When it is ready, the night comes in, without a jump:
   1. the paper fades, the city appears behind it, dark (cv-night), and each
      section turns into a panel where it is on the page;
@@ -114,8 +116,10 @@ function cssColor(name) {
 }
 
 // The city's making, once, in the background (a promise; it fails
-// without WebGL2): the city in a worker, the renderer, its shaders (on the
-// side), one hidden frame. The page stays as it is meanwhile.
+// without WebGL2), in steps that each keep the page free in between: the
+// city in a worker; meanwhile the renderer's context, then its shaders;
+// then the city handed to it, a piece per task; one hidden frame; the
+// quality measured. The page stays as it is meanwhile.
 function prepare() {
   if (preparing) return preparing;
   preparing = (async () => {
@@ -125,31 +129,49 @@ function prepare() {
       warm: cssColor('--cv-window-warm'), cool: cssColor('--cv-window-cool'),
       neon: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssColor(`--cv-neon-${i}`)),
     };
-    // (made once: after a release, the night again only needs a renderer)
-    // the city (in the worker) and the code that draws it, fetched together
+    // the code that draws the city, fetched at once (its imports with it)
     for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas']) preload(`./city/${module}.js`);
-    // (and the worker's: into the browser's cache, all at once; the worker
-    // then finds them there instead of asking for one after the other)
-    for (const module of ['worker', 'prepare', 'generate', 'route', 'math']) preload(`./city/${module}.js`, 'prefetch');
-    const [{ CityRenderer }, made] = await Promise.all([
-      import('./city/renderer.js'),
-      cityData || buildCity({ stops: panels.length, palette, detail: phone ? 0.6 : 1, credits: creditLines() }),
-    ]);
-    cityData = made;
-    const city = cityData;
-    const r = new CityRenderer(canvas, { palette, city, calm: reduceMotion, light: phone });
-    await r.init();
-    await new Promise(requestAnimationFrame);
-    const start = route.at(0);
-    r.warm(pose(start.x, 3000, start.z, start.yaw, -LOOK_DOWN), FOV);
-    // the quality this computer can draw smoothly (renderer.js pickLevel);
-    // even the lowest far too slow (no graphics card: drawn by the
-    // processor), the plain CV only (?night=force: the night anyway, to try)
-    const ms = await r.pickLevel();
-    if (ms > 70 && !new URLSearchParams(location.search).has('night')) {
-      throw new Error(`too slow here (${Math.round(ms)} ms a frame)`);
+    // (made once: after a release, the night again only needs a renderer)
+    let made = cityData;
+    if (!made) {
+      // the worker's code, into the browser's cache all at once: the worker
+      // then finds it there instead of asking for one file after the other
+      for (const module of ['worker', 'prepare', 'generate', 'atlas', 'format', 'route', 'math']) warmCache(`./city/${module}.js`);
+      made = buildCity({ stops: panels.length, palette, detail: phone ? 0.6 : 1, credits: creditLines() });
+      made.catch(() => {});   // (a failure is handled where it is awaited, below)
     }
-    visible = makeOcclusion(city.solids);
+    const { CityRenderer } = await import('./city/renderer.js');
+    await nextTask();
+    // the graphics card's context: a short freeze of its own
+    const r = new CityRenderer(canvas, { palette, calm: reduceMotion, light: phone });
+    try {
+      await nextTask();
+      await r.init();
+      cityData = await made;
+      await r.load(cityData);
+      await new Promise(requestAnimationFrame);
+      const start = route.at(0);
+      r.warm(pose(start.x, 3000, start.z, start.yaw, -LOOK_DOWN), FOV);
+      // the quality this computer can draw smoothly (renderer.js pickLevel);
+      // even the lowest far too slow (no graphics card: drawn by the
+      // processor), the plain CV only (?night: the night anyway, to try)
+      // timed at the views of the first two panels: the heaviest of the way
+      // (the long main street, its signs), the first the visitor scrolls through
+      // (and half way between them, where the camera passes)
+      const [s1, s2] = route.stops;
+      const views = [[s1.s, s1.y], [(s1.s + s2.s) / 2, (s1.y + s2.y) / 2], [s2.s, s2.y]].map(([s, y]) => {
+        const base = route.at(s - 1800), ahead = route.at(s - 900);
+        return pose(base.x, y + 150, base.z, Math.atan2(-(ahead.x - base.x), -(ahead.z - base.z)), -LOOK_DOWN);
+      });
+      const ms = await r.pickLevel(14, 24, views);
+      if (ms > 70 && !new URLSearchParams(location.search).has('night')) {
+        throw new Error(`too slow here (${Math.round(ms)} ms a frame)`);
+      }
+    } catch (e) {
+      r.dispose();   // its memory on the graphics card, freed
+      throw e;
+    }
+    visible = makeOcclusion(cityData.solids);
     renderer = r;
     return r;
   })();
@@ -157,14 +179,30 @@ function prepare() {
 }
 
 // a module asked for now, before it is imported (its own imports with it,
-// rather than one after another); rel prefetch: only into the cache
-function preload(path, rel = 'modulepreload') {
+// rather than one after another)
+function preload(path) {
   const href = new URL(path, import.meta.url).href;
   if (document.querySelector(`link[href="${href}"]`)) return;
   const link = document.createElement('link');
-  link.rel = rel;
+  link.rel = 'modulepreload';
   link.href = href;
   document.head.append(link);
+}
+
+// a file fetched now, only into the browser's cache (a worker loads it
+// later). A plain fetch, not <link rel=prefetch>: Safari ignores that.
+function warmCache(path) {
+  fetch(new URL(path, import.meta.url)).then((response) => response.arrayBuffer()).catch(() => {});
+}
+
+// Lets the page run (draw, scroll, answer a click) before the next step:
+// a new task, when the browser is idle (requestIdleCallback; not in
+// Safari), at most `wait` ms later.
+function nextTask(wait = 100) {
+  return new Promise((resolve) => {
+    if (window.requestIdleCallback) requestIdleCallback(() => resolve(), { timeout: wait });
+    else setTimeout(resolve, 0);
+  });
 }
 
 // the city, made in a worker; where a module worker can't run (an old
@@ -256,12 +294,16 @@ function layout() {
         panel.querySelector('.cv-hangers').remove();
       }
     }
-    // its glow (lit by its sign): an element of its own (placePanels)
-    if (!panel.querySelector('.cv-glow')) {
-      const glow = document.createElement('span');
-      glow.className = 'cv-glow';
-      glow.setAttribute('aria-hidden', 'true');
-      panel.prepend(glow);
+    // its glow (lit by its sign), the scanlines while it flies and the
+    // flash when it lands: elements of their own (placePanels, cv.css),
+    // whose changes the graphics card makes alone (opacity, transform):
+    // the panel itself is not redrawn for them
+    for (const name of ['cv-glow', 'cv-scan', 'cv-flash']) {
+      if (panel.querySelector(`.${name}`)) continue;
+      const fx = document.createElement('span');
+      fx.className = name;
+      fx.setAttribute('aria-hidden', 'true');
+      panel.prepend(fx);
     }
     const ahead = hang ? hang.ahead : distance;
     const y = hang ? hang.y - HANGER - h / 2 : st.y;
@@ -588,16 +630,25 @@ let nextGlitch = 0;
 const startTime = performance.now() / 1000;
 const clock = () => performance.now() / 1000 - startTime;
 
-function frame() {
+function frame(now) {
   if (!running) return;
   const t = clock();
-  // Settled (the camera at rest, nothing flying, the mouse still for 2 s):
-  // every other frame only, 30 a second at most on a 60 Hz screen (the
-  // signs and the cars move slowly; the battery thanks it). Anything moves:
-  // every frame again.
-  const settled = view && Math.abs(window.scrollY / view.step - progress) < 0.002 && Math.abs(speed) < 0.01 && !flights.some(Boolean)
-    && t - lastMove > 2 && Math.abs(mouse.tx - mouse.x) < 0.002 && look === 'night';
-  if (settled && !(skipped = !skipped)) { requestAnimationFrame(frame); return; }
+  // Resting (the camera at a panel, nothing flying): the city at its best
+  // quality, the one this computer holds at 30 frames a second
+  // (renderer.js restLevel). Settled as well (the mouse or a finger still
+  // for 2 s): 30 frames a second are enough (the signs and the cars move
+  // slowly; the battery thanks it). Otherwise at most 60 a second, on a
+  // screen of 120 or 144 Hz too (twice the work for a camera this slow,
+  // and a phone warms up). The browser calls frame() at the screen's rate:
+  // a call too early after the last frame drawn is skipped.
+  const resting = !!view && look === 'night' && Math.abs(window.scrollY / view.step - progress) < 0.002 && Math.abs(speed) < 0.01 && !flights.some(Boolean);
+  const settled = resting && t - lastMove > 2 && Math.abs(mouse.tx - mouse.x) < 0.002;
+  // (resting at a quality that can't hold 60 a second: a steady 30 rather
+  // than an uneven 35 to 50)
+  const slowRest = resting && renderer.restMs > 14 && renderer.restLevel < renderer.level;
+  const gap = (settled || slowRest ? 1 / 30 : 1 / 60) - 0.004;   // (a little less: a frame may come a little early)
+  if (now / 1000 - lastDrawn < gap) { requestAnimationFrame(frame); return; }
+  lastDrawn = now / 1000;
   const dt = Math.min(0.25, Math.max(0, t - lastTime));
   lastTime = t;
   const work = performance.now();
@@ -630,8 +681,8 @@ function frame() {
   showWhere();
 
   const panelsMs = performance.now() - work;
-  // (settled: the time between frames says nothing of the work: not counted)
-  renderer.render(t, { exposure, glitch, adapt: !settled });
+  // (the moving quality is judged on moving frames only; resting has its own)
+  renderer.render(t, { exposure, glitch, resting, adapt: !resting });
   if (debug) showDebug(t, panelsMs);
   // the graphics card gave up: plain, and no button (it would fail again)
   if (renderer.lost) { goPlain(); stop(); toggle.hidden = true; return; }
@@ -640,7 +691,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-let skipped = false;     // settled: this frame was skipped (frame)
+let lastDrawn = -1;      // when the last frame was drawn (s, the browser's frame clock)
 let lastMove = 0;        // when the mouse or a finger last moved (clock)
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove']) {
   window.addEventListener(type, () => { lastMove = clock(); }, { passive: true });
@@ -678,7 +729,7 @@ function showDebug(t, panelsMs) {
     `${fps.toFixed(0)} fps (frames drawn)`,
     `render (cpu) ${s.cpu.toFixed(1)} ms   gpu ${s.gpu === null ? 'n/a' : s.gpu.toFixed(1) + ' ms'}`,
     `panels ${panelsMs.toFixed(1)} ms`,
-    `level ${s.level}   ${renderer.width}x${renderer.height}`,
+    `level ${s.level} moving, ${s.rest} resting   ${renderer.width}x${renderer.height} (x${s.scale.toFixed(2)})`,
     `runs ${s.runs}   boxes ${s.boxes}`,
   ].join('\n');
   debugNext = t + 0.25;
@@ -904,6 +955,7 @@ async function liftOff() {
   root.classList.remove('cv-tuck');
   document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
   root.classList.add('cv-3d');
+  wheelSteps(true);
   window.scrollTo({ top: 0, behavior: 'instant' });
   progress = 0;
   layout();
@@ -939,6 +991,7 @@ function goPlain() {
   later(reduceMotion ? 0 : 420, () => {
     root.classList.add('cv-quick');
     root.classList.remove('cv-3d', 'cv-night', 'cv-glitch', 'cv-leaving', 'cv-at-end');
+    wheelSteps(false);
     flights = [];
     camera.style.transform = '';
     cv.style.perspective = '';
@@ -986,15 +1039,30 @@ function go(i) {
   aim = Math.max(0, Math.min(view.path.length - 1, i));
   window.scrollTo({ top: aim * view.step, behavior: reduceMotion ? 'instant' : 'smooth' });
 }
-window.addEventListener('scrollend', () => { aim = null; }, { passive: true });
+// (where the browser has no scrollend event, Safari before 26.2: when no
+// scroll came for 150 ms)
+if ('onscrollend' in window) {
+  window.addEventListener('scrollend', () => { aim = null; }, { passive: true });
+} else {
+  let quiet;
+  window.addEventListener('scroll', () => { clearTimeout(quiet); quiet = setTimeout(() => { aim = null; }, 150); }, { passive: true });
+}
 
 // The wheel: its events are taken (no scrolling by them), and a turn makes
 // one step. A trackpad sends a stream of them, still coming for a second
 // after the fingers left (its momentum): after a step, the stream must
 // stop (QUIET) before the next turn counts.
+// Listened to only in the street (wheelSteps, from the lift-off to the way
+// back): a listener that may stop the wheel makes the browser wait for the
+// page before scrolling at all, so on the plain CV, while the city is made
+// in the background, the wheel would scroll in jerks.
 const QUIET = 0.22;   // s without a wheel event: the turn is over
 let wheelSum = 0, wheelLast = 0, wheelSpent = false;
-window.addEventListener('wheel', (event) => {
+function wheelSteps(on) {
+  if (on) window.addEventListener('wheel', onWheel, { passive: false });
+  else window.removeEventListener('wheel', onWheel);
+}
+function onWheel(event) {
   // (ctrl + wheel: the browser's zoom; free view: the wheel scrolls)
   if (!root.classList.contains('cv-3d') || event.ctrlKey || free) return;
   event.preventDefault();
@@ -1007,7 +1075,7 @@ window.addEventListener('wheel', (event) => {
     step(Math.sign(wheelSum));
     wheelSpent = true;
   }
-}, { passive: false });
+}
 
 // A finger: a swipe up or down makes one step (the page itself does not
 // scroll: cv.css touch-action); sideways, it turns the head (above)
@@ -1082,16 +1150,17 @@ cv.addEventListener('click', (event) => { if (!event.target.closest('a')) flyTo(
 // the page loaded, and a quiet moment (the plain CV first)
 function afterLoad() {
   const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
-  return loaded.then(() => new Promise((resolve) => (window.requestIdleCallback || setTimeout)(resolve, { timeout: 500 })));
+  return loaded.then(() => nextTask(500));
 }
 
 controls.hidden = false;
 // WebGL2 at all? Without it there is only the plain CV: no night button.
-const probe = document.createElement('canvas').getContext('webgl2');
-if (!probe) {
+// (Only whether the browser knows it: making a context to be sure would
+// freeze the page for a moment, before it is even drawn. If the graphics
+// card refuses one later, prepare() fails and the button goes then.)
+if (!('WebGL2RenderingContext' in window)) {
   toggle.hidden = true;
 } else {
-  probe.getExtension('WEBGL_lose_context')?.loseContext();
   // the night comes by itself, unless the visitor chose plain last time
   // or asks for less motion (then only the button brings it): the city is
   // made now, in the background, and the night comes when it is ready (at

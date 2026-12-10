@@ -95,7 +95,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   const lampRows = [];    // the rows of street lamps, for the shader (below)
   let hollows = 0;        // buildings open on pillars, so far
 
+  // (quiet: a thing left out, onFront below: nothing kept; -1, no box)
   function box(kind, x, y, z, w, h, d, b3, c0, c1, c2, c3, d0 = 0, d1 = 0, d2 = 0, d3 = 0) {
+    if (quiet) return -1;
     data.push(x, y, z, kind, w, h, d, b3, c0, c1, c2, c3, d0, d1, d2, d3);
     return data.length - FLOATS;
   }
@@ -103,7 +105,100 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // the size of its panes (the frame's grid), the frame's width, how much
   // it glows of its tint (lit from inside)
   function glassBox(x, y, z, w, h, d, tint, opacity, grid, frame, glow = 0) {
+    if (quiet) return;
     glass.push(x, y, z, KIND.GLASS, w, h, d, 0, ...tint, opacity, grid, frame, glow, 0);
+  }
+
+  // ------------------------------------------------------------ room on the fronts
+
+  // What hangs on the fronts and over the streets (balconies, iron stairs,
+  // signs, screens, elevators, awnings, sky streets, skybridges, cables,
+  // footbridges) must not go through each other. Each takes its room, a
+  // box in the world; a thing whose room is already taken is left out:
+  // drawn quietly (`quiet`), it draws its random numbers all the same (so
+  // the rest of the city stays as it was), but none of its boxes, lights
+  // or words are kept. Balconies and fins, rows of the same thing up a
+  // front, are put last (later) and cut round what is there: a balcony left
+  // out where a screen hangs, a fin stopped under a sign, going on above.
+  const ROOM_GRID = 2000;          // the grid's squares on the ground, to find near rooms fast
+  const rooms = new Map();         // "gx,gz" -> [room]
+  let quiet = 0;                   // > 0: what is drawn now is left out
+  const later = [];                // the balconies and fins put off (laterOn)
+  // the room of a box (x, z its middle, y its base, w h d its sizes)
+  const roomOf = (x, y, z, w, h, d) => ({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
+  const gridKeys = (r) => {
+    const keys = [];
+    for (let gx = Math.floor(r.x0 / ROOM_GRID); gx <= Math.floor(r.x1 / ROOM_GRID); gx++) {
+      for (let gz = Math.floor(r.z0 / ROOM_GRID); gz <= Math.floor(r.z1 / ROOM_GRID); gz++) keys.push(`${gx},${gz}`);
+    }
+    return keys;
+  };
+  // (closer than 4 units counts as through: things barely apart look merged)
+  const through = (a, b, m = 4) => a.x0 < b.x1 + m && b.x0 < a.x1 + m && a.y0 < b.y1 + m && b.y0 < a.y1 + m && a.z0 < b.z1 + m && b.z0 < a.z1 + m;
+  const roomsNear = (r, test) => gridKeys(r).flatMap((k) => (rooms.get(k) || []).filter((t) => test(r, t)));
+  const isFree = (r) => roomsNear(r, through).length === 0;
+  function take(r) {
+    for (const k of gridKeys(r)) {
+      if (!rooms.has(k)) rooms.set(k, []);
+      rooms.get(k).push(r);
+    }
+  }
+  // Draw a thing (draw()) if its room `r` is free, and take the room; else
+  // draw it quietly (left out). must: drawn whatever is there (a panel's
+  // sign). Returns what draw() returns.
+  function onFront(r, draw, must = false) {
+    if (must || isFree(r)) {
+      take(r);
+      return draw();
+    }
+    quiet++;
+    try {
+      return draw();
+    } finally {
+      quiet--;
+    }
+  }
+  // The first free spot among candidates, tried in order: [{ r (its
+  // room), ... }], or null. (Moving a thing a little rather than leaving
+  // it out: chosen without random numbers, so nothing else changes.)
+  const firstFree = (spots) => spots.find((spot) => isFree(spot.r)) ?? null;
+  // Places along a front, near `at`: at itself, then a step each way, then
+  // two... within [lo, hi]
+  function slides(at, lo, hi, step, n = 4) {
+    const out = [at];
+    for (let k = 1; k <= n; k++) for (const s of [at - k * step, at + k * step]) if (s >= lo && s <= hi) out.push(s);
+    return out;
+  }
+  // Put something off until the rest of the street is on its fronts
+  // (putLater, below); its random numbers are drawn now, as before.
+  //   'blade' (a blade sign): at the first free place among spots (its
+  //     room, and draw(spot)), or left out; it gives way to the screens;
+  //   'balcony': left out if its room is taken;
+  //   'fin': cut round what crosses it.
+  const laterOn = (kind, entry) => later.push({ kind, ...entry });
+  function putLater() {
+    for (const kind of ['blade', 'balcony', 'fin']) {
+      for (const e of later) {
+        if (e.kind !== kind) continue;
+        if (kind === 'blade') {
+          const spot = firstFree(e.spots);
+          if (spot) { take(spot.r); e.draw(spot); }
+        } else if (kind === 'balcony') {
+          if (isFree(e.r)) { take(e.r); e.draw(); }
+        } else {
+          // a fin: its pieces between what crosses it (its column, any height)
+          const column = { ...e.r, y0: -Infinity, y1: Infinity };
+          const cuts = roomsNear(column, through).sort((a, b) => a.y0 - b.y0);
+          let y = e.r.y0;
+          for (const c of cuts) {
+            if (c.y0 - 8 - y >= 40) e.draw({ ...e.r, y0: y, y1: c.y0 - 8 });
+            y = Math.max(y, c.y1 + 8);
+          }
+          if (e.r.y1 - y >= 40) e.draw({ ...e.r, y0: y });
+        }
+      }
+    }
+    later.length = 0;
   }
   function state(s) {
     states.push(s);
@@ -200,6 +295,12 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   function addBridge(street, at, y, d, toward, style, stop = null) {
     const ends = [-1, 1].map((k) => ({ ...anchorRect(street, k, at - d / 2 - 60, at + d / 2 + 60), need: y + BRIDGE_H + 600, met: false }));
     anchors.push(...ends);
+    // its room, from front to front: nothing on the fronts goes through it
+    // (a panel's bridge reaches a little toward the camera: footbridge b0)
+    const across = street.front + 240, along = d / 2 + 110, mid = at + toward * (stop ? 60 - d / 2 : 0);
+    take(street.axis === 'z'
+      ? { x0: street.c - across, x1: street.c + across, y0: y - 130, y1: y + BRIDGE_H + 40, z0: mid - along, z1: mid + along }
+      : { x0: mid - along, x1: mid + along, y0: y - 130, y1: y + BRIDGE_H + 40, z0: street.c - across, z1: street.c + across });
     bridges.push({ street, at, y, d, toward, style, stop, ends });
     // no flying lane through it (they are put clear of it: most go above or below)
     street.lanes = street.lanes.filter((l) => l < y - 250 || l > y + BRIDGE_H + 200);
@@ -325,7 +426,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // one looking to -x, 2 +x, 3 -z, 4 +z.
   function mass(x, y, z, w, h, d, f, code = 0) {
     box(KIND.BUILDING, x, y, z, w, h, d, f.seed, f.color[0], f.color[1], f.color[2], f.style + 8 * code, f.floorH, f.colW, f.lit, f.warmth);
-    footprints.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, top: y + h });
+    if (!quiet) footprints.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, top: y + h });
   }
 
   // ------------------------------------------------------------ buildings
@@ -436,30 +537,39 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const fx = towardStreet ? x - side * w / 2 : x + between(-0.3, 0.3) * w;
     const fz = towardStreet ? z + between(-0.3, 0.3) * d : z + d / 2;
     const [nx, nz] = towardStreet ? [-side, 0] : [0, 1];
-    if (top > 2400 && chance(0.06)) elevator(fx, fz, nx, nz, top);
-    else if (chance(0.035)) fireEscape(fx, fz, nx, Math.min(top, 3600), nz);
+    if (top > 2400 && chance(0.06)) {
+      const [lo, hi] = towardStreet ? [z - d / 2 + 80, z + d / 2 - 80] : [x - w / 2 + 80, x + w / 2 - 80];
+      const along = towardStreet ? fz : fx;
+      elevator(slides(along, lo, hi, 120).map((a) => (towardStreet ? [fx, a] : [a, fz])), nx, nz, top);
+    } else if (chance(0.035)) fireEscape(fx, fz, nx, Math.min(top, 3600), nz);
     if (towardStreet && Math.abs(x) < 16000 && top > 1600 && chance(0.16)) {
       const big = chance(0.4);
       const sw = big ? Math.min(d * 0.8, between(900, 1800)) : between(260, 600);
       const sh = big ? sw * between(0.5, 0.7) : sw * (chance(0.5) ? between(1.6, 3) : between(0.6, 1));
-      if (top - sh - 200 > 500) screenOn({ nx: -side, nz: 0, at: x - side * w / 2 }, z, between(500, top - sh - 200), sw, sh);
+      if (top - sh - 200 > 500) screenOn({ nx: -side, nz: 0, at: x - side * w / 2 }, z, between(500, top - sh - 200), sw, sh,
+        { lo: z - d / 2 + sw / 2 + 40, hi: z + d / 2 - sw / 2 - 40, y0: 500, y1: top - sh - 200 });
     }
   }
 
   // A glass elevator on a face (at fx, fz; its outward normal nx, nz): the
   // shaft, a glass tube on a frame; its lit cab going up and down
   // (shaders.js SCENE_VS: a mover along y, there and back).
-  function elevator(fx, fz, nx, nz, top) {
+  // (at: [[fx, fz]...], places on the face to try in order: the first free)
+  function elevator(at, nx, nz, top) {
     const s = 80, y0 = 150, run = top - y0 - 260;
     if (run < 800) return;
+    const spots = at.map(([fx, fz]) => ({ fx, fz, r: roomOf(fx + nx * 48, y0, fz + nz * 48, nx ? 96 : s + 20, top - y0 + 60, nx ? s + 20 : 96) }));
+    const { fx, fz, r } = firstFree(spots) ?? spots[0];
     const x = fx + nx * (s / 2 + 4), z = fz + nz * (s / 2 + 4);
-    glassBox(x, y0, z, s, top - y0, s, GLASS_PALE, 0.14, 220, 3, 0.05);
-    box(KIND.SOLID, x, top, z, s + 20, 30, s + 20, 0, 0.05, 0.05, 0.055, 0.3);
-    box(KIND.GLOW, x, top + 30, z, 12, 12, 12, power(z), ...WARM, 6);
-    const speed = between(160, 320);
-    for (let i = 0; i < (run > 2500 ? 2 : 1); i++) {
-      box(KIND.MOVER, x, y0 + 20, z, s - 24, 100, s - 24, 0, ...WARM, 2.2, 2, speed * between(0.8, 1.2), run, rand() * 2 * run);
-    }
+    onFront(r, () => {
+      glassBox(x, y0, z, s, top - y0, s, GLASS_PALE, 0.14, 220, 3, 0.05);
+      box(KIND.SOLID, x, top, z, s + 20, 30, s + 20, 0, 0.05, 0.05, 0.055, 0.3);
+      box(KIND.GLOW, x, top + 30, z, 12, 12, 12, power(z), ...WARM, 6);
+      const speed = between(160, 320);
+      for (let i = 0; i < (run > 2500 ? 2 : 1); i++) {
+        box(KIND.MOVER, x, y0 + 20, z, s - 24, 100, s - 24, 0, ...WARM, 2.2, 2, speed * between(0.8, 1.2), run, rand() * 2 * run);
+      }
+    });
   }
 
   // An iron stair up a face (at fx, fz; outward normal nx, nz): a landing
@@ -474,6 +584,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       const [px, pz] = at(o, t), [sx, sz] = size(so, st);
       box(kind, px, y, pz, sx, sy, sz, 0, ...c, strength);
     };
+    // (its room: from the wall out, its landings' length, up to its last flight)
+    const flights = Math.max(0, Math.min(14, Math.ceil((top - 200 - 300) / rise)));
+    const [rx, rz] = at(out / 2, 0), [rsx, rsz] = size(out, run + 120);
+    onFront(roomOf(rx, 290, rz, rsx, flights * rise + 60, rsz), () => {
     for (let k = 0, y = 300; y < top - 200 && k < 14; k++, y += rise) {
       part(out / 2, 0, y - 10, out, run + 120, 10);
       part(out - 2, 0, y, 4, run + 120, 40);
@@ -481,6 +595,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       for (let i = 0; i < 6; i++) part(out * 0.28, dir * (run / 2 - (i + 0.5) * run / 6), y + (i + 1) * rise / 6 - 8, out * 0.5, run / 6, 8);
       if (chance(0.15)) part(4, dir * run / 2, y + 150, 8, 14, 14, WARM, KIND.GLOW, 4);
     }
+    });
   }
 
   // A building that isn't a box: a cross (its corners cut), an L (a tall
@@ -692,10 +807,14 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       for (let j = j0 + Math.floor(rand() * every); j <= j1; j += every) {
         if (chance(0.12)) continue;  // one missing here and there
         const y = j * floorH;
-        box(KIND.SOLID, S.c + side * (S.front - out / 2), y - 12, zc, out, 12, bw, 0, 0.065, 0.065, 0.07, 0.2);
-        if (glassRail) glassBox(S.c + side * (S.front - out + 3), y, zc, 6, 44, bw, GLASS_PALE, 0.22, 1000, 2);
-        else box(KIND.SOLID, S.c + side * (S.front - out + 2), y, zc, 4, 44, bw, 0, 0.035, 0.035, 0.04, 0.3);
-        if (chance(0.08)) box(KIND.GLOW, S.c + side * (S.front - out / 2), y - 16, zc, out * 0.5, 4, 22, 0, ...WARM, 2.5);
+        const lamp = chance(0.08);
+        const fx = S.c + side * (S.front - out / 2);
+        laterOn('balcony', { r: roomOf(fx, y - 16, zc, out, 60, bw), draw: () => {
+          box(KIND.SOLID, fx, y - 12, zc, out, 12, bw, 0, 0.065, 0.065, 0.07, 0.2);
+          if (glassRail) glassBox(S.c + side * (S.front - out + 3), y, zc, 6, 44, bw, GLASS_PALE, 0.22, 1000, 2);
+          else box(KIND.SOLID, S.c + side * (S.front - out + 2), y, zc, 4, 44, bw, 0, 0.035, 0.035, 0.04, 0.3);
+          if (lamp) box(KIND.GLOW, fx, y - 16, zc, out * 0.5, 4, 22, 0, ...WARM, 2.5);
+        } });
       }
     }
   }
@@ -706,8 +825,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     if (step < 120) step = f.colW * Math.ceil(120 / f.colW);
     const out = between(25, 60);
     const u0 = Math.min(-side * (z - d / 2), -side * (z + d / 2)) + 30, u1 = Math.max(-side * (z - d / 2), -side * (z + d / 2)) - 30;
+    const c = f.color.map((v) => v * 1.3);
     for (let k = Math.ceil(u0 / step); k * step <= u1; k++) {
-      box(KIND.SOLID, S.c + side * (S.front - out / 2), 240, -side * k * step, out, top - 260, 12, 0, f.color[0] * 1.3, f.color[1] * 1.3, f.color[2] * 1.3, 0.15);
+      const fx = S.c + side * (S.front - out / 2), fz = -side * k * step;
+      laterOn('fin', { r: roomOf(fx, 240, fz, out, top - 260, 12), draw: (r) => box(KIND.SOLID, fx, r.y0, fz, out, r.y1 - r.y0, 12, 0, ...c, 0.15) });
     }
   }
 
@@ -893,48 +1014,86 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
 
   // a blade sticking out of a face, its foot between yMin and yMax: its two
   // faces are seen from along the street
-  function bladeOn(face, along, yMin, yMax) {
+  // (put off until the screens of its street are up: it gives way to them,
+  // sliding along its front, between lo and hi, to a free place)
+  function bladeOn(face, along, yMin, yMax, lo = along, hi = along) {
     const word = pick(VERTICAL);
     let out = between(150, 240);
     let height = out * aspect(word, true);
     if (height > 1600) { out *= 1600 / height; height = 1600; }
     if (yMax - height < yMin) return;
     const y = between(yMin, yMax - height);
-    const [x, z] = onFace(face, along, out / 2 + 10);
+    const [x0, z0] = onFace(face, along, out / 2 + 10);
     const [sx, sz] = sizeOn(face, out, 22);
     const color = pick(neon);
     const strength = chance(0.75) ? between(5, 11) : -between(3, 6);
-    sign(x, y, z, sx, height, sz, word, true, color, strength,
-      [x, y + height / 2, z], [0, 0, 0], -2, 2.2e5 * (height / 900));
-    // its bracket on the wall
-    const [bx, bz] = onFace(face, along, 6), [bsx, bsz] = sizeOn(face, 12, 60);
-    box(KIND.SOLID, bx, y + height - 30, bz, bsx, 40, bsz, 0, 0.05, 0.05, 0.05, 0.3);
+    const st = signState(z0, x0);
+    // (its room: from the wall to its outer edge, its bracket's width)
+    const heights = [y, y + height + 100, y - height - 100].filter((b) => b >= yMin && b <= yMax - height);
+    const spots = slides(along, lo, hi, 140).flatMap((a) => heights.map((b) => {
+      const [rx, rz] = onFace(face, a, (out + 10) / 2), [rsx, rsz] = sizeOn(face, out + 10, 60);
+      return { a, b, r: roomOf(rx, b, rz, rsx, height + 10, rsz) };
+    }));
+    laterOn('blade', { spots, draw: ({ a, b }) => {
+      const [x, z] = onFace(face, a, out / 2 + 10);
+      sign(x, b, z, sx, height, sz, word, true, color, strength,
+        [x, b + height / 2, z], [0, 0, 0], -2, 2.2e5 * (height / 900), {}, st);
+      // its bracket on the wall
+      const [bx, bz] = onFace(face, a, 6), [bsx, bsz] = sizeOn(face, 12, 60);
+      box(KIND.SOLID, bx, b + height - 30, bz, bsx, 40, bsz, 0, 0.05, 0.05, 0.05, 0.3);
+    } });
   }
 
   // a sign flat on a face, its words across it
-  function flatOn(face, along, y, width, word, color, strength, extra) {
+  function flatOn(face, along, y, width, word, color, strength, extra, limits = null) {
     const height = width * aspect(word, false);
-    const [x, z] = onFace(face, along, 9);
     const [sx, sz] = sizeOn(face, 14, width);
-    const [lx, lz] = onFace(face, along, 140);
-    return sign(x, y, z, sx, height, sz, word, false, color, strength,
-      [lx, y + height / 2, lz], [face.nx, -0.25, face.nz], -0.15, 3.2e5 * (width / 900), extra);
+    const spotAt = (a, b) => { const [x, z] = onFace(face, a, 9); return { a, b, r: roomOf(x, b, z, sx, height, sz) }; };
+    const spot = (extra?.hero ?? -1) >= 0 ? spotAt(along, y) : nearSpot(along, y, width, height, limits, spotAt);
+    const [x, z] = onFace(face, spot.a, 9), [lx, lz] = onFace(face, spot.a, 140), yy = spot.b;
+    return onFront(spot.r, () => sign(x, yy, z, sx, height, sz, word, false, color, strength,
+      [lx, yy + height / 2, lz], [face.nx, -0.25, face.nz], -0.15, 3.2e5 * (width / 900), extra), (extra?.hero ?? -1) >= 0);
+  }
+  // A free spot for a thing w wide and h high on a front, near (along, y):
+  // there, else a little along the front or up or down within limits
+  // { lo, hi, y0, y1 } (its middle along, its base); none free: the first
+  // (it is then left out). spotAt(along, y) -> { a, b, r }.
+  function nearSpot(along, y, w, h, limits, spotAt) {
+    const spots = [spotAt(along, y)];
+    if (limits) {
+      const { lo, hi, y0, y1 } = limits;
+      for (const a of slides(along, lo, hi, w * 0.5 + 20, 3)) {
+        for (const b of [y, y + h + 120, y - h - 120, y + 2 * (h + 120), y - 2 * (h + 120)]) {
+          if (b >= y0 && b <= y1 && (a !== along || b !== y)) spots.push(spotAt(a, b));
+        }
+      }
+    }
+    return firstFree(spots) ?? spots[0];
   }
 
   // A screen on a face: its tint (the ads mix their own colours with it),
   // its program (which ad), its caption in the atlas, its frame.
-  function screenOn(face, along, y, width, height) {
+  function screenOn(face, along, y0, width, height, limits = null) {
     const program = Math.floor(rand() * SCREEN_CAPTIONS.length);
     const tint = chance(0.5) ? [0.85, 0.95, 1] : pick(neon);
+    // (its room: its frame, from the wall to the screen's face; a free one
+    // near, within limits)
+    const [rsx, rsz] = sizeOn(face, 18, width + 60);
+    const spotAt = (a, b) => { const [rx, rz] = onFace(face, a, 9); return { a, b, r: roomOf(rx, b - 30, rz, rsx, height + 60, rsz) }; };
+    const spot = nearSpot(along, y0, width + 60, height + 60, limits, spotAt);
+    along = spot.a;
+    const y = spot.b;
     const [x, z] = onFace(face, along, 10);
     const [sx, sz] = sizeOn(face, 16, width);
-    const st = power(z, x);
-    const offset = box(KIND.SCREEN, x, y, z, sx, height, sz, st, ...tint, program);
-    words.push({ offset, word: { text: SCREEN_CAPTIONS[program], vertical: false } });
-    const [fx, fz] = onFace(face, along, 4), [fsx, fsz] = sizeOn(face, 20, width + 60);
-    box(KIND.SOLID, fx, y - 30, fz, fsx, height + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
-    const [lx, lz] = onFace(face, along, 300);
-    lights.push({ pos: [lx, y + height / 2, lz], color: tint, power: 5e5 * (width / 1000), range: 3600, dir: [face.nx, -0.3, face.nz], cone: -0.1, state: st, hero: -1 });
+    onFront(spot.r, () => {
+      const st = power(z, x);
+      const offset = box(KIND.SCREEN, x, y, z, sx, height, sz, st, ...tint, program);
+      if (offset >= 0) words.push({ offset, word: { text: SCREEN_CAPTIONS[program], vertical: false } });
+      const [fx, fz] = onFace(face, along, 4), [fsx, fsz] = sizeOn(face, 20, width + 60);
+      box(KIND.SOLID, fx, y - 30, fz, fsx, height + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
+      const [lx, lz] = onFace(face, along, 300);
+      if (!quiet) lights.push({ pos: [lx, y + height / 2, lz], color: tint, power: 5e5 * (width / 1000), range: 3600, dir: [face.nx, -0.3, face.nz], cone: -0.1, state: st, hero: -1 });
+    });
   }
 
   // Dress a face along a street, between along a0 and a1, up to top: signs,
@@ -945,33 +1104,36 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     if (len < 250) return;
     if (chance(0.45)) {  // an awning over the shop
       const [x, z] = onFace(face, mid, 70), [sx, sz] = sizeOn(face, 140, len * between(0.4, 0.8));
-      box(KIND.SOLID, x, 250, z, sx, 12, sz, 0, 0.04, 0.04, 0.045, 0.35);
+      onFront(roomOf(x, 250, z, sx, 12, sz), () => box(KIND.SOLID, x, 250, z, sx, 12, sz, 0, 0.04, 0.04, 0.045, 0.35));
     }
     const blades = Math.floor(between(0.3, 3) * detail);
-    for (let i = 0; i < blades; i++) bladeOn(face, between(a0 + 0.15 * len, a1 - 0.15 * len), 280, Math.min(4200, top - 150));
+    for (let i = 0; i < blades; i++) bladeOn(face, between(a0 + 0.15 * len, a1 - 0.15 * len), 280, Math.min(4200, top - 150), a0 + 60, a1 - 60);
+    // (a thing w wide can move along this front within the lot, its base between y0 and y1)
+    const within = (w, y0, y1) => ({ lo: a0 + w / 2 + 40, hi: a1 - w / 2 - 40, y0, y1 });
     // the screens: a big one high up, a tall banner, a small one lower down
     if (top > 2600 && chance(0.6) && len > 600) {
       const sw = Math.min(len * 0.8, between(700, 1700));
       const sh = sw * between(0.5, 0.75);
-      if (top - sh - 300 > 900) screenOn(face, mid, between(900, top - sh - 300), sw, sh);
+      if (top - sh - 300 > 900) screenOn(face, mid, between(900, top - sh - 300), sw, sh, within(sw, 900, top - sh - 300));
     } else if (chance(0.35) && len > 700) {
       const width = Math.min(len * 0.7, between(500, 1100));
       const word = pick(HORIZONTAL);
       const high = Math.min(3600, top - 300) - width * aspect(word, false);
-      if (high > 400) flatOn(face, mid, between(400, high), width, word, pick(neon), between(4, 9));
+      if (high > 400) flatOn(face, mid, between(400, high), width, word, pick(neon), between(4, 9), undefined, within(width, 400, high));
     }
     if (top > 2200 && chance(0.45)) {
       const sw = between(260, 480), sh = sw * between(1.8, 3.2);
-      if (top - sh - 200 > 500) screenOn(face, mid + between(-0.3, 0.3) * len, between(500, top - sh - 200), sw, sh);
+      if (top - sh - 200 > 500) screenOn(face, mid + between(-0.3, 0.3) * len, between(500, top - sh - 200), sw, sh, within(sw, 500, top - sh - 200));
     }
     if (chance(0.5) && len > 500) {
       const sw = between(240, 520), sh = sw * between(0.55, 1.1);
       const high = Math.min(2000, top - 200) - sh;
-      if (high > 380) screenOn(face, mid + between(-0.3, 0.3) * len, between(380, high), sw, sh);
+      if (high > 380) screenOn(face, mid + between(-0.3, 0.3) * len, between(380, high), sw, sh, within(sw, 380, high));
     }
     if (top > 2400 && chance(0.12)) {
-      const [ex, ez] = onFace(face, mid + between(-0.3, 0.3) * len, 0);
-      elevator(ex, ez, face.nx, face.nz, top);
+      const along = mid + between(-0.3, 0.3) * len;
+      const at = slides(along, a0 + 80, a1 - 80, 120).map((a) => onFace(face, a, 0));
+      elevator(at, face.nx, face.nz, top);
     }
   }
 
@@ -1002,13 +1164,14 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
 
   // a sign facing along z (a blade sticking out of a front: its two faces
   // are seen from up and down the street) or along x (flat on a front)
-  function sign(x, y, z, w, h, d, word, vertical, color, strength, lightPos, lightDir, cone, power, extra = {}) {
-    const st = state({ type: 'sign', delay: extra.delay ?? powerDelay(z, x), temper: extra.temper ?? temper(), seed: rand() * 100 });
+  // a sign's state: when it powers on, how it behaves (random numbers)
+  const signState = (z, x, extra = {}) => state({ type: 'sign', delay: extra.delay ?? powerDelay(z, x), temper: extra.temper ?? temper(), seed: rand() * 100 });
+  function sign(x, y, z, w, h, d, word, vertical, color, strength, lightPos, lightDir, cone, power, extra = {}, st = signState(z, x, extra)) {
     // strength < 0: a lightbox (filled letters) instead of tubes
     const offset = box(KIND.SIGN, x, y, z, w, h, d, st, ...color, strength);
-    words.push({ offset, word: { text: word, vertical } });
+    if (offset >= 0) words.push({ offset, word: { text: word, vertical } });
     const light = { pos: lightPos, color, power, range: extra.range ?? 3200, dir: lightDir, cone, state: st, hero: extra.hero ?? -1 };
-    lights.push(light);
+    if (!quiet) lights.push(light);
     return light;
   }
 
@@ -1143,9 +1306,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // A street in the air along the fronts: a deck on brackets, a glass
   // balustrade lit at its foot, shop fronts and their names on the wall,
   // little lamps, sometimes a glass roof over part of it.
-  function skyStreet(side, zA, zB, y) {
+  // (others: other heights to try, in order, if y is taken)
+  function skyStreet(side, zA, zB, y, others = []) {
     const len = zA - zB, mid = (zA + zB) / 2;
     const deckW = between(240, 340);
+    // (its room: along the fronts, from the supports under it to a canopy over it)
+    const spots = [y, ...others].map((l) => ({ l, r: roomOf(S.c + side * (S.front - (deckW + 40) / 2), l - 170, mid, deckW + 40, 570, len) }));
+    const spot = firstFree(spots) ?? spots[0];
+    onFront(spot.r, () => skyStreetOn(side, zA, zB, spot.l, len, mid, deckW));
+  }
+  function skyStreetOn(side, zA, zB, y, len, mid, deckW) {
     const edge = S.c + side * (S.front - deckW + 4);
     const st = power(mid);
     box(KIND.SOLID, S.c + side * (S.front - deckW / 2), y - 30, mid, deckW, 30, len, 0, 0.05, 0.05, 0.055, 0.5);
@@ -1182,7 +1352,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       glassBox(S.c + side * (S.front - deckW / 2), y + between(300, 380), cz, deckW, 10, cl, GLASS_COOL, 0.22, 140, 4, 0.05);
     }
     for (let z = zA - 700; z > zB; z -= 1800) {
-      lights.push({ pos: [S.c + side * (S.front - deckW / 2), y + 200, z], color: WARM, power: 1.2e5, range: 1300, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+      if (!quiet) lights.push({ pos: [S.c + side * (S.front - deckW / 2), y + 200, z], color: WARM, power: 1.2e5, range: 1300, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
     }
   }
 
@@ -1321,7 +1491,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         lots[side].push({ z0: z, z1: lotEnd, h: frontTop });
         if (signHere && (signHere.st.scene === 'street' || signHere.st.scene === 'bridge') && !signHere.done) { signHere.done = true; heroSign(signHere, false); }
         if (plain) {
-          if (chance(0.5)) bladeOn(frontFace(side), zc, 280, Math.min(4200, frontTop - 150));
+          if (chance(0.5)) bladeOn(frontFace(side), zc, 280, Math.min(4200, frontTop - 150), zc - d / 2 + 60, zc + d / 2 - 60);
         } else {
           if (!board) dressFace(frontFace(side), lotEnd + gap, z, frontTop);
           // at a corner on a side street: a screen wrapping round it
@@ -1352,7 +1522,11 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
           j++;
         }
         if (row[i].z0 - zEnd > 1400) {
-          skyStreet(side, row[i].z0 - 30, zEnd + 30, y);
+          // (taken at y: another height its buildings are tall enough for, clear of the way)
+          const lowest = Math.min(...row.slice(i, j).map((l) => l.h));
+          const others = [];
+          for (let t = 1200; t + 500 < lowest; t += 100) if (t !== y && clearIn(street, t - 200, 600)) others.push(t);
+          skyStreet(side, row[i].z0 - 30, zEnd + 30, y, others.sort((a, b) => Math.abs(a - y) - Math.abs(b - y)));
           i = j + 1;
         } else {
           i++;
@@ -1373,7 +1547,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       for (let tries = 0; tries < 5; tries++) {
         const y = between(700, top);
         if (y + n * 60 > top || !clearIn(street, y, n * 60)) continue;
-        for (let i = 0; i < n; i++) box(KIND.SOLID, S.c, y + i * between(20, 60), z + i * 30, S.front * 2, 4, 4, 0, 0.02, 0.02, 0.02, 0.1);
+        onFront(roomOf(S.c, y, z + n * 15, S.front * 2, n * 60 + 4, n * 30 + 4), () => {
+          for (let i = 0; i < n; i++) box(KIND.SOLID, S.c, y + i * between(20, 60), z + i * 30, S.front * 2, 4, 4, 0, 0.02, 0.02, 0.02, 0.1);
+        });
         break;
       }
     }
@@ -1390,6 +1566,18 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         if (t + h < top && clearIn(street, t, h)) y = t;
       }
       if (y < 0) continue;
+      // (taken there: higher or lower, a little along the street, still
+      // clear of the way, of the crossings and of the footbridges)
+      const heights = [y, ...[1, 2, 3, 4, 5, 6].flatMap((k) => [y + k * 160, y - k * 160])].filter((t) => t >= 900 && clearIn(street, t, h));
+      const alongs = [z, z - 220, z + 220, z - 440, z + 440].filter((zz) => !inCrossing(zz, 300) && !nearBridge(street, zz, 600));
+      const spots = alongs.flatMap((zz) => {
+        const tall = Math.min(heightAt(-1, zz - d / 2), heightAt(-1, zz + d / 2), heightAt(1, zz - d / 2), heightAt(1, zz + d / 2)) - 250;
+        return heights.filter((t) => t + h < tall).map((t) => ({ t, zz, r: roomOf(S.c, t - 8, zz, S.front * 2, h + 12, d + 4) }));
+      });
+      const spot = firstFree(spots) ?? { t: y, zz: z, r: roomOf(S.c, y - 8, z, S.front * 2, h + 12, d + 4) };
+      onFront(spot.r, () => skybridge(spot.zz, spot.t, h, d));
+    }
+    function skybridge(z, y, h, d) {
       const st = power(z, S.c);
       const c = chance(0.6) ? [0.85, 0.92, 1] : pick(neon);
       const r = rand(), span = S.front * 2;
@@ -1425,6 +1613,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         box(KIND.GLOW, cx + 55, 60, z + 216, 30, 10, 4, 0, 1, 0.08, 0.06, 2.5);
       }
     }
+    // the balconies and fins of its fronts, now that all the rest is there
+    putLater();
   }
   zStreet(MAIN);
   zStreet(AVENUE);
@@ -1520,12 +1710,15 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
             const banner = chance(0.3);
             const sw = banner ? between(300, 520) : Math.min(bw * 0.8, between(400, 1600));
             const sh = banner ? sw * between(1.8, 3) : sw * between(0.5, 0.75);
-            if (h - sh - 200 > 600) screenOn({ nx: 0, nz: 1, at: zc + d / 2 }, x + between(-0.2, 0.2) * (bw - sw), between(600, h - sh - 200), sw, sh);
+            if (h - sh - 200 > 600) screenOn({ nx: 0, nz: 1, at: zc + d / 2 }, x + between(-0.2, 0.2) * (bw - sw), between(600, h - sh - 200), sw, sh,
+              { lo: x - bw / 2 + sw / 2 + 40, hi: x + bw / 2 - sw / 2 - 40, y0: 600, y1: h - sh - 200 });
           }
         }
       }
     }
   }
+  // the blades of the side streets' fronts, put off until their screens were up
+  putLater();
   // any panel's sign still without a front (a gap between blocks): on a pylon
   for (const h of heroes) {
     if (h.street.axis === 'x' && !h.done) { h.done = true; heroSign(h, true); }

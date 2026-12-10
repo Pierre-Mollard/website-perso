@@ -178,7 +178,6 @@ uniform vec3 uWindowWarm;
 uniform vec3 uWindowCool;
 uniform sampler2D uAtlas;
 uniform sampler2D uStates;
-uniform float uCheap;     // 1: the cheaper look of the lowest quality levels (renderer.js LEVELS)
 uniform float uEncode;
 uniform vec3 uZenith;     // the sky overhead (glass mirrors it)
 uniform vec4 uLampRow[LAMP_ROWS];   // the rows of street lamps (generate.js lampRow): along z (0) or x (1), their line across, the first's place, the step
@@ -186,6 +185,10 @@ uniform vec2 uLampCount[LAMP_ROWS]; // how many in the row, the first's state
 uniform int uLampRows;
 uniform vec2 uLampHead;   // the lamps' height, the reach of their light
 uniform vec3 uLampColor;  // their colour x power
+// Which of the lights of the moment can reach what this draw holds (one bit
+// per light, renderer.js lightMask): a light out of reach of a whole cell
+// of the city adds nothing there, so its pixels skip it.
+uniform uint uLightMask;
 out vec4 outColor;
 
 // the state of a sign, a lamp... (renderer.js): 0 off .. 1 on; index 0: always on
@@ -197,9 +200,8 @@ float stateOf(float index) {
 
 // Shadows: the depth seen from the light, stored in a texture beforehand;
 // a point farther than that is in the shadow. 4 samples, each already
-// smoothed by the graphics card, soften the edge (1 at the lowest levels).
+// smoothed by the graphics card, soften the edge.
 float shadowLookup(sampler2DShadow map, vec2 uv, float depth, vec2 spread) {
-  if (uCheap > 0.5) return texture(map, vec3(uv, depth));
   float s = texture(map, vec3(uv + vec2(-0.6, -0.6) * spread, depth));
   s += texture(map, vec3(uv + vec2(0.6, -0.6) * spread, depth));
   s += texture(map, vec3(uv + vec2(-0.6, 0.6) * spread, depth));
@@ -275,6 +277,7 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float w
   vec3 across = acrossOf(r);
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= uLightCount) break;
+    if ((uLightMask & (1u << uint(i))) == 0u) continue;
     color += lightOne(p, n, v, r, across, albedo, spec, gloss, wet,
                       uLightPos[i].xyz, uLightColor[i].rgb, uLightDir[i], uLightPos[i].w, uLightColor[i].w);
   }
@@ -408,8 +411,7 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
     float detail = 1.0 - smoothstep(0.3, 0.75, max(fw.x, fw.y));
     // near enough, a lit window shows the room behind it (not the slits
     // and strips: no room behind those)
-    // (not at the lowest quality levels: a light, a glow, no room)
-    if (uCheap < 0.5 && detail > 0.01 && isLit * glass > 0.5 && (style < 1.5 || style > 3.5)) {
+    if (detail > 0.01 && isLit * glass > 0.5 && (style < 1.5 || style > 3.5)) {
       vec3 tangent = abs(n.x) > 0.5 ? vec3(0.0, 0.0, sign(n.x)) : vec3(-sign(n.z), 0.0, 0.0);
       vec3 rd = vec3(-dot(v, tangent), -v.y, dot(v, n));
       window = room(f, rd, vec2(colW, floorH), colW * 1.4, inside * bright, rc) * (1.0 - 0.8 * blind);
@@ -831,9 +833,13 @@ vec4 glassColor(vec3 p, vec3 n, vec3 v) {
   vec2 bar = 1.0 - smoothstep(vec2(vD.y * 0.5), vD.y * 0.5 + fw, toBar);
   // the mullions fade out when smaller than a pixel
   float frame = max(edge, max(bar.x, bar.y) * (1.0 - smoothstep(0.3, 0.8, max(fw.x, fw.y) / vD.x)));
-  vec3 light = skyReflect(reflect(-v, n)) * fresnel * 1.3 + shade(p, n, v, vec3(0.0), 1.0, 400.0, 0.0) + vC.rgb * vD.z;
+  // the pane's light and the frame's colour each cost a loop over the
+  // lights: mix() below needs the pane's only where frame < 1 and the
+  // frame's only where frame > 0, so most pixels compute one of them
+  vec3 light = vec3(0.0), frameColor = vec3(0.0);
+  if (frame < 1.0) light = skyReflect(reflect(-v, n)) * fresnel * 1.3 + shade(p, n, v, vec3(0.0), 1.0, 400.0, 0.0) + vC.rgb * vD.z;
   float alpha = clamp(vC.w + fresnel * 0.55, 0.0, 0.95);
-  vec3 frameColor = shade(p, n, v, vec3(0.05), 0.4, 60.0, 0.0);
+  if (frame > 0.0) frameColor = shade(p, n, v, vec3(0.05), 0.4, 60.0, 0.0);
   return vec4(mix(light, frameColor, frame), mix(alpha, 1.0, frame));
 }
 
@@ -933,14 +939,20 @@ void main() {
 // Bloom: the bright parts, blurred wide, added back: the glow around
 // lights. Made by halving the picture several times (each step blurs),
 // then growing it back and adding the steps up.
+// The pictures may fill only part of their textures (renderer.js: a lower
+// resolution is drawn into the lower-left corner, the textures keep their
+// size): uUsed is that part, 0..1 of the texture across and up. vUv 0..1
+// (the whole picture drawn) maps to 0..uUsed, and no sample reaches past
+// it: as if its edge were the texture's.
 export const DOWN_FS = `
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uSrc;
 uniform vec2 uTexel;  // the size of a texel of uSrc
+uniform vec2 uUsed;   // the part of uSrc in use
 uniform bool uFirst;
 out vec4 outColor;
-vec3 s(vec2 o) { return texture(uSrc, vUv + o * uTexel).rgb; }
+vec3 s(vec2 o) { return texture(uSrc, clamp(vUv * uUsed + o * uTexel, 0.5 * uTexel, uUsed - 0.5 * uTexel)).rgb; }
 // on the first step, a tiny very bright dot weighs less (no flickering sparkles)
 vec3 karis(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); }
 void main() {
@@ -965,15 +977,15 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uSrc;
 uniform vec2 uTexel;
+uniform vec2 uUsed;   // the part of uSrc in use (as in DOWN_FS)
 uniform float uRadius;
 out vec4 outColor;
+vec3 s(vec2 o) { return texture(uSrc, clamp(vUv * uUsed + o, 0.5 * uTexel, uUsed - 0.5 * uTexel)).rgb; }
 void main() {
   vec2 o = uTexel * uRadius;
-  vec3 c = texture(uSrc, vUv).rgb * 4.0;
-  c += (texture(uSrc, vUv + vec2(-o.x, 0)).rgb + texture(uSrc, vUv + vec2(o.x, 0)).rgb
-      + texture(uSrc, vUv + vec2(0, -o.y)).rgb + texture(uSrc, vUv + vec2(0, o.y)).rgb) * 2.0;
-  c += texture(uSrc, vUv + vec2(-o.x, -o.y)).rgb + texture(uSrc, vUv + vec2(o.x, -o.y)).rgb
-     + texture(uSrc, vUv + vec2(-o.x, o.y)).rgb + texture(uSrc, vUv + vec2(o.x, o.y)).rgb;
+  vec3 c = s(vec2(0.0)) * 4.0;
+  c += (s(vec2(-o.x, 0)) + s(vec2(o.x, 0)) + s(vec2(0, -o.y)) + s(vec2(0, o.y))) * 2.0;
+  c += s(vec2(-o.x, -o.y)) + s(vec2(o.x, -o.y)) + s(vec2(-o.x, o.y)) + s(vec2(o.x, o.y));
   outColor = vec4(c / 16.0, 1.0);
 }
 `;
@@ -988,6 +1000,13 @@ ${COMMON}
 in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
+// the part of each texture in use, and the size of its texels (as in
+// DOWN_FS): a picture drawn at a lower resolution is stretched to the
+// screen here, smoothly (the graphics card blends neighbouring texels)
+uniform vec2 uSceneUsed;
+uniform vec2 uSceneTexel;
+uniform vec2 uBloomUsed;
+uniform vec2 uBloomTexel;
 uniform float uExposure;
 uniform float uBloomStrength;
 uniform float uDecode;
@@ -996,7 +1015,9 @@ uniform float uGlitch;
 out vec4 outColor;
 
 vec3 hdr(vec2 uv) {
-  return (texture(uScene, uv).rgb + texture(uBloom, uv).rgb * uBloomStrength) * uDecode;
+  vec2 a = clamp(uv * uSceneUsed, 0.5 * uSceneTexel, uSceneUsed - 0.5 * uSceneTexel);
+  vec2 b = clamp(uv * uBloomUsed, 0.5 * uBloomTexel, uBloomUsed - 0.5 * uBloomTexel);
+  return (texture(uScene, a).rgb + texture(uBloom, b).rgb * uBloomStrength) * uDecode;
 }
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);

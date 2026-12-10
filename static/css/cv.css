@@ -199,7 +199,7 @@
 .cv-more { display: grid; grid-template-rows: 1fr; }
 .cv-more > * { min-height: 0; overflow: hidden; }
 .cv-load { display: none; }
-.cv-glow { display: none; }
+.cv-glow, .cv-scan, .cv-flash { display: none; }
 
 /* a side panel: in the plain CV, a small box at the end of its section */
 .cv-aside {
@@ -351,6 +351,10 @@
   }
   /* what is not in a panel fades */
   .cv-night .cv-draft, .cv-night .site-footer { opacity: 0; transition: opacity 0.8s ease; }
+  /* the header over the city: no blur of what is behind it (the city
+     changes every frame: the blur would be made again every frame); its
+     background is 85% opaque, the city shows through barely */
+  .cv-night .site-header { backdrop-filter: none; }
   .cv-night .cv-photo { filter: grayscale(1) contrast(1.2) brightness(0.92); }
   .cv-night .cv-controls button { border-color: var(--cv-night-ink); }
 
@@ -391,6 +395,8 @@
        (cv.js sets --lit: its colour, --lit-x: left or right) */
     --lit: 255, 255, 255;
     background: var(--cv-panel);
+    /* the city behind blurred: the text reads better over it */
+    backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 3px;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 50px rgba(255, 255, 255, 0.05);
@@ -416,21 +422,63 @@
     will-change: opacity;
   }
   /* flying to its place (cv.js is-flying): a hologram in transit, its
-     colours split, scanlines running, jolts now and then, its edge neon */
+     colours split, scanlines running (.cv-scan), jolts now and then, its
+     edge neon */
   .cv-3d .cv-section.is-flying {
-    background:
-      repeating-linear-gradient(0deg, rgba(42, 195, 222, 0.07) 0 2px, transparent 2px 6px) 0 0 / 100% 6px,
-      var(--cv-panel);
     border-color: rgba(42, 195, 222, 0.6);
-    animation: cv-fly 0.9s steps(1, end) infinite, cv-scan 0.35s linear infinite;
+    animation: cv-fly 0.9s steps(1, end) infinite;
   }
-  /* landed: a flash of its edge, a line sweeping down it */
-  .cv-3d .cv-section.is-landing {
-    background:
-      linear-gradient(180deg, transparent 0 46%, rgba(42, 195, 222, 0.28) 50%, transparent 54%) 0 0 / 100% 300% no-repeat,
-      var(--cv-panel);
-    animation: cv-land 0.7s ease-out both;
+  /* The scanlines of a flying panel and the sweep of a landing one: an
+     element of their own (cv.js) over the panel's glass, under its text.
+     They only move (transform), which the graphics card does by itself:
+     the panel and its text are not redrawn every frame for them. */
+  .cv-3d .cv-scan {
+    display: block;
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: 3px;
+    overflow: hidden;
+    pointer-events: none;
   }
+  .cv-3d .cv-scan::before,
+  .cv-3d .cv-scan::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    opacity: 0;
+  }
+  /* the scanlines: one stripe (6px) taller than the panel, sliding down by
+     one stripe and starting over, an endless scroll */
+  .cv-3d .cv-scan::before {
+    top: -6px;
+    bottom: 0;
+    background: repeating-linear-gradient(0deg, rgba(42, 195, 222, 0.07) 0 2px, transparent 2px 6px);
+  }
+  .cv-3d .is-flying .cv-scan::before { opacity: 1; animation: cv-scan 0.35s linear infinite; }
+  /* landed: a line sweeping down it (a band three panels tall, its line in
+     the middle: from above the panel to below it)... */
+  .cv-3d .cv-scan::after {
+    top: 0;
+    height: 300%;
+    background: linear-gradient(180deg, transparent 0 46%, rgba(42, 195, 222, 0.28) 50%, transparent 54%);
+    transform: translateY(-66.667%);
+  }
+  .cv-3d .is-landing .cv-scan::after { opacity: 1; animation: cv-sweep 0.7s ease-out both; }
+  /* ...and a flash of its edge, fading (opacity only: no redrawing) */
+  .cv-3d .cv-flash {
+    display: block;
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border: 1px solid rgb(42, 195, 222);
+    border-radius: 3px;
+    box-shadow: 0 0 0 3px rgba(42, 195, 222, 0.7), 0 0 70px rgba(42, 195, 222, 0.55);
+    pointer-events: none;
+    opacity: 0;
+  }
+  .cv-3d .is-landing .cv-flash { animation: cv-flash 0.7s ease-out both; }
   /* corner marks, like a viewfinder */
   .cv-night .cv-section::before,
   .cv-night .cv-section::after {
@@ -492,6 +540,7 @@
     margin: 0;
     padding: 1rem 1.1rem 1.1rem;
     background: var(--cv-panel);
+    backdrop-filter: blur(10px);
     transform: scaleY(0);
     transform-origin: top;
     opacity: 0;
@@ -582,19 +631,16 @@
   84%  { translate: 0 0; text-shadow: -1px 0 rgba(255, 61, 139, 0.6), 1px 0 rgba(42, 195, 222, 0.6); }
 }
 @keyframes cv-scan {
-  to { background-position: 0 6px, 0 0; }
+  from { transform: translateY(0); }
+  to   { transform: translateY(6px); }
 }
-@keyframes cv-land {
-  0% {
-    border-color: rgb(42, 195, 222);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 0 3px rgba(42, 195, 222, 0.7), 0 0 70px rgba(42, 195, 222, 0.55);
-    background-position: 0 100%, 0 0;
-  }
-  100% {
-    border-color: rgba(255, 255, 255, 0.16);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 50px rgba(255, 255, 255, 0.05);
-    background-position: 0 0%, 0 0;
-  }
+@keyframes cv-sweep {
+  from { transform: translateY(-66.667%); }
+  to   { transform: translateY(0); }
+}
+@keyframes cv-flash {
+  from { opacity: 1; }
+  to   { opacity: 0; }
 }
 
 @keyframes cv-fade {
@@ -619,7 +665,7 @@
   }
   /* what cv.js may have set on the elements for the night look */
   .cv-camera, .cv-section { transform: none !important; width: auto !important; }
-  .cv-glow { display: none !important; }
+  .cv-glow, .cv-scan, .cv-flash { display: none !important; }
   .cv-more { grid-template-rows: 1fr !important; opacity: 1 !important; }
   .cv-aside { position: static !important; transform: none !important; opacity: 1 !important; width: auto !important; }
   .cv-name::before, .cv-name::after { display: none; }
