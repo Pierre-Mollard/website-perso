@@ -1,0 +1,163 @@
+/*
+  What of a CV panel the buildings hide. The panels are HTML drawn over
+  the city (cv.js), not in it: a building between the camera and a panel
+  would not hide it by itself. This works out, from the blocks of the
+  buildings (generate.js `solids`), which part of a panel the camera sees,
+  as a CSS clip-path polygon in the panel's own pixels.
+
+  How: each block between the camera and the panel's plane is projected
+  onto that plane from the camera, like a shadow from a lamp at the
+  camera: a convex polygon there. Then, column by column across the
+  panel, the shadows that reach its bottom edge hide it from there up
+  (a building in front of it), those that reach its top edge hide it from
+  there down (an overhang above); between the two, it is seen. A shadow
+  floating in the middle, touching neither, is left out (the polygon
+  would need a hole); that is rare: buildings stand on the ground.
+*/
+
+const COLUMNS = 40;   // columns across a panel (plus one at each edge of each shadow)
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+// the 12 edges of a box, as pairs of its corners (corner i: bit 0 x, bit 1 y, bit 2 z)
+const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+
+// the convex hull of 2D points [u, v] (Andrew's monotone chain), in order round it
+function hull(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+// where the vertical line at u crosses a convex polygon: [vMin, vMax], or null
+function across(poly, u) {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a[0] - u) * (b[0] - u) > 0) continue;
+    if (a[0] === b[0]) {
+      lo = Math.min(lo, a[1], b[1]);
+      hi = Math.max(hi, a[1], b[1]);
+    } else {
+      const v = a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]);
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+// solids: [{ x0, x1, z0, z1, y0, top }]. Returns visible(camera, panel):
+//   camera: its position [x, y, z]
+//   panel: { origin (the middle of its top edge), right, up, normal (unit
+//     vectors, the normal toward its front), width (its element's), and
+//     the region to work out, in its pixels from its top-left corner
+//     (u0, u1 across, v0, v1 down) }
+// and gives null (all seen), 'hidden' (none), or a CSS polygon().
+export function makeOcclusion(solids) {
+  return function visible(camera, panel) {
+    const { origin: O, right: R, up: U, normal: N, width, u0, u1, v0, v1 } = panel;
+    const C = camera;
+    let sC = dot(N, [C[0] - O[0], C[1] - O[1], C[2] - O[2]]);
+    if (Math.abs(sC) < 1) return null;
+    const flip = Math.sign(sC);
+    sC *= flip;
+    const sMax = 0.995 * sC;   // nearer the camera than that: no matter (it would spread to infinity)
+    // the region's corners in the world
+    const at = (u, v) => [0, 1, 2].map((k) => O[k] + R[k] * (u - width / 2) - U[k] * v);
+    const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1), C];
+    const lo = [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k])));
+    const hi = [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k])));
+
+    const shadows = [];
+    for (const f of solids) {
+      // only blocks in the space between the camera and the region
+      if (f.x0 > hi[0] || f.x1 < lo[0] || f.y0 > hi[1] || f.top < lo[1] || f.z0 > hi[2] || f.z1 < lo[2]) continue;
+      const P = [];
+      const s = [];
+      for (let i = 0; i < 8; i++) {
+        const p = [i & 1 ? f.x1 : f.x0, i & 2 ? f.top : f.y0, i & 4 ? f.z1 : f.z0];
+        P.push(p);
+        s.push(flip * dot(N, [p[0] - O[0], p[1] - O[1], p[2] - O[2]]));
+      }
+      if (Math.max(...s) <= 0 || Math.min(...s) >= sMax) continue;
+      // the part of the block between the panel's plane and the camera:
+      // its corners there, and where its edges cross the two limits
+      const kept = [];
+      for (let i = 0; i < 8; i++) if (s[i] >= 0 && s[i] <= sMax) kept.push(P[i]);
+      for (const [i, j] of EDGES) {
+        for (const limit of [0, sMax]) {
+          if ((s[i] - limit) * (s[j] - limit) < 0) {
+            const t = (limit - s[i]) / (s[j] - s[i]);
+            kept.push([0, 1, 2].map((k) => P[i][k] + (P[j][k] - P[i][k]) * t));
+          }
+        }
+      }
+      // their shadows on the plane, from the camera, in the panel's pixels
+      const flat = kept.map((p) => {
+        const sp = flip * dot(N, [p[0] - O[0], p[1] - O[1], p[2] - O[2]]);
+        const k = sC / (sC - sp);
+        const x = [0, 1, 2].map((m) => C[m] + (p[m] - C[m]) * k - O[m]);
+        return [dot(R, x) + width / 2, -dot(U, x)];
+      });
+      const poly = hull(flat);
+      if (poly.length < 3) continue;
+      const us = poly.map((p) => p[0]), vs = poly.map((p) => p[1]);
+      const minU = Math.min(...us), maxU = Math.max(...us);
+      if (minU > u1 || maxU < u0 || Math.min(...vs) > v1 || Math.max(...vs) < v0) continue;
+      shadows.push({ poly, minU, maxU });
+    }
+    if (!shadows.length) return null;
+
+    // the columns: evenly, and on both sides of each shadow's edges (sharp corners)
+    const xs = [];
+    for (let i = 0; i <= COLUMNS; i++) xs.push(u0 + (u1 - u0) * i / COLUMNS);
+    for (const sh of shadows) {
+      for (const u of [sh.minU - 0.5, sh.minU + 0.5, sh.maxU - 0.5, sh.maxU + 0.5]) if (u > u0 && u < u1) xs.push(u);
+    }
+    xs.sort((a, b) => a - b);
+    let open = 0, shut = 0;
+    const tops = [], bottoms = [];
+    for (const u of xs) {
+      const spans = [];
+      for (const sh of shadows) {
+        if (u < sh.minU || u > sh.maxU) continue;
+        const span = across(sh.poly, u);
+        if (span) spans.push(span);
+      }
+      // hidden from the top down, from the bottom up
+      let a = v0, b = v1, grew = true;
+      while (grew) {
+        grew = false;
+        for (const [lo2, hi2] of spans) {
+          if (lo2 <= a + 0.5 && hi2 > a) { a = hi2; grew = true; }
+          if (hi2 >= b - 0.5 && lo2 < b) { b = lo2; grew = true; }
+        }
+      }
+      if (a >= b) { a = b = Math.min(Math.max((a + b) / 2, v0), v1); shut++; }
+      else if (a <= v0 && b >= v1) open++;
+      tops.push([u, Math.max(a, v0)]);
+      bottoms.push([u, Math.min(b, v1)]);
+    }
+    if (open === xs.length) return null;
+    if (shut === xs.length) return 'hidden';
+    // (without the points in the middle of a straight edge)
+    const all = tops.concat(bottoms.reverse()).map(([u, v]) => [Math.round(u), Math.round(v)]);
+    const points = all.filter((q, i) => {
+      const a = all[(i + all.length - 1) % all.length], b = all[(i + 1) % all.length];
+      return !(a[1] === q[1] && b[1] === q[1]) && !(a[0] === q[0] && b[0] === q[0]);
+    });
+    return `polygon(${points.map(([u, v]) => `${u}px ${v}px`).join(',')})`;
+  };
+}

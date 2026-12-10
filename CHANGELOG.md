@@ -6,6 +6,68 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+### Added
+- A CV page (`/cv/`, WEB-3), still a draft (preview only, until its
+  TODO and placeholder content is replaced in `content/cv.toml`; the build
+  refuses to publish it while placeholders are left). It opens as a plain
+  CV on paper; then the paper fades, a 3D night city lights up behind it,
+  and each section lifts off the page to hang as a panel in the city.
+  Scrolling flies the camera along a way through the streets
+  (`static/js/city/route.js`): down the main street, round a corner into a
+  side street, down an avenue, back through another side street; the
+  panels hang some high, some low, four of them at special places (under
+  a footbridge between two towers, a building open on pillars with a
+  little street inside, a night market, a megastructure). Past the last
+  panel, one more step goes to the credits: the copyright on a pixel LED
+  billboard on the side of a building, booting as the camera comes (the
+  footer stays for screen readers). Buildings in front of a panel hide
+  it (each panel is clipped to what the camera sees of it). The night
+  comes in without a jump: the city is made in the background (a Web
+  Worker, shaders compiled on the side, a hidden first frame) while the
+  plain CV shows; the sections turn into panels on the page, then lift
+  off exactly as they look there, and fly to their places down the
+  streets (never through a building), some rising over the street,
+  some diving into it, glitching like holograms in transit, light trails
+  behind them; the city's signs, lamps and screens power on as they pass.
+  On a phone each panel fills the width, centred; a tall one is read in
+  steps, the camera going down it. Quality follows the device: measured
+  before the night shows, then adjusted both ways (resolution, lights,
+  bloom, far detail); only the parts of the city in view are drawn; a
+  device far too slow (no graphics card) keeps the plain CV. Settled, it
+  draws 30 frames a second; back to plain, it frees the graphics card's
+  memory. `?debug` shows what each frame costs. On a slow connection the
+  plain CV loads alone first (the city's code only after it; with "save
+  data" or on 2G, only when asked); the camera glides from panel to panel
+  like a spring that does not bounce, slower on a narrow (phone) screen. On arrival a panel unfolds: its details open one by
+  one after a loading line, a side panel drops down beside it, language
+  levels fill. A scroll comes to rest on a panel; ‹ › buttons and the
+  arrow keys step through them; the mouse turns the camera's head a
+  little (a sideways drag on a phone); a click on a panel flies to it. A
+  "Free view" button: the mouse looks around widely (in the middle of the
+  window, not on its way to the menu or the buttons), and the scroll stops
+  anywhere between two panels.
+  The camera always rests at a panel: a turn of the wheel, a swipe or a
+  key moves one panel (Home and End too); at the end, a button goes back
+  to the start. A "CV" link in the header.
+  The city (`static/js/city/`, WebGL2, no library) is generated from a seed
+  round that way: streets lined with fronts full of neon signs, LED
+  screens of all sizes playing 16 little animated ads (some wrapping round
+  corners) and shops; side streets; buildings of many shapes (setbacks,
+  crosses, L shapes, twin towers joined by bridges, stacked blocks) and a
+  full skyline with rare spires; a city to walk in, high up: sky streets
+  along the fronts, balconies, terraces and roof gardens (pools, glass
+  pavilions), sky lobbies, helipads, glass elevators, iron stairs,
+  skybridges, passageways and footbridges with glass canopies across the
+  streets ahead; lanes of flying cars at many levels, some
+  crossing the streets, traffic on the ground; see-through glass, glass
+  towers mirroring the sky, rooms seen behind lit windows, wet streets lit
+  by every lamp, fog, shadows cast by the panels, HDR glow, dim stars.
+  Past the CV's end the city goes on into a far haze.
+  A button goes back to the plain CV (and remembers it); printing always
+  gives the plain CV; without WebGL2 there is only the plain CV; visitors
+  who ask for less motion get the plain CV and the night only on request.
+  Its projects come from their own folders, so their texts are written once.
+
 ## [2.0.4] - 2026-12-09
 
 Faster pages, after a performance audit (Lighthouse on phones, tablets and

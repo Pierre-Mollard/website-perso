@@ -24,8 +24,8 @@ The build stops with an error rather than producing a half-right site: a
 translation missing, a legal document missing in one language, an unknown
 template variable.
 
-Drafts: a project with `draft = true` in its project.toml is only built with
---drafts, which the preview (serve.py) passes and CI doesn't. So a page can be
+Drafts: a project with `draft = true` in its project.toml (or the CV, with
+`draft = true` in content/cv.toml) is only built with --drafts, which the preview (serve.py) passes and CI doesn't. So a page can be
 written and looked at locally long before it goes online.
 """
 
@@ -61,6 +61,8 @@ DATA_SUFFIXES = {".toml", ".md", ".html"}
 # site/css/style.css: one download instead of three before the page can be
 # drawn. They stay separate here, to be read and edited.
 CSS_FILES = ["theme.css", "site.css", "glitch.css"]
+# The other files of static/css/ are published as they are, for the one page
+# that loads them (cv.css: the CV page only).
 
 # Small WebP copies the build makes of some PNGs, for display: a WebP of the
 # size shown is 10 to 30 times lighter than the PNG. The PNG stays as is: it
@@ -274,12 +276,43 @@ def load_projects(categories: dict, drafts: bool) -> list[Entry]:
     return sorted(projects, key=lambda p: (order.index(p.data["category"]), p.data["order"]))
 
 
+def has_placeholder(value):
+    """Whether any table of the parsed TOML, at any depth, says placeholder = true."""
+    if isinstance(value, dict):
+        return value.get("placeholder") is True or any(has_placeholder(v) for v in value.values())
+    if isinstance(value, list):
+        return any(has_placeholder(v) for v in value)
+    return False
+
+
+def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | None:
+    """content/cv.toml, or None while it is a draft and drafts aren't built.
+
+    Its `projects` names folders of content/projects/ and content/apps/:
+    they are replaced with those entries, so a project's name and text are
+    written once, in its own folder."""
+    data = load_toml(CONTENT / "cv.toml")
+    if data.get("draft", False) and not drafts:
+        return None
+    # invented entries, to show the layout (cv.toml PLACEHOLDERS): never online
+    if not data.get("draft", False) and has_placeholder(data):
+        raise BuildError("content/cv.toml: placeholder entries are left (placeholder = true): replace or delete them before draft = false")
+    require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages"], "content/cv.toml")
+    entries = {e.slug: e for e in apps + projects}
+    for slug in data["projects"]:
+        if slug not in entries:
+            raise BuildError(f"content/cv.toml: project {slug!r} is not a folder of content/projects/ or content/apps/ (or it is a draft)")
+    data["projects"] = [entries[slug] for slug in data["projects"]]
+    return data
+
+
 def check_slugs(apps: list[Entry], projects: list[Entry], languages: list[str]) -> None:
-    """Apps, projects, /contact/, /fr/ and the folders of static/ all share
-    the root of the site: two of them with the same name would overwrite
-    each other."""
+    """Apps, projects, /contact/, /cv/, /fr/ and the folders of static/ all
+    share the root of the site: two of them with the same name would
+    overwrite each other."""
     taken = {name: "a language" for name in languages}
     taken["contact"] = "the contact page"
+    taken["cv"] = "the CV page"
     taken.update({f.name: f"static/{f.name}" for f in STATIC.iterdir()})
     for entry in apps + projects:
         if entry.slug in taken:
@@ -315,7 +348,7 @@ def markdown_inline(text: str) -> Markup:
 # ---------------------------------------------------------------- pages
 
 
-def make_pages(site, languages, strings, apps, projects, categories, redirects) -> list[Page]:
+def make_pages(site, languages, strings, apps, projects, categories, redirects, cv) -> list[Page]:
     default = languages[0]
 
     def address(path: str, lang: str) -> str:
@@ -361,6 +394,16 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects) 
                  structured={"@context": "https://schema.org", "@type": "ContactPage",
                              "url": address("/contact/", lang), "about": person})
         )
+        if cv:
+            # the projects stay Entry objects (localize leaves them as they
+            # are); the template picks their texts with text()
+            data = loc(cv, "content/cv.toml")
+            pages.append(
+                Page("/cv/", lang, "cv.html", f"{data['title']} · {site['author']}", {"cv": data, "contact": contact},
+                     description=data["meta_description"],
+                     structured={"@context": "https://schema.org", "@type": "ProfilePage",
+                                 "url": address("/cv/", lang), "mainEntity": person})
+            )
         for app in apps:
             data = loc(app.data, f"content/apps/{app.slug}/app.toml")
             path = f"{app.base}{app.slug}/"
@@ -480,8 +523,10 @@ def app_menu(app: Entry) -> list[dict]:
     return children
 
 
-def make_nav(apps: list[Entry], projects: list[Entry], categories: dict) -> list[dict]:
-    """The main menu: two drop-down lists, "Apps" and "Projects".
+def make_nav(apps: list[Entry], projects: list[Entry], categories: dict, cv: dict | None) -> list[dict]:
+    """The main menu: two drop-down lists, "Apps" and "Projects", then a
+    plain link to the CV (an entry with a `path` and no `groups`), left out
+    while the CV is a draft and drafts aren't built.
 
     Each has groups (the apps: one group without a title; the projects: one
     group per category, in the order of categories.toml, empty ones left
@@ -506,6 +551,8 @@ def make_nav(apps: list[Entry], projects: list[Entry], categories: dict) -> list
             groups.append({"title": category["name"], "items": items})
     if groups:
         nav.append({"key": "nav.projects", "groups": groups})
+    if cv:
+        nav.append({"key": "nav.cv", "path": "/cv/"})
     return nav
 
 
@@ -570,7 +617,7 @@ def join_css(out: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build the website into site/.")
-    parser.add_argument("--drafts", action="store_true", help="also build the projects marked draft = true (preview only)")
+    parser.add_argument("--drafts", action="store_true", help="also build the projects (and the CV) marked draft = true (preview only)")
     args = parser.parse_args()
 
     try:
@@ -583,8 +630,9 @@ def main() -> int:
         projects = load_projects(categories, args.drafts)
         check_slugs(apps, projects, languages)
         latest = find_latest(site, apps, projects)
+        cv = load_cv(apps, projects, args.drafts)
         redirects = load_toml(CONTENT / "redirects.toml")
-        pages = make_pages(site, languages, strings, apps, projects, categories, redirects)
+        pages = make_pages(site, languages, strings, apps, projects, categories, redirects, cv)
         check_paths(pages)
     except BuildError as e:
         print(f"build failed: {e}", file=sys.stderr)
@@ -615,7 +663,7 @@ def main() -> int:
         site=site,
         languages=languages,
         default_lang=default,
-        nav=make_nav(apps, projects, categories),
+        nav=make_nav(apps, projects, categories, cv),
         latest=latest,  # the "New: ..." link of the header, or None
         apps=apps,
         projects=projects,

@@ -1,0 +1,159 @@
+# The CV page (/cv/), WEB-3. Drawn by templates/cv.html, with its own
+# stylesheet and script (static/css/cv.css, static/js/cv.js).
+#
+# The page opens as a plain CV (a sheet of paper), then the "night" look
+# comes in, step by step: the paper fades, fog, a city behind, the text in
+# layers. A button goes back to the plain CV at any time (and remembers it);
+# printing always gives the plain CV.
+#
+# Projects are not written here: the "projects" list names folders of
+# content/apps/ and content/projects/, whose name, subtitle and tags are used.
+#
+# draft = true: only in the preview (serve.py), never online. Remove it
+# once the TODO lines below are replaced with the real content.
+draft = true
+
+title = { en = "CV", fr = "CV" }
+meta_description = { en = "CV of Pierre Mollard, embedded software developer in Bordeaux.", fr = "CV de Pierre Mollard, développeur logiciel embarqué à Bordeaux." }
+
+role = { en = "Embedded Software Developer", fr = "Développeur Logiciel Embarqué" }
+city = "Bordeaux, France"
+
+# TODO: a few lines about you, in your own words
+summary = { en = "TODO: two or three sentences about you. Draft: embedded developer who writes C and Rust close to the hardware, and builds the tools around it (a serial terminal, test-script highlighting) because good tools make good firmware.", fr = "TODO : deux ou trois phrases sur vous. Brouillon : développeur embarqué qui écrit du C et du Rust au plus près du matériel, et qui construit les outils autour (un terminal série, la coloration des scripts de test), parce que de bons outils font du bon firmware." }
+
+# the side projects: folders of content/projects/ or content/apps/, in this order
+projects = ["maxicom", "esp32-ledstripfx-lib", "tree-sitter-ptuscript", "braille-snake", "check-it"]
+
+# the buttons of the page
+plain = { en = "Plain version", fr = "Version simple" }
+night = { en = "Night version", fr = "Version nuit" }
+print = { en = "Print / PDF", fr = "Imprimer / PDF" }
+# night look: the buttons that fly to the section before or after
+previous = { en = "Previous section", fr = "Section précédente" }
+next = { en = "Next section", fr = "Section suivante" }
+restart = { en = "Back to the start", fr = "Retour au début" }
+free = { en = "Free view", fr = "Vue libre" }
+
+# PLACEHOLDERS: the entries marked `placeholder = true` (and every text
+# saying "placeholder") are invented, only to show how the page looks with a
+# full CV. Replace them with the real ones, or delete them. The build
+# refuses to publish the CV (draft = false) while one is left.
+
+# night look, skills panel: what I'm learning (placeholder)
+learning = ["Zephyr RTOS (placeholder)", "Embassy, async Rust (placeholder)"]
+
+# Night look: the side panels that drop down next to some sections on
+# arrival. In the plain CV they are small boxes at the end of the section.
+[now]
+placeholder = true
+title = { en = "Right now", fr = "En ce moment" }
+lines = [
+  { label = { en = "Working on", fr = "Sur" }, text = { en = "Firmware for connected devices (placeholder)", fr = "Firmware d'objets connectés (placeholder)" } },
+  { label = { en = "Looking for", fr = "Je cherche" }, text = { en = "Embedded / systems roles (placeholder)", fr = "Postes embarqué / systèmes (placeholder)" } },
+  { label = { en = "Based in", fr = "Basé à" }, text = { en = "Bordeaux · remote OK (placeholder)", fr = "Bordeaux · télétravail OK (placeholder)" } },
+]
+
+[asides]
+stack = { en = "Stack used", fr = "Technos utilisées" }
+numbers = { en = "In numbers", fr = "En chiffres" }
+projects = { en = "projects", fr = "projets" }
+technologies = { en = "technologies", fr = "technologies" }
+learning = { en = "Learning now", fr = "En apprentissage" }
+loading = { en = "loading", fr = "chargement" }
+
+# the headings, in order on the page
+[headings]
+experience = { en = "Experience", fr = "Expérience" }
+education = { en = "Education", fr = "Formation" }
+skills = { en = "Skills", fr = "Compétences" }
+projects = { en = "Side projects", fr = "Projets personnels" }
+languages = { en = "Languages", fr = "Langues" }
+
+# Jobs, newest first. `points` are the lines under the job (what you did,
+# with a result, a number if possible); `stack` what you used.
+[[experience]]
+placeholder = true
+role = { en = "Embedded Software Engineer", fr = "Ingénieur logiciel embarqué" }
+company = "Company A (placeholder)"
+place = "Bordeaux"
+dates = { en = "2023 – today", fr = "2023 – aujourd'hui" }
+points = [
+  { en = "Placeholder: brought the boot time of an ESP32 product from 2.1 s to 0.6 s", fr = "Placeholder : temps de démarrage d'un produit ESP32 passé de 2,1 s à 0,6 s" },
+  { en = "Placeholder: wrote the unit tests of the motor driver (RTRT), 92 % coverage", fr = "Placeholder : tests unitaires du pilote moteur (RTRT), 92 % de couverture" },
+  { en = "Placeholder: built the serial test bench the whole team now uses", fr = "Placeholder : banc de test série utilisé par toute l'équipe" },
+  { en = "Placeholder: mentored two interns on FreeRTOS", fr = "Placeholder : encadrement de deux stagiaires sur FreeRTOS" },
+]
+stack = ["C", "FreeRTOS", "ESP32", "RTRT", "CMake"]
+
+[[experience]]
+placeholder = true
+role = { en = "Firmware Developer", fr = "Développeur firmware" }
+company = "Company B (placeholder)"
+place = "Toulouse"
+dates = "2020 – 2023"
+points = [
+  { en = "Placeholder: ported a sensor firmware from bare metal to an RTOS", fr = "Placeholder : portage d'un firmware de capteur du bare metal vers un RTOS" },
+  { en = "Placeholder: cut the power draw in sleep by 40 %", fr = "Placeholder : consommation en veille réduite de 40 %" },
+  { en = "Placeholder: CI for the firmware, flashing and testing real boards", fr = "Placeholder : CI du firmware, flash et tests sur cartes réelles" },
+]
+stack = ["C", "Rust", "STM32", "Python", "GitHub Actions"]
+
+[[experience]]
+placeholder = true
+role = { en = "Embedded Intern", fr = "Stagiaire embarqué" }
+company = "Company C (placeholder)"
+place = "Bordeaux"
+dates = { en = "2019 · 6 months", fr = "2019 · 6 mois" }
+points = [
+  { en = "Placeholder: a driver for a WS2812 LED strip, with DMA", fr = "Placeholder : un pilote de bande LED WS2812, avec DMA" },
+  { en = "Placeholder: a small tool to read the logs of the boards over UART", fr = "Placeholder : un petit outil pour lire les logs des cartes par UART" },
+]
+stack = ["C", "ESP-IDF", "UART"]
+
+[[education]]
+placeholder = true
+degree = { en = "Master's degree, embedded systems (placeholder)", fr = "Master, systèmes embarqués (placeholder)" }
+school = "University X (placeholder)"
+dates = "2017 – 2019"
+
+[[education]]
+placeholder = true
+degree = { en = "Bachelor's degree, electronics (placeholder)", fr = "Licence, électronique (placeholder)" }
+school = "University Y (placeholder)"
+dates = "2014 – 2017"
+
+# Skills by group. Taken from the projects of this site: check and complete.
+[[skills]]
+group = { en = "Languages", fr = "Langages" }
+items = ["C", "Rust", "Python", "Dart / Flutter", "Shell"]
+
+[[skills]]
+group = { en = "Embedded", fr = "Embarqué" }
+items = ["ESP32", "ESP-IDF", "FreeRTOS", "UART / serial", "WS2812", "KiCad"]
+
+[[skills]]
+group = { en = "Testing & tools", fr = "Tests & outils" }
+items = ["RTRT / HCL OneTest Embedded", "CMake", "Git", "tree-sitter", "CI (GitHub Actions)"]
+
+[[skills]]
+group = { en = "Environment", fr = "Environnement" }
+items = ["Linux", "Neovim", "tmux", "zsh"]
+
+# TODO: check the levels. meter: 1 to 5, the bar that fills in the night look
+[[languages]]
+name = { en = "French", fr = "Français" }
+level = { en = "Native", fr = "Langue maternelle" }
+meter = 5
+
+[[languages]]
+placeholder = true
+name = { en = "English", fr = "Anglais" }
+level = { en = "Fluent, C1 (placeholder)", fr = "Courant, C1 (placeholder)" }
+meter = 4
+
+[[languages]]
+placeholder = true
+name = { en = "Spanish", fr = "Espagnol" }
+level = { en = "Basics, A2 (placeholder)", fr = "Notions, A2 (placeholder)" }
+meter = 2

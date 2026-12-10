@@ -95,6 +95,38 @@
   /* the starfield (static/js/starfield.js) */
   --star: #c0caf5;
 
+  /* the CV page (cv.css, static/js/cv.js and city/). The plain version
+     is ink on paper; the night version is light text on panels in a dark,
+     foggy, almost black-and-white city, lit by neon. Contrasts are on the
+     paper and on the panels' background (--cv-panel). */
+  --cv-paper: #f3f2ee;                     /* plain: the sheet */
+  --cv-ink: #18181c;                       /* plain: text; contrast 16.4 */
+  --cv-ink-muted: #55555e;                 /* plain: dates, places; 6.9 */
+  --cv-rule: #cfcec8;                      /* plain: lines */
+  --cv-night-ink: #eeeef3;                 /* night: text; 15.9 on --cv-panel */
+  --cv-night-muted: #a9a9b6;               /* night: dates, places; 7.9 */
+  --cv-night-rule: rgba(238, 238, 243, 0.2);
+  --cv-panel: rgba(9, 9, 13, 0.8);         /* night: behind a panel's text */
+  --cv-neon: #ffffff;                      /* night: the glow of titles */
+  /* the 3D city; JavaScript reads these: write them #rrggbb */
+  --cv-sky: #0a0b10;                       /* the sky, overhead */
+  --cv-fog: #14161d;                       /* the haze, lit by the city */
+  --cv-cloud: #2a2830;                     /* low clouds, lit from below */
+  --cv-moon: #c9d4ff;
+  --cv-ambient: #1d2029;                   /* the faint light everywhere */
+  --cv-window-warm: #ffc890;               /* lit windows: homes */
+  --cv-window-cool: #d6e4ff;               /* lit windows: offices */
+  --cv-lamp: #ffd2a0;                      /* street lamps */
+  /* the neon signs: bright, so they burn almost white, coloured at the edge */
+  --cv-neon-1: #ff3d8b;
+  --cv-neon-2: #2ac3de;                    /* the site's cyan */
+  --cv-neon-3: #ff9e64;                    /* the site's orange */
+  --cv-neon-4: #a37dff;
+  --cv-neon-5: #d8ecff;
+  --cv-neon-6: #ffcf70;
+  --cv-neon-7: #3dffc5;
+  --cv-neon-8: #ff4d4d;
+
   /* fonts: system fonts only, nothing to download */
   --font-mono: ui-monospace, "JetBrains Mono", "Fira Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

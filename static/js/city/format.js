@@ -1,0 +1,16 @@
+/*
+  The shape of the city's data, shared by the modules that make it
+  (generate.js, prepare.js, in the worker) and the one that draws it
+  (renderer.js, on the page): small on purpose, so the page does not load
+  the generator to know them.
+*/
+
+// Every thing of the city is a box (gl.js unitBox) of FLOATS numbers (an
+// "instance", generate.js explains them), of one of these kinds
+export const KIND = { BUILDING: 0, SOLID: 1, GLOW: 2, SIGN: 3, GROUND: 4, MOVER: 5, PANEL: 6, SCREEN: 7, GLASS: 8 };
+export const FLOATS = 16;
+
+// the cells the boxes are put in for drawing (prepare.js): their size on
+// the ground, and the sizes by which a far cell leaves out its smallest
+export const CELL = 6000;
+export const STEPS = [1600, 800, 400, 200, 100, 50, 25];

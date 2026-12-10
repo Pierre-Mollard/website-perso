@@ -1,0 +1,1892 @@
+/*
+  The city of the CV page, generated from a seed: the same city at every
+  visit, nothing to download. It is built round the camera's way (route.js):
+  the main street, an avenue parallel to it, the two wide side streets
+  between them, each lined with fronts full of signs, screens and shops;
+  four special places at four stops (a footbridge between two towers, a
+  building open on pillars, a night market, a megastructure), and past the
+  last one the credits, a pixel billboard with the copyright; footbridges
+  across the streets ahead too. Around them: more side streets, blocks of
+  buildings out to the horizon with avenues between them, rare spires far
+  above; a city made to be walked in, high up too: sky streets along the
+  fronts, balconies, terraces and roof gardens, sky lobbies cut through
+  towers, glass skybridges, passageways, outside stairs and glass
+  elevators; buildings of many shapes. Neon signs, LED screens of all
+  sizes playing little pixel ads (shaders.js screenColor), flying cars in
+  lanes at many levels, traffic on the ground. Past the CV's end the city
+  goes on, plainer, into a far haze.
+
+  Everything is a box (gl.js unitBox) with 16 numbers (an "instance"):
+    a  x, y, z of the middle of its base, and its kind (KIND below)
+    b  its size along x, y, z, and a number (a seed, or its state: below)
+    c  a colour and a parameter that depends on the kind
+    d  4 more parameters, again by kind
+  The shader (shaders.js) draws each kind its own way. Glass is drawn last,
+  over the rest, so it has its own list (`glass`).
+
+  Things that change over time (a sign that powers on, flickers, a blinking
+  light) have a "state": a number per frame, computed in renderer.js and
+  sent to the graphics card in a small texture. The light they cast uses
+  the same number, so a sign and its glow on the walls flicker together.
+
+  A "face": the side of a building seen from a street: { nx, nz } the way
+  it looks (one of them 1 or -1), `at` where it is (its x if nx, else its
+  z). Signs and screens are put on faces (onFace), whatever the street.
+*/
+
+import { seeded, linearColor } from './math.js';
+import { layoutAtlas, wordAspect as aspect } from './atlas.js';
+import { MAIN, AVENUE, SIDE_1, SIDE_2, STREETS } from './route.js';
+
+import { KIND, FLOATS } from './format.js';
+export { KIND, FLOATS };   // (format.js: shared with the renderer)
+
+// the main street (route.js MAIN), in world units (about CSS pixels: see math.js)
+export const ROAD = MAIN.road;
+const FRONT = MAIN.front;
+const CROSS = 360;            // half the width of a side street (not the way's)
+
+// the street lamps: one each side every LAMP_STEP, their head over the road
+const LAMP_STEP = 950;
+const LAMP_Y = 520;
+
+// the pixel ads of the screens (shaders.js screenColor): their caption
+export const SCREEN_CAPTIONS = ['SCOPE 1GS/s', '/dev/ttyUSB0', 'WS2812', 'braille-snake', 'make flash', 'UART 8N1', 'ESP32', 'HEXDUMP',
+  'FFT 1024', 'RADAR', 'HEX RAIN', 'TUNNEL', 'NOODLES', 'SALE -50%', 'CUBE.EXE', 'ECG 72 BPM'];
+
+// past the CV's last stop: the street's city for this long, then a
+// plainer city for EXTRA more, into the haze; out to FAR_X on both sides
+const EXTRA = 45000;
+const FAR_X = 40000;
+const DETAIL_X = 26000;   // beyond, the blocks are plain too
+
+const VERTICAL = ['UART', 'GPIO', 'ESP32', 'RXTX', 'DMA', 'IRQ', '8N1', 'BAUD', 'SPI', 'I2C', 'BOOT', 'HEX', 'TTY', '0x1F', '115200', 'RUST', 'C99', 'ISR', 'ACK', 'NAK', 'VIM', 'TMUX', 'FIFO', 'CRC', 'JTAG', 'SWD', 'PWM', 'ADC', 'CAN', 'MISO', 'MOSI', 'RTOS'];
+const HORIZONTAL = ['/dev/ttyUSB0', '115200 8N1', 'maxicom', 'ESP-IDF', 'FreeRTOS', 'HEXDUMP', 'NEOVIM', 'make flash', 'git push', 'PTU', 'WS2812', 'tree-sitter', 'OPEN 24/7', 'NO SIGNAL', 'CTRL-A X', 'SOLDER BAR', 'KiCad', 'LOGIC 8CH', 'idf.py monitor', 'Segfault Cafe', 'NOODLES', 'HOTEL'];
+// the big signs next to the CV panels, one per stop, in order
+const HERO = ['/dev/ttyUSB0', 'maxicom', 'make flash', '115200 8N1', 'git push', 'idf.py monitor', 'ESP-IDF', 'CTRL-A X', 'EOF'];
+// the names over the shops (megastructures, sky streets, the market)
+const SHOPS = ['NOODLES', 'SOLDER', 'PCB', 'RAM', 'CHIPS', 'LEDs', 'REPAIR', 'BAR', 'HOTEL', 'TEA', 'SCOPES', 'CABLES', 'FUSES'];
+
+// glass tints (the colour it glows faintly, the colour of its frame's light)
+const GLASS_COOL = [0.45, 0.75, 0.9];
+const GLASS_PALE = [0.6, 0.78, 0.9];
+const WARM = [1, 0.78, 0.5];
+
+// Heights for flying lanes and things across a street, not where the
+// panels of the way hang in it (with room round them): `levels` picks
+// some among the candidates, below and above.
+const CANDIDATES = [600, 1000, 1400, 1800, 2200, 2600, 3000, 3400, 3800, 4200, 4600, 5000, 5400, 5800, 6200];
+
+// palette: colours from theme.css (--cv-*), read by cv.js: { neon: [hex...], lamp };
+// route: the camera's way (route.js makeRoute)
+export function generateCity({ route, palette, seed = 1983, detail = 1, credits: creditLines = ['EOF', ''] }) {
+  const rand = seeded(seed);
+  const between = (a, b) => a + rand() * (b - a);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const chance = (p) => rand() < p;
+
+  const data = [];
+  const glass = [];       // the glass boxes: drawn last, see-through
+  const states = [null];  // index 0: always on
+  const lights = [];
+  const words = [];       // { offset of its instance, word }: the atlas fills their rectangle
+  const megas = [];       // where the megastructures are: { side, z, x0, x1, z0, z1 }
+  const footprints = [];  // every block of building: { x0, x1, z0, z1, y0, top } (where lanes may cross; what hides the panels: cv.js)
+  const lampRows = [];    // the rows of street lamps, for the shader (below)
+  let hollows = 0;        // buildings open on pillars, so far
+
+  function box(kind, x, y, z, w, h, d, b3, c0, c1, c2, c3, d0 = 0, d1 = 0, d2 = 0, d3 = 0) {
+    data.push(x, y, z, kind, w, h, d, b3, c0, c1, c2, c3, d0, d1, d2, d3);
+    return data.length - FLOATS;
+  }
+  // a pane or a box of glass: its tint, how opaque it is seen straight on,
+  // the size of its panes (the frame's grid), the frame's width, how much
+  // it glows of its tint (lit from inside)
+  function glassBox(x, y, z, w, h, d, tint, opacity, grid, frame, glow = 0) {
+    glass.push(x, y, z, KIND.GLASS, w, h, d, 0, ...tint, opacity, grid, frame, glow, 0);
+  }
+  function state(s) {
+    states.push(s);
+    return states.length - 1;
+  }
+
+  const neon = palette.neon.map(linearColor);
+  const lampColor = linearColor(palette.lamp);
+  const stops = route.stops;
+  const firstZ = 5000;
+  const deepest = Math.min(SIDE_2.c, ...stops.map((s) => s.z));
+  const lastZ = deepest - 20000 * detail - 6000;     // the end of the street's city
+  const endZ = lastZ - EXTRA * detail;               // the end of the plainer city beyond
+  const midZ = (firstZ + lastZ) / 2;
+  const plainAt = (z) => z < lastZ;
+  // When a thing powers on (s after the panels leave the page, renderer.js
+  // powerOn): as the flying panels reach it along the way (cv.js: they fly
+  // the way at about LIGHT_SPEED), as if they switched the city on as they
+  // pass; what is off the way a little later, the farther the later.
+  const LIGHT_SPEED = 7000;
+  const samples = [];
+  for (let s = 0; s <= route.length; s += 250) { const p = route.at(s); samples.push([s, p.x, p.z]); }
+  const startS = stops[0].s + 800;   // about where the panels leave the page
+  const powerDelay = (z, x = 0) => {
+    let best = Infinity, along = 0;
+    for (const [s, sx, sz] of samples) {
+      const d = (sx - x) * (sx - x) + (sz - z) * (sz - z);
+      if (d < best) { best = d; along = s; }
+    }
+    const off = Math.sqrt(best);
+    return 0.15 + Math.min(4.5, Math.max(0, along - startS) / LIGHT_SPEED + off / (1.5 * LIGHT_SPEED)) + rand() * 0.5;
+  };
+  // how a sign behaves: most steady, some with a faint buzz, a few faulty
+  const temper = () => { const r = rand(); return r < 0.1 ? 'broken' : r < 0.35 ? 'buzz' : 'steady'; };
+  const power = (z, x) => state({ type: 'power', delay: powerDelay(z, x) });
+
+  // ------------------------------------------------------------ the way's streets
+
+  // For each street of the way: the heights kept clear in it (where its
+  // panels hang, with room round), and the levels of its flying lanes.
+  for (const street of STREETS) {
+    const ys = stops.filter((s) => s.street === street).map((s) => s.y);
+    street.band = ys.length ? [Math.min(...ys) - 950, Math.max(...ys) + 950] : [0, 0];
+    street.lanes = CANDIDATES.filter((y) => y < street.band[0] - 150 || y > street.band[1] + 150);
+  }
+  // can something span the street at y, h high (clear of its panels and lanes)?
+  const clearIn = (street, y, h) => (y + h < street.band[0] || y > street.band[1]) && street.lanes.every((l) => y > l + 110 || y + h < l - 110);
+
+  // The big sign of each panel: across the street from it, a little nearer
+  // the camera, at the panel's height, on the front there: `face` (see
+  // above), `along` (where along the face), `y`. On the main street and the
+  // avenue the building there is made tall enough (heroAt); in a side
+  // street, the block there; at the market, it stands on a pylon.
+  const heroes = stops.map((st, i) => {
+    const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);   // the way's direction
+    const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);    // to its right
+    const street = st.street;
+    const word = i === stops.length - 1 ? 'EOF' : HERO[i % (HERO.length - 1)];
+    const top = st.y - 260 + 950 * aspect(word, false);
+    if (street.axis === 'z') {
+      const across = -Math.sign(rx * st.side);   // the side of the street the sign is on
+      return { i, st, street, word, top, worldSide: across, face: { nx: -across, nz: 0, at: street.c + across * street.front }, along: st.z + fz * 700 };
+    }
+    const across = -Math.sign(rz * st.side);
+    return { i, st, street, word, top, worldSide: across, face: { nx: 0, nz: -across, at: street.c + across * street.front }, along: st.x + fx * 700 };
+  });
+  // a sign of the way's stops on this side of this z street, near z?
+  const heroAt = (street, side, zHigh, zLow, margin) =>
+    heroes.find((h) => h.street === street && h.worldSide === side && h.along < zHigh + margin && h.along > zLow - margin);
+
+  // ------------------------------------------------------------ footbridges (where)
+
+  // Footbridges across the way's streets, from front to front: one carries
+  // a panel (a stop with `hang`, route.js: the panel hangs from a rail
+  // under it), the others are seen ahead, at other heights. Where they
+  // are is decided here, before the buildings: the fronts at their ends
+  // are made tall enough (`anchors`), no side street goes there. Built
+  // later (footbridge). Each: its street, where along it (at), the height
+  // of its underside (y), its depth along the street (d), the side the
+  // camera sees it from (toward: 1, its face toward +z, or +x), its look
+  // (style: 0 a glass canopy on arches, 1 a glass tube, 2 open, a truss
+  // each side), the stop it carries.
+  const BRIDGE_H = 700;   // from its underside to its canopy's top
+  const bridges = [];
+  // { x0, x1, z0, z1, need, met, board }: a building there goes at least
+  // `need` high (met: one did); board: the credits hang from it
+  const anchors = [];
+  const anchorRect = (street, side, a0, a1) => {
+    const f0 = street.c + side * street.front, f1 = f0 + side * 400;   // the front, and into the building
+    return street.axis === 'z'
+      ? { x0: Math.min(f0, f1), x1: Math.max(f0, f1), z0: a0, z1: a1 }
+      : { x0: a0, x1: a1, z0: Math.min(f0, f1), z1: Math.max(f0, f1) };
+  };
+  function addBridge(street, at, y, d, toward, style, stop = null) {
+    const ends = [-1, 1].map((k) => ({ ...anchorRect(street, k, at - d / 2 - 60, at + d / 2 + 60), need: y + BRIDGE_H + 600, met: false }));
+    anchors.push(...ends);
+    bridges.push({ street, at, y, d, toward, style, stop, ends });
+    // no flying lane through it (they are put clear of it: most go above or below)
+    street.lanes = street.lanes.filter((l) => l < y - 250 || l > y + BRIDGE_H + 200);
+  }
+  // how high a building with this footprint must go (0: free); mark: it will
+  // (the bridge is built only if both its ends were)
+  function anchorNeed(x0, x1, z0, z1, mark = true) {
+    let need = 0;
+    for (const a of anchors) {
+      if (x0 < a.x1 && x1 > a.x0 && z0 < a.z1 && z1 > a.z0) {
+        need = Math.max(need, a.need);
+        if (mark) a.met = true;
+      }
+    }
+    return need;
+  }
+  const boardAt = (x0, x1, z0, z1) => anchors.some((a) => a.board && x0 < a.x1 && x1 > a.x0 && z0 < a.z1 && z1 > a.z0);
+  // the panel's bridge: its underside the panel's top, the rail under it
+  // where the panel hangs (cv.js puts it at the same place)
+  for (const st of stops) {
+    if (!st.hang) continue;
+    const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+    const zAxis = st.street.axis === 'z';
+    const at = zAxis ? st.z + fz * st.hang.ahead : st.x + fx * st.hang.ahead;
+    addBridge(st.street, at, st.hang.y, 520, -Math.sign(zAxis ? fz : fx), 0, st);
+  }
+  // ahead on the main street, past the last stop and the credits; one on
+  // the avenue, one past its end (within the heights the streets keep
+  // clear for their panels: no flying lane there)
+  const finalStop = stops[stops.length - 1];
+  const theCredits = route.credits;
+  for (const [at, y, style] of [[finalStop.z - 3000, 1500, 0], [theCredits.z - 3500, 2000, 1], [theCredits.z - 9000, 3300, 2], [theCredits.z - 15000, 1200, 0]]) {
+    if (at > lastZ + 1500) addBridge(MAIN, at, y, between(380, 560), 1, style);
+  }
+  addBridge(AVENUE, SIDE_1.c - 1500, 2900, 440, 1, 1);
+  addBridge(AVENUE, SIDE_2.c - 2600, 900, 500, 1, 2);
+  // the credits' building
+  anchors.push({ ...anchorRect(MAIN, theCredits.side, theCredits.z - 500, theCredits.z + 500), need: theCredits.y + theCredits.height / 2 + 1500, met: false, board: true });
+  // round a stop with `roofs`: on both sides of the street, the buildings
+  // from behind the camera to past the panel stop 1500 below the panel
+  // (not the one carrying its sign), a terrace on top
+  const terraces = [];
+  for (const st of stops) {
+    if (!st.roofs) continue;
+    const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+    const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
+    const zAxis = st.street.axis === 'z';
+    const side = Math.sign(zAxis ? rx * st.side : rz * st.side);   // the panel's side, in the world
+    const a0 = zAxis ? st.z - fz * 1500 : st.x - fx * 1500, a1 = zAxis ? st.z + fz * 3500 : st.x + fx * 3500;
+    for (const k of [side, -side]) terraces.push({ ...anchorRect(st.street, k, Math.min(a0, a1), Math.max(a0, a1)), cap: st.y - 1500 });
+  }
+  const terraceAt = (x0, x1, z0, z1) => terraces.find((a) => x0 < a.x1 && x1 > a.x0 && z0 < a.z1 && z1 > a.z0);
+  const nearBridge = (street, along, margin) => bridges.some((b) => b.street === street && Math.abs(b.at - along) < b.d / 2 + margin);
+
+  // ------------------------------------------------------------ side streets
+
+  // where side streets cross the main street and the avenue: the way's two
+  // (wide, lined with fronts), and more, narrower, now and then
+  const crossings = [SIDE_1, SIDE_2].map((s) => ({ z: s.c, half: s.front, road: s.road, street: s }));
+  for (let z = firstZ - 2000; z > endZ; z -= between(2400, 4000)) {
+    if (crossings.some((c) => Math.abs(c.z - z) < c.half + CROSS + 1400)) continue;
+    // not where a panel's sign is, nor across the market or the megastructure
+    if (heroes.some((h) => h.street.axis === 'z' && Math.abs(h.along - z) < CROSS + (h.st.scene === 'street' ? 800 : 1900))) continue;
+    // nor where a footbridge or the credits need their buildings
+    if (nearBridge(MAIN, z, CROSS + 700) || nearBridge(AVENUE, z, CROSS + 700) || Math.abs(z - theCredits.z) < CROSS + 900) continue;
+    crossings.push({ z, half: CROSS, road: CROSS, street: null });
+  }
+  crossings.sort((a, b) => b.z - a.z);
+  const crossingAt = (z, margin = 0) => crossings.find((c) => Math.abs(z - c.z) < c.half + margin);
+  const inCrossing = (z, margin = 0) => crossingAt(z, margin) !== undefined;
+
+  // the ground of every block: one big slab, under everything
+  box(KIND.GROUND, AVENUE.c / 2, -14, (firstZ + endZ) / 2, FAR_X * 2 + 30000, 2, firstZ - endZ + 24000, 1, 0.05, 0.05, 0.055, 0, 3);
+  // the streets along z (the main street, the avenue) and their pavements, cut at each crossing
+  for (const st of [MAIN, AVENUE]) {
+    const cuts = [firstZ, ...crossings.flatMap((c) => [c.z + c.half, c.z - c.half]), endZ];
+    for (let i = 0; i < cuts.length; i += 2) {
+      const z0 = cuts[i], z1 = cuts[i + 1];
+      const len = z0 - z1, mid = (z0 + z1) / 2;
+      box(KIND.GROUND, st.c, -12, mid, st.road * 2, 12, len, rand() * 100, 0.03, 0.03, 0.033, 0, 0, st.road);
+      for (const side of [-1, 1]) {
+        // the pavement: a little higher than the road (the kerb)
+        box(KIND.GROUND, st.c + side * (st.road + st.front) / 2, -12, mid, st.front - st.road, 30, len, rand() * 100, 0.07, 0.07, 0.075, 0, 1);
+      }
+    }
+  }
+  // the side streets, across the whole city (the way's with pavements)
+  for (const c of crossings) {
+    box(KIND.GROUND, AVENUE.c / 2, -12.5, c.z, FAR_X * 2 + 4000, 12, c.road * 2, rand() * 100, 0.03, 0.03, 0.033, 0, 2, c.road);
+    if (c.street) {
+      for (const side of [-1, 1]) {
+        box(KIND.GROUND, AVENUE.c / 2, -12.5, c.z + side * (c.road + c.half) / 2, FAR_X * 2 + 4000, 30, c.half - c.road, rand() * 100, 0.07, 0.07, 0.075, 0, 1);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ fronts
+
+  // The look of a building's fronts (shaders.js building): style
+  //   0 a grid of windows   1 bands of glass   2 slits
+  //   3 lit vertical strips 4 windows lit in neon colours   5 small dense windows
+  //   6 a glass tower: all glass, mirroring the sky
+  // floorH, colW: the size of a floor and of a window column; lit: the
+  // share of lit windows; warmth: 0 warm (homes) .. 1 cool (offices).
+  function facade() {
+    const r = rand();
+    let f;
+    if (r < 0.25) f = { style: 0, floorH: between(105, 122), colW: between(70, 100), lit: between(0.22, 0.5), grey: between(0.05, 0.085), tint: [0.96, 0.98, 1.04], warmth: between(0.5, 1) };
+    else if (r < 0.43) f = { style: 0, floorH: between(88, 100), colW: between(58, 80), lit: between(0.1, 0.28), grey: between(0.06, 0.1), tint: [1.05, 1.0, 0.94], warmth: between(0, 0.35) };
+    else if (r < 0.55) f = { style: 1, floorH: between(100, 115), colW: between(40, 52), lit: between(0.08, 0.24), grey: between(0.025, 0.045), tint: [0.95, 0.98, 1.06], warmth: between(0.5, 1) };
+    else if (r < 0.61) f = { style: 2, floorH: between(130, 160), colW: between(100, 160), lit: between(0.03, 0.1), grey: between(0.05, 0.08), tint: [1, 1, 1], warmth: between(0.3, 1) };
+    else if (r < 0.68) f = { style: 3, floorH: between(110, 130), colW: between(120, 220), lit: between(0.1, 0.3), grey: between(0.03, 0.05), tint: [0.95, 0.97, 1.05], warmth: between(0.6, 1) };
+    else if (r < 0.76) f = { style: 4, floorH: between(95, 115), colW: between(60, 90), lit: between(0.15, 0.35), grey: between(0.04, 0.07), tint: [1, 0.97, 1.03], warmth: rand() };
+    else if (r < 0.87) f = { style: 5, floorH: between(70, 82), colW: between(42, 56), lit: between(0.15, 0.35), grey: between(0.07, 0.1), tint: [1.04, 1, 0.96], warmth: between(0, 0.5) };
+    else f = { style: 6, floorH: between(95, 112), colW: between(110, 170), lit: between(0.12, 0.3), grey: between(0.018, 0.03), tint: [0.8, 1.0, 1.1], warmth: between(0.6, 1) };
+    f.color = f.tint.map((t) => f.grey * t);
+    f.seed = rand() * 1000;
+    return f;
+  }
+
+  // One box of a building, with its fronts. code: which of its faces has
+  // shop windows on its ground floor (shaders.js building): 0 none, 1 the
+  // one looking to -x, 2 +x, 3 -z, 4 +z.
+  function mass(x, y, z, w, h, d, f, code = 0) {
+    box(KIND.BUILDING, x, y, z, w, h, d, f.seed, f.color[0], f.color[1], f.color[2], f.style + 8 * code, f.floorH, f.colW, f.lit, f.warmth);
+    footprints.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, top: y + h });
+  }
+
+  // ------------------------------------------------------------ buildings
+
+  // The street whose fronts are being built (the main street, the avenue):
+  // its middle S.c, its fronts at S.c ± S.front. The helpers that dress a
+  // front (balconies, fins, sky streets) put things on its fronts.
+  let S = MAIN;
+  // the face of the front on side `side` (-1, 1) of the street S
+  const frontFace = (side) => ({ nx: -side, nz: 0, at: S.c + side * S.front });
+
+  // A building: x, z the middle of its footprint, w its size along x, d
+  // along z, h its height. front: it lines the street S (balconies...);
+  // its front on the street goes at least minFront high. code: its shop
+  // face (mass). plain: far away, one block (the city fading in the haze).
+  // shaped: may be other than a box. open: open on pillars (at `level`).
+  // Returns the height of its roof and of its front on the street (a
+  // setback can make it lower), and whether it is a simple block
+  // (passageways can join it).
+  function building(x, z, w, d, h, { front = false, minFront = 0, plain = false, open = false, level = null, code = 0, shaped: mayShape = true, terrace = false } = {}) {
+    const f = facade();
+    const side = Math.sign(x - S.c);
+    if (front) code = side < 0 ? 2 : 1;
+    if (plain) {
+      mass(x, 0, z, w, h, d, f, code);
+      box(KIND.SOLID, x, h, z, w, 24, d, 0, 0.06, 0.06, 0.06, 0.05);
+      if (h > 2500 && chance(0.2)) crown(x, h, z, w, d);
+      return { top: h, frontTop: h, block: true };
+    }
+    // rare (or asked for: open): open on pillars between two levels, a
+    // little street inside
+    if (open || (minFront === 0 && Math.min(w, d) > 1000 && h > 2800 && chance(front ? 0.06 : 0.035))) {
+      hollows++;
+      return hollow(x, z, w, d, Math.max(h, 4400 + rand() * 1200), f, code, level);
+    }
+    // many aren't a box: crosses, L shapes, twin towers, stacks (not on a
+    // street's front: its face stays straight, for the signs)
+    if (!front && !code && mayShape && Math.min(w, d) > 700 && chance(0.45)) return shaped(x, z, w, d, h, f);
+    // setbacks: a tall building narrows as it rises, in 1 to 3 tiers
+    let tiers = [[x, z, w, d, 0, h]];
+    if (h > 2400 && chance(0.75)) {
+      const h1 = Math.max(h * between(0.4, 0.7), minFront);
+      if (h - h1 > 500) {
+        const shrink = between(0.12, 0.3);
+        const w2 = w * (1 - shrink), d2 = d * (1 - shrink);
+        // the upper part keeps its front on the street, mostly
+        const x2 = x + (front && chance(0.6) ? -side * (w - w2) / 2 : (chance(0.5) ? 0 : (w - w2) / 2 * (chance(0.5) ? 1 : -1)));
+        tiers = [[x, z, w, d, 0, h1], [x2, z, w2, d2, h1, h - h1]];
+        if (h > 5500 && chance(0.7)) {
+          const h2 = (h - h1) * between(0.45, 0.75);
+          tiers[1][5] = h2;
+          tiers.push([x2, z, w2 * between(0.45, 0.7), d2 * between(0.45, 0.7), h1 + h2, h - h1 - h2]);
+        }
+      }
+    }
+    // the front on the street: as high as the tiers that keep it (their
+    // face on the street), up to a sky lobby (below: signs stay under it)
+    let frontTop = front ? 0 : tiers[0][5];
+    for (const [tx, , tw, , y0, th] of tiers) {
+      if (front && Math.abs(Math.abs(tx - side * tw / 2 - S.c) - S.front) < 2 && y0 <= frontTop + 1) frontTop = y0 + th;
+    }
+    for (let i = 0; i < tiers.length; i++) {
+      const [tx, tz, tw, td, y0, th] = tiers[i];
+      // now and then a sky lobby: a floor cut open through the tower, lit
+      // (not in one that carries a panel's sign: it would cut under the sign)
+      if (minFront === 0 && th > 2600 && Math.min(tw, td) > 500 && chance(front ? 0.3 : 0.12)) {
+        const gapY = y0 + th * between(0.3, 0.7), gapH = between(240, 340);
+        mass(tx, y0, tz, tw, gapY - y0, td, f, code);
+        skyLobby(tx, gapY, tz, tw, td, gapH, front);
+        mass(tx, gapY + gapH, tz, tw, y0 + th - gapY - gapH, td, f, code);
+        if (gapY < frontTop && y0 < frontTop) frontTop = gapY;
+      } else {
+        mass(tx, y0, tz, tw, th, td, f, code);
+      }
+      if (y0 > 0) {
+        // the ledge where a tier steps back; often a terrace on it
+        box(KIND.SOLID, tx, y0 - 10, tz, tw + 30, 10, td + 30, 0, f.grey * 1.3, f.grey * 1.3, f.grey * 1.3, 0.1);
+        const [lx, lz, lw, ld] = tiers[i - 1];
+        if (chance(front ? 0.6 : 0.25)) place([lx, lz, lw, ld], [tx, tz, tw, td], y0, front);
+      }
+    }
+    const [rx, rz, rw, rd, ry, rh] = tiers[tiers.length - 1];
+    if (terrace) roofTerrace(rx, ry + rh, rz, rw, rd);
+    else roof(rx, ry + rh, rz, rw, rd, h, front);
+
+    if (front) {
+      const lowFront = Math.min(tiers[0][5], frontTop);
+      if ((f.style === 0 || f.style === 5 || chance(0.25)) && chance(0.55)) balconies(side, z, d, lowFront, f);
+      else if (f.style !== 6 && chance(0.25)) fins(side, z, d, lowFront, f);
+      if (chance(0.06)) fireEscape(S.c + side * S.front, z + between(-0.25, 0.25) * d, -side, Math.min(lowFront, 3600));
+    } else if (!code) {
+      if (h > 4000 && chance(0.1)) {
+        // a screen on a far tower, toward the camera's end of the city (+z)
+        const sw = Math.min(w * 0.8, between(900, 1800));
+        screenOn({ nx: 0, nz: 1, at: z + d / 2 }, x, between(2500, h * 0.8), sw, sw * between(0.5, 0.7));
+      }
+      outsideExtras(x, z, w, d, tiers[0][5]);
+    }
+    return { top: ry + rh, frontTop, block: tiers.length === 1 };
+  }
+
+  // On a building off the main street, on its face toward the main street
+  // or toward the camera (+z): now and then a glass elevator, an iron
+  // stair, a screen.
+  function outsideExtras(x, z, w, d, top) {
+    const side = Math.sign(x);
+    const towardStreet = chance(0.5);
+    const fx = towardStreet ? x - side * w / 2 : x + between(-0.3, 0.3) * w;
+    const fz = towardStreet ? z + between(-0.3, 0.3) * d : z + d / 2;
+    const [nx, nz] = towardStreet ? [-side, 0] : [0, 1];
+    if (top > 2400 && chance(0.06)) elevator(fx, fz, nx, nz, top);
+    else if (chance(0.035)) fireEscape(fx, fz, nx, Math.min(top, 3600), nz);
+    if (towardStreet && Math.abs(x) < 16000 && top > 1600 && chance(0.16)) {
+      const big = chance(0.4);
+      const sw = big ? Math.min(d * 0.8, between(900, 1800)) : between(260, 600);
+      const sh = big ? sw * between(0.5, 0.7) : sw * (chance(0.5) ? between(1.6, 3) : between(0.6, 1));
+      if (top - sh - 200 > 500) screenOn({ nx: -side, nz: 0, at: x - side * w / 2 }, z, between(500, top - sh - 200), sw, sh);
+    }
+  }
+
+  // A glass elevator on a face (at fx, fz; its outward normal nx, nz): the
+  // shaft, a glass tube on a frame; its lit cab going up and down
+  // (shaders.js SCENE_VS: a mover along y, there and back).
+  function elevator(fx, fz, nx, nz, top) {
+    const s = 80, y0 = 150, run = top - y0 - 260;
+    if (run < 800) return;
+    const x = fx + nx * (s / 2 + 4), z = fz + nz * (s / 2 + 4);
+    glassBox(x, y0, z, s, top - y0, s, GLASS_PALE, 0.14, 220, 3, 0.05);
+    box(KIND.SOLID, x, top, z, s + 20, 30, s + 20, 0, 0.05, 0.05, 0.055, 0.3);
+    box(KIND.GLOW, x, top + 30, z, 12, 12, 12, power(z), ...WARM, 6);
+    const speed = between(160, 320);
+    for (let i = 0; i < (run > 2500 ? 2 : 1); i++) {
+      box(KIND.MOVER, x, y0 + 20, z, s - 24, 100, s - 24, 0, ...WARM, 2.2, 2, speed * between(0.8, 1.2), run, rand() * 2 * run);
+    }
+  }
+
+  // An iron stair up a face (at fx, fz; outward normal nx, nz): a landing
+  // every two floors, its railing, flights of steps going one way then
+  // the other, a lamp here and there.
+  function fireEscape(fx, fz, nx, top, nz = 0) {
+    const out = 110, run = 320, rise = 240;
+    const iron = [0.05, 0.045, 0.045];
+    const at = (o, t) => (nx ? [fx + nx * o, fz + t] : [fx + t, fz + nz * o]);
+    const size = (o, t) => (nx ? [o, t] : [t, o]);
+    const part = (o, t, y, so, st, sy, c = iron, kind = KIND.SOLID, strength = 0.3) => {
+      const [px, pz] = at(o, t), [sx, sz] = size(so, st);
+      box(kind, px, y, pz, sx, sy, sz, 0, ...c, strength);
+    };
+    for (let k = 0, y = 300; y < top - 200 && k < 14; k++, y += rise) {
+      part(out / 2, 0, y - 10, out, run + 120, 10);
+      part(out - 2, 0, y, 4, run + 120, 40);
+      const dir = k % 2 ? 1 : -1;
+      for (let i = 0; i < 6; i++) part(out * 0.28, dir * (run / 2 - (i + 0.5) * run / 6), y + (i + 1) * rise / 6 - 8, out * 0.5, run / 6, 8);
+      if (chance(0.15)) part(4, dir * run / 2, y + 150, 8, 14, 14, WARM, KIND.GLOW, 4);
+    }
+  }
+
+  // A building that isn't a box: a cross (its corners cut), an L (a tall
+  // wing and a low one with a terrace), twin towers on a podium joined by
+  // bridges, or blocks stacked askew.
+  function shaped(x, z, w, d, h, f) {
+    const code = 0;
+    const r = rand();
+    const parapet = (px, py, pz, pw, pd) => box(KIND.SOLID, px, py, pz, pw, 24, pd, 0, 0.06, 0.06, 0.06, 0.05);
+    if (r < 0.28) {
+      const k = between(0.6, 0.8);
+      mass(x, 0, z, w, h, d * k, f, code);
+      mass(x, 0, z, w * k, h, d, f, code);
+      parapet(x, h, z, w, d * k);
+      roof(x, h, z, w * k, d, h, false);
+    } else if (r < 0.52) {
+      const sz = chance(0.5) ? 1 : -1, sx = chance(0.5) ? 1 : -1;
+      const d1 = d * between(0.45, 0.6), d2 = d - d1;
+      const w2 = w * between(0.5, 0.8), h2 = h * between(0.3, 0.6);
+      const zt = z + sz * (d - d1) / 2, zl = z - sz * (d - d2) / 2, xl = x + sx * (w - w2) / 2;
+      mass(x, 0, zt, w, h, d1, f, code);
+      roof(x, h, zt, w, d1, h, false);
+      mass(xl, 0, zl, w2, h2, d2, f, code);
+      parapet(xl, h2, zl, w2, d2);
+      if (chance(0.6)) place([xl, zl, w2, d2], null, h2 + 24, false);
+    } else if (r < 0.76) {
+      const ph = between(300, 900);
+      mass(x, 0, z, w, ph, d, f, code);
+      parapet(x, ph, z, w, d);
+      const alongZ = d >= w;
+      const tw = alongZ ? w * between(0.6, 0.9) : w * between(0.3, 0.4);
+      const td = alongZ ? d * between(0.3, 0.4) : d * between(0.6, 0.9);
+      const off = (alongZ ? d / 2 - td / 2 : w / 2 - tw / 2) - between(0, 60);
+      const hs = [h, h * between(0.7, 1)];
+      [-1, 1].forEach((k, i) => {
+        const tx = alongZ ? x : x + k * off, tz = alongZ ? z + k * off : z;
+        mass(tx, ph, tz, tw, hs[i] - ph, td, f, code);
+        roof(tx, hs[i], tz, tw, td, hs[i], false);
+      });
+      // bridges between the two, at a few heights
+      const span = 2 * off - (alongZ ? td : tw);
+      const low = Math.min(...hs) - 300;
+      for (let i = 0, n = 1 + Math.floor(rand() * 3); i < n && low > ph + 500; i++) {
+        const y = between(ph + 400, low);
+        const bh = between(110, 200), bw = (alongZ ? tw : td) * between(0.25, 0.45);
+        const [bx, bz, sx, sz] = alongZ ? [x, z, bw, span] : [x, z, span, bw];
+        if (chance(0.5)) {
+          box(KIND.SOLID, bx, y, bz, sx, 14, sz, 0, 0.05, 0.05, 0.055, 0.4);
+          box(KIND.GLOW, bx, y + bh - 12, bz, alongZ ? 6 : sx - 20, 4, alongZ ? sz - 20 : 6, power(z), ...WARM, 2.5);
+          glassBox(bx, y, bz, sx, bh, sz, GLASS_COOL, 0.18, 110, 3, 0.06);
+        } else {
+          const g = facade();
+          g.style = 1;
+          mass(bx, y, bz, sx, bh, sz, g, code);
+        }
+      }
+    } else {
+      // stacked: each block shifted, some turned; terraces where one steps in
+      const n = 3 + Math.floor(rand() * 3);
+      let y = 0, prev = null;
+      for (let i = 0; i < n; i++) {
+        const bh = i === n - 1 ? h - y : (h / n) * between(0.7, 1.3);
+        if (bh < 200) break;
+        const bw = w * between(0.6, 1), bd = d * between(0.6, 1);
+        const bx = x + between(-1, 1) * (w - bw) / 2, bz = z + between(-1, 1) * (d - bd) / 2;
+        mass(bx, y, bz, bw, bh, bd, f, code);
+        if (prev) {
+          box(KIND.SOLID, bx, y - 10, bz, bw + 20, 10, bd + 20, 0, f.grey * 1.3, f.grey * 1.3, f.grey * 1.3, 0.1);
+          if (chance(0.35)) place(prev, [bx, bz, bw, bd], y, false);
+        }
+        prev = [bx, bz, bw, bd];
+        y += bh;
+      }
+      roof(prev[0], y, prev[1], prev[2], prev[3], h, false);
+    }
+    outsideExtras(x, z, w, d, h * 0.5);
+    return { top: h, frontTop: 0, block: false };
+  }
+
+  // Rare: a building open between two levels, its upper part on pillars.
+  // In the open level, on its floor, a little street: houses and shops
+  // lit along a lane, lamps, a sign or two, strings of lights.
+  function hollow(x, z, w, d, h, f, code, level = null) {
+    const v0 = level ? level.v0 : between(1200, 2200), vh = level ? level.vh : between(1300, 1800);
+    h = Math.max(h, v0 + vh + 1200);
+    const top = v0 + vh;
+    mass(x, 0, z, w, v0, d, f, code);
+    box(KIND.SOLID, x, v0, z, w, 24, d, 0, 0.06, 0.06, 0.065, 0.6);   // the open level's floor, its paving
+    // the upper part, its underside lit by strips
+    mass(x, top, z, w, h - top, d, f, code);
+    box(KIND.SOLID, x, top - 40, z, w + 30, 40, d + 30, 0, 0.04, 0.04, 0.045, 0.2);
+    const st = power(z);
+    const alongZ = d >= w;
+    for (let k = -1; k <= 1; k++) {
+      const [lx, lz] = alongZ ? [x + k * w * 0.3, z] : [x, z + k * d * 0.3];
+      box(KIND.GLOW, lx, top - 48, lz, alongZ ? 8 : w * 0.9, 6, alongZ ? d * 0.9 : 8, st, 0.8, 0.9, 1, 3);
+    }
+    // pillars round the edge
+    for (let t = -0.5; t <= 0.5001; t += 1 / Math.max(2, Math.round(w / 500))) {
+      for (const k of [-1, 1]) box(KIND.SOLID, x + t * (w - 100), v0, z + k * (d / 2 - 50), 90, vh, 90, 0, 0.05, 0.05, 0.055, 0.3);
+    }
+    for (let t = -0.5; t <= 0.5001; t += 1 / Math.max(2, Math.round(d / 500))) {
+      for (const k of [-1, 1]) box(KIND.SOLID, x + k * (w / 2 - 50), v0, z + t * (d - 100), 90, vh, 90, 0, 0.05, 0.05, 0.055, 0.3);
+    }
+    // the lane down the middle, lamps along it, houses and shops each side
+    const L = (alongZ ? d : w) - 260, across = (alongZ ? w : d) / 2 - 140;
+    const lane = 70;
+    const put = (a, c, y, sa, sc, sy) => (alongZ ? [x + c, y, z + a, sc, sy, sa] : [x + a, y, z + c, sa, sy, sc]);
+    for (let a = -L / 2; a < L / 2; a += 320) {
+      for (const k of [-1, 1]) {
+        const [px, py, pz] = put(a, k * (lane - 10), v0 + 24);
+        box(KIND.SOLID, px, py, pz, 8, 150, 8, 0, 0.05, 0.05, 0.05, 0.3);
+        box(KIND.GLOW, px, py + 150, pz, 16, 8, 16, st, ...WARM, 7);
+      }
+    }
+    for (const k of [-1, 1]) {
+      for (let a = -L / 2; a < L / 2 - 150;) {
+        const len = between(150, 360);
+        if (a + len > L / 2) break;
+        const deep = (across - lane) * between(0.5, 0.95);
+        const hh = between(180, Math.min(650, vh - 250));
+        const g = facade();
+        if (g.style === 6 || g.style === 3) g.style = 5;
+        g.lit = between(0.6, 0.95);
+        const [hx, hy, hz, sx, sy, sz] = put(a + len / 2, k * (lane + deep / 2), v0 + 24, len - between(10, 40), deep, hh);
+        mass(hx, hy, hz, sx, sy, sz, g, 0);
+        // its shop front on the lane, lit
+        if (chance(0.7)) {
+          const c = chance(0.5) ? [1, 0.8, 0.55] : pick(neon);
+          const [gx, gy, gz, gsx, gsy, gsz] = put(a + len / 2, k * (lane + 3), v0 + 34, len * 0.7, 6, 110);
+          box(KIND.GLOW, gx, gy, gz, gsx, gsy, gsz, st, ...c, between(0.8, 1.6));
+        }
+        a += len;
+      }
+    }
+    // strings of lights over the lane
+    for (let a = -L / 2 + 200; a < L / 2; a += between(300, 600)) {
+      const [sx, sy, sz, ssx, ssy, ssz] = put(a, 0, v0 + 24 + between(260, 360), 3, lane * 2 + 40, 3);
+      box(KIND.GLOW, sx, sy, sz, ssx, ssy, ssz, st, ...WARM, 2.2);
+    }
+    // lanterns hanging over it, at all heights, warm and neon
+    for (let a = -L / 2 + 80; a < L / 2; a += between(110, 220)) {
+      const c = chance(0.6) ? WARM : pick(neon);
+      const hang = between(250, vh - 250);
+      const [lx, ly, lz] = put(a, between(-1, 1) * (across - 60), v0 + 24 + hang);
+      box(KIND.SOLID, lx, ly + 34, lz, 3, top - 40 - ly - 34, 3, 0, 0.03, 0.03, 0.03, 0.1);
+      box(KIND.GLOW, lx, ly, lz, 26, 34, 26, st, ...c, between(3, 6));
+    }
+    // signs hanging from its ceiling, near its edges
+    for (let i = 0; i < 2 + Math.floor(rand() * 3); i++) {
+      const word = pick(VERTICAL);
+      const out = between(90, 140), hs = Math.min(out * aspect(word, true), vh * 0.45);
+      const k = chance(0.5) ? 1 : -1;
+      const [sx, , sz] = put(between(-0.4, 0.4) * L, k * (across - 30), 0);
+      const facesZ = !alongZ;   // its faces seen from outside, across its edge
+      sign(sx, top - 50 - hs, sz, facesZ ? out : 16, hs, facesZ ? 16 : out, word, true, pick(neon), between(5, 10),
+        [sx, top - 50 - hs / 2, sz], [0, 0, 0], -2, 1.2e5 * (hs / 600));
+    }
+    for (let i = 0; i < 2; i++) {
+      const [lx, ly, lz] = put((i - 0.5) * L * 0.5, 0, v0 + vh * 0.6);
+      lights.push({ pos: [lx, ly, lz], color: WARM, power: 2.2e5, range: 1500, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+    }
+    roof(x, h, z, w, d, h, code > 0);
+    return { top: h, frontTop: v0, block: false, open: [v0, top] };
+  }
+
+  // A sky lobby: between y and y + gh, the tower is open all round. In it,
+  // a lit core behind glass, pillars at the corners, strip lights under the
+  // floor above, a lit railing round the edge.
+  function skyLobby(x, y, z, w, d, gh, front) {
+    const st = power(z);
+    const c = chance(0.6) ? WARM : chance(0.5) ? [0.75, 0.9, 1] : pick(neon);
+    const cw = w * between(0.45, 0.65), cd = d * between(0.45, 0.65);
+    box(KIND.GLOW, x, y, z, cw, gh - 20, cd, st, ...c, between(0.35, 0.6));
+    glassBox(x, y, z, cw + 80, gh - 10, cd + 80, GLASS_PALE, 0.2, between(80, 120), 4, 0.04);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) box(KIND.SOLID, x + sx * (w / 2 - 40), y, z + sz * (d / 2 - 40), 50, gh, 50, 0, 0.05, 0.05, 0.055, 0.2);
+    }
+    box(KIND.GLOW, x, y + gh - 8, z, w - 140, 4, 10, st, ...c, 3);
+    box(KIND.GLOW, x, y + gh - 8, z, 10, 4, d - 140, st, ...c, 3);
+    const rail = chance(0.5) ? pick(neon) : [0.85, 0.92, 1];
+    box(KIND.GLOW, x, y + 60, z + d / 2 - 12, w - 24, 4, 4, st, ...rail, 3);
+    box(KIND.GLOW, x, y + 60, z - d / 2 + 12, w - 24, 4, 4, st, ...rail, 3);
+    box(KIND.GLOW, x + w / 2 - 12, y + 60, z, 4, 4, d - 24, st, ...rail, 3);
+    box(KIND.GLOW, x - w / 2 + 12, y + 60, z, 4, 4, d - 24, st, ...rail, 3);
+    if (front) lights.push({ pos: [x, y + gh * 0.6, z], color: c, power: 2e5, range: 1600, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+  }
+
+  // Balconies on a front on the main street: stacks of them, one per floor
+  // or every other floor, over a window or two (on the windows' grid,
+  // shaders.js building), each with its railing (glass or a bar).
+  function balconies(side, z, d, top, f) {
+    const { colW, floorH } = f;
+    // the front's columns: u = -side * z along it (shaders.js building)
+    const u0 = Math.min(-side * (z - d / 2), -side * (z + d / 2)), u1 = Math.max(-side * (z - d / 2), -side * (z + d / 2));
+    const c0 = Math.ceil(u0 / colW) + 1, c1 = Math.floor(u1 / colW) - 3;
+    if (c1 < c0) return;
+    const stacks = 1 + Math.floor(rand() * 3 * detail);
+    const glassRail = chance(0.45);
+    const wide = chance(0.4) ? 2 : 1;
+    const out = between(70, 110);
+    for (let s = 0; s < stacks; s++) {
+      const c = c0 + Math.floor(rand() * (c1 - c0 + 1));
+      const zc = -side * (c + wide / 2) * colW;
+      const bw = colW * (wide === 2 ? 1.9 : 0.92);
+      const every = chance(0.5) ? 1 : 2;
+      const j0 = Math.ceil(450 / floorH);
+      const j1 = Math.min(Math.floor((top - 200) / floorH), j0 + 40);
+      for (let j = j0 + Math.floor(rand() * every); j <= j1; j += every) {
+        if (chance(0.12)) continue;  // one missing here and there
+        const y = j * floorH;
+        box(KIND.SOLID, S.c + side * (S.front - out / 2), y - 12, zc, out, 12, bw, 0, 0.065, 0.065, 0.07, 0.2);
+        if (glassRail) glassBox(S.c + side * (S.front - out + 3), y, zc, 6, 44, bw, GLASS_PALE, 0.22, 1000, 2);
+        else box(KIND.SOLID, S.c + side * (S.front - out + 2), y, zc, 4, 44, bw, 0, 0.035, 0.035, 0.04, 0.3);
+        if (chance(0.08)) box(KIND.GLOW, S.c + side * (S.front - out / 2), y - 16, zc, out * 0.5, 4, 22, 0, ...WARM, 2.5);
+      }
+    }
+  }
+
+  // vertical fins up a front, on the lines between its window columns
+  function fins(side, z, d, top, f) {
+    let step = f.colW * (chance(0.5) ? 1 : 2);
+    if (step < 120) step = f.colW * Math.ceil(120 / f.colW);
+    const out = between(25, 60);
+    const u0 = Math.min(-side * (z - d / 2), -side * (z + d / 2)) + 30, u1 = Math.max(-side * (z - d / 2), -side * (z + d / 2)) - 30;
+    for (let k = Math.ceil(u0 / step); k * step <= u1; k++) {
+      box(KIND.SOLID, S.c + side * (S.front - out / 2), 240, -side * k * step, out, top - 260, 12, 0, f.color[0] * 1.3, f.color[1] * 1.3, f.color[2] * 1.3, 0.15);
+    }
+  }
+
+  // ------------------------------------------------------------ places to be
+
+  // somewhere on a rectangle (lo: x, z, w, d) for something of w x d, not
+  // on the rectangle `up` (the tier above, or null); null if none found
+  function placeIn(lo, up, w, d) {
+    const [lx, lz, lw, ld] = lo;
+    if (w > lw - 60 || d > ld - 60) return null;
+    for (let k = 0; k < 10; k++) {
+      const x = lx + between(-1, 1) * (lw - w - 60) / 2;
+      const z = lz + between(-1, 1) * (ld - d - 60) / 2;
+      if (up) {
+        const [ux, uz, uw, ud] = up;
+        if (Math.abs(x - ux) < (uw + w) / 2 + 30 && Math.abs(z - uz) < (ud + d) / 2 + 30) continue;
+      }
+      return [x, z];
+    }
+    return null;
+  }
+
+  // A place to be, at height y on a terrace (a tier's ledge) or a roof
+  // (lo: x, z, w, d; up: what rises from it, or null): a lit railing,
+  // strings of lights, planters and trees, sometimes a pool lit from
+  // inside or a glass pavilion, lit.
+  function place(lo, up, y, front) {
+    const [lx, lz, lw, ld] = lo;
+    const st = power(lz);
+    const rail = chance(0.5) ? pick(neon) : [0.9, 0.95, 1];
+    box(KIND.GLOW, lx, y + 70, lz + ld / 2 - 8, lw - 16, 4, 4, st, ...rail, 2.5);
+    box(KIND.GLOW, lx, y + 70, lz - ld / 2 + 8, lw - 16, 4, 4, st, ...rail, 2.5);
+    box(KIND.GLOW, lx + lw / 2 - 8, y + 70, lz, 4, 4, ld - 16, st, ...rail, 2.5);
+    box(KIND.GLOW, lx - lw / 2 + 8, y + 70, lz, 4, 4, ld - 16, st, ...rail, 2.5);
+    const strings = 1 + Math.floor(rand() * 3 * detail);
+    for (let i = 0; i < strings; i++) {
+      const len = between(0.3, 0.7) * (chance(0.5) ? lw : ld);
+      const alongX = len <= lw - 80 && (len > ld - 80 || chance(0.5));
+      const at = alongX ? placeIn(lo, up, len, 8) : placeIn(lo, up, 8, len);
+      if (at) box(KIND.GLOW, at[0], y + between(170, 220), at[1], alongX ? len : 3, 3, alongX ? 3 : len, st, ...WARM, 2.2);
+    }
+    const plants = Math.floor(between(2, 7) * detail);
+    for (let i = 0; i < plants; i++) {
+      const s = between(40, 90);
+      const at = placeIn(lo, up, s, s);
+      if (!at) continue;
+      if (chance(0.4)) {  // a tree
+        box(KIND.SOLID, at[0], y, at[1], 14, 90, 14, 0, 0.04, 0.03, 0.02, 0.05);
+        box(KIND.SOLID, at[0], y + 70, at[1], s * 1.4, between(70, 110), s * 1.4, 0, 0.012, 0.035, 0.018, 0.05);
+      } else {
+        box(KIND.SOLID, at[0], y, at[1], s, between(25, 50), s, 0, 0.02, 0.045, 0.025, 0.05);
+      }
+    }
+    if (chance(0.25)) {  // a pool
+      const pw = between(160, 300), pd = between(250, 480);
+      const at = placeIn(lo, up, pw + 40, pd + 40);
+      if (at) {
+        box(KIND.SOLID, at[0], y, at[1], pw + 40, 14, pd + 40, 0, 0.12, 0.12, 0.13, 0.3);
+        box(KIND.GLOW, at[0], y + 2, at[1], pw, 13, pd, st, 0.12, 0.65, 1, 1.1);
+      }
+    }
+    if (chance(0.35)) {  // a glass pavilion
+      const gw = between(220, 420), gd = between(220, 420), gh = between(190, 260);
+      const at = placeIn(lo, up, gw + 20, gd + 20);
+      if (at) {
+        box(KIND.SOLID, at[0], y + gh, at[1], gw + 20, 14, gd + 20, 0, 0.05, 0.05, 0.055, 0.3);
+        box(KIND.GLOW, at[0], y + gh - 10, at[1], gw * 0.7, 6, gd * 0.7, st, ...WARM, 2);
+        box(KIND.SOLID, at[0] - gw * 0.2, y, at[1], 60, 40, 60, 0, 0.06, 0.05, 0.04, 0.2);
+        box(KIND.SOLID, at[0] + gw * 0.2, y, at[1] + gd * 0.15, 60, 40, 60, 0, 0.06, 0.05, 0.04, 0.2);
+        glassBox(at[0], y, at[1], gw, gh, gd, GLASS_PALE, 0.15, between(60, 110), 3, 0.08);
+      }
+    }
+    if (front) lights.push({ pos: [lx, y + 250, lz], color: WARM, power: 1.2e5, range: 1100, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+  }
+
+  // A roof terrace (a stop with `roofs`, route.js), seen from above: a
+  // pale deck, a glass balustrade all round, lit at its foot and along its
+  // rail, a place to be on it (place: plants, strings of lights, maybe a
+  // pool), a glass pavilion lit inside, lounge lamps.
+  function roofTerrace(x, top, z, w, d) {
+    const st = power(z, x);
+    const y = top + 20;
+    box(KIND.SOLID, x, top, z, w - 10, 20, d - 10, 0, 0.09, 0.085, 0.08, 0.35);
+    const rail = chance(0.5) ? pick(neon) : [0.85, 0.93, 1];
+    for (const [ex, ez, sx, sz] of [[0, d / 2 - 14, w - 20, 6], [0, -d / 2 + 14, w - 20, 6], [w / 2 - 14, 0, 6, d - 20], [-w / 2 + 14, 0, 6, d - 20]]) {
+      glassBox(x + ex, y, z + ez, sx, 130, sz, GLASS_COOL, 0.22, 260, 3, 0.1);
+      box(KIND.GLOW, x + ex, y + 130, z + ez, sx + 4, 4, sz + 4, st, ...rail, 2.8);
+      box(KIND.GLOW, x + ex, y + 2, z + ez, sx, 3, sz + 8, st, ...rail, 1.4);
+    }
+    place([x, z, w - 60, d - 60], null, y, true);
+    // the pavilion, in a corner
+    const gw = Math.min(w * 0.35, 420), gd = Math.min(d * 0.35, 420);
+    const px = x + (chance(0.5) ? 1 : -1) * (w / 2 - gw / 2 - 50), pz = z + (chance(0.5) ? 1 : -1) * (d / 2 - gd / 2 - 50);
+    box(KIND.SOLID, px, y + 240, pz, gw + 24, 14, gd + 24, 0, 0.05, 0.05, 0.055, 0.3);
+    box(KIND.GLOW, px, y, pz, gw * 0.8, 200, gd * 0.8, st, ...WARM, 0.35);
+    glassBox(px, y, pz, gw, 240, gd, GLASS_PALE, 0.18, 80, 3, 0.1);
+    // lounge lamps round the deck
+    for (let i = 0; i < 6; i++) {
+      const lx = x + between(-0.4, 0.4) * w, lz = z + between(-0.4, 0.4) * d;
+      box(KIND.SOLID, lx, y, lz, 70, 30, 70, 0, 0.05, 0.045, 0.04, 0.2);
+      box(KIND.GLOW, lx, y + 30, lz, 14, 40, 14, st, ...WARM, 3);
+    }
+  }
+
+  // a helicopter pad on a roof: its edge lit amber, an H in white
+  function helipad(x, y, z) {
+    const s = between(300, 380);
+    const st = power(z);
+    box(KIND.SOLID, x, y, z, s, 12, s, 0, 0.07, 0.07, 0.075, 0.2);
+    const amber = [1, 0.55, 0.15];
+    box(KIND.GLOW, x, y + 12, z + s / 2 - 6, s, 3, 6, st, ...amber, 2.5);
+    box(KIND.GLOW, x, y + 12, z - s / 2 + 6, s, 3, 6, st, ...amber, 2.5);
+    box(KIND.GLOW, x + s / 2 - 6, y + 12, z, 6, 3, s, st, ...amber, 2.5);
+    box(KIND.GLOW, x - s / 2 + 6, y + 12, z, 6, 3, s, st, ...amber, 2.5);
+    box(KIND.GLOW, x - s * 0.15, y + 12, z, 14, 2, s * 0.45, st, 1, 1, 1, 1.4);
+    box(KIND.GLOW, x + s * 0.15, y + 12, z, 14, 2, s * 0.45, st, 1, 1, 1, 1.4);
+    box(KIND.GLOW, x, y + 12, z, s * 0.3, 2, 14, st, 1, 1, 1, 1.4);
+  }
+
+  // what is on a roof: seen from above now, so a lot
+  function roof(rx, top, rz, rw, rd, h, front) {
+    const grey = 0.06;
+    box(KIND.SOLID, rx, top, rz, rw, 24, rd, 0, grey, grey, grey, 0.05);  // parapet
+    const big = rw > 450 && rd > 450;
+    let pad = false;
+    if (h > 4500 && big && chance(0.22)) {
+      helipad(rx, top + 24, rz);
+      pad = true;
+    } else if (big && chance(front ? 0.2 : 0.1)) {
+      place([rx, rz, rw, rd], null, top + 24, front);  // a roof garden
+    } else {
+      const units = Math.floor(between(1, 6) * detail);
+      for (let i = 0; i < units; i++) {  // air units, some with a fan on top
+        const s = between(40, 110), uh = between(30, 70);
+        const ux = rx + between(-0.35, 0.35) * rw, uz = rz + between(-0.35, 0.35) * rd;
+        box(KIND.SOLID, ux, top + 24, uz, s, uh, s * between(0.6, 1.4), 0, 0.06, 0.06, 0.065, 0.15);
+        if (chance(0.5)) box(KIND.SOLID, ux, top + 24 + uh, uz, s * 0.6, 6, s * 0.6, 0, 0.03, 0.03, 0.03, 0.1);
+      }
+      if (chance(0.4)) {  // pipes along it
+        const n = 1 + Math.floor(rand() * 3);
+        const pz = rz + between(-0.3, 0.3) * rd;
+        for (let i = 0; i < n; i++) box(KIND.SOLID, rx, top + 30, pz + i * 18, rw * between(0.4, 0.8), 12, 12, 0, 0.07, 0.065, 0.06, 0.3);
+      }
+      if (chance(0.15)) {  // a water tank
+        box(KIND.SOLID, rx + between(-0.3, 0.3) * rw, top + 24, rz + between(-0.3, 0.3) * rd, 110, 170, 110, 0, 0.05, 0.045, 0.04, 0.05);
+      }
+    }
+    if (!pad && chance(h > 5000 ? 0.75 : 0.3)) {  // an antenna, a light blinking at its tip
+      const ax = rx + between(-0.25, 0.25) * rw, az = rz + between(-0.25, 0.25) * rd;
+      const ah = between(150, h > 5000 ? 1400 : 400);
+      box(KIND.SOLID, ax, top, az, 12, ah, 12, 0, 0.08, 0.08, 0.08, 0.2);
+      const blink = state({ type: 'blink', period: between(1.6, 3), phase: rand() });
+      box(KIND.GLOW, ax, top + ah, az, 20, 20, 20, blink, ...(chance(0.6) ? [1, 0.12, 0.08] : [1, 1, 1]), 14);
+    }
+    if (h > 6000) {  // red lights at its corners, for the aircraft
+      const blink = state({ type: 'blink', period: between(1.2, 2), phase: rand() });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(KIND.GLOW, rx + sx * (rw / 2 - 12), top + 24, rz + sz * (rd / 2 - 12), 16, 16, 16, blink, 1, 0.1, 0.06, 10);
+    }
+    if (h > 2200 && chance(0.25)) crown(rx, top, rz, rw, rd);
+    if (!front && !pad && h < 9000 && chance(0.2 * detail)) rooftopSign(rx, top + 24, rz, Math.min(rw, rd) * 0.8);
+  }
+
+  // a lit crown: a band of light round the top of a building
+  function crown(rx, top, rz, rw, rd) {
+    const c = chance(0.45) ? [0.8, 0.9, 1] : pick(neon);
+    const st = power(rz);
+    const y = top - 40;
+    box(KIND.GLOW, rx, y, rz + rd / 2 + 2, rw, 14, 4, st, ...c, 3);
+    box(KIND.GLOW, rx, y, rz - rd / 2 - 2, rw, 14, 4, st, ...c, 3);
+    box(KIND.GLOW, rx + rw / 2 + 2, y, rz, 4, 14, rd, st, ...c, 3);
+    box(KIND.GLOW, rx - rw / 2 - 2, y, rz, 4, 14, rd, st, ...c, 3);
+  }
+
+  // ------------------------------------------------------------ signs and screens
+
+  // aspect(word, vertical): a word's shape in the atlas (height / width),
+  // so a sign has the same proportions and its letters aren't stretched
+
+  // on a face: the point `off` out from it, at `along` (its z if it looks
+  // along x, else its x); the size of a thing `thick` out and `wide` along it
+  const onFace = (face, along, off) => (face.nx ? [face.at + face.nx * off, along] : [along, face.at + face.nz * off]);
+  const sizeOn = (face, thick, wide) => (face.nx ? [thick, wide] : [wide, thick]);
+
+  // a blade sticking out of a face, its foot between yMin and yMax: its two
+  // faces are seen from along the street
+  function bladeOn(face, along, yMin, yMax) {
+    const word = pick(VERTICAL);
+    let out = between(150, 240);
+    let height = out * aspect(word, true);
+    if (height > 1600) { out *= 1600 / height; height = 1600; }
+    if (yMax - height < yMin) return;
+    const y = between(yMin, yMax - height);
+    const [x, z] = onFace(face, along, out / 2 + 10);
+    const [sx, sz] = sizeOn(face, out, 22);
+    const color = pick(neon);
+    const strength = chance(0.75) ? between(5, 11) : -between(3, 6);
+    sign(x, y, z, sx, height, sz, word, true, color, strength,
+      [x, y + height / 2, z], [0, 0, 0], -2, 2.2e5 * (height / 900));
+    // its bracket on the wall
+    const [bx, bz] = onFace(face, along, 6), [bsx, bsz] = sizeOn(face, 12, 60);
+    box(KIND.SOLID, bx, y + height - 30, bz, bsx, 40, bsz, 0, 0.05, 0.05, 0.05, 0.3);
+  }
+
+  // a sign flat on a face, its words across it
+  function flatOn(face, along, y, width, word, color, strength, extra) {
+    const height = width * aspect(word, false);
+    const [x, z] = onFace(face, along, 9);
+    const [sx, sz] = sizeOn(face, 14, width);
+    const [lx, lz] = onFace(face, along, 140);
+    return sign(x, y, z, sx, height, sz, word, false, color, strength,
+      [lx, y + height / 2, lz], [face.nx, -0.25, face.nz], -0.15, 3.2e5 * (width / 900), extra);
+  }
+
+  // A screen on a face: its tint (the ads mix their own colours with it),
+  // its program (which ad), its caption in the atlas, its frame.
+  function screenOn(face, along, y, width, height) {
+    const program = Math.floor(rand() * SCREEN_CAPTIONS.length);
+    const tint = chance(0.5) ? [0.85, 0.95, 1] : pick(neon);
+    const [x, z] = onFace(face, along, 10);
+    const [sx, sz] = sizeOn(face, 16, width);
+    const st = power(z, x);
+    const offset = box(KIND.SCREEN, x, y, z, sx, height, sz, st, ...tint, program);
+    words.push({ offset, word: { text: SCREEN_CAPTIONS[program], vertical: false } });
+    const [fx, fz] = onFace(face, along, 4), [fsx, fsz] = sizeOn(face, 20, width + 60);
+    box(KIND.SOLID, fx, y - 30, fz, fsx, height + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
+    const [lx, lz] = onFace(face, along, 300);
+    lights.push({ pos: [lx, y + height / 2, lz], color: tint, power: 5e5 * (width / 1000), range: 3600, dir: [face.nx, -0.3, face.nz], cone: -0.1, state: st, hero: -1 });
+  }
+
+  // Dress a face along a street, between along a0 and a1, up to top: signs,
+  // screens big and small, a sign across, an awning, now and then a glass
+  // elevator.
+  function dressFace(face, a0, a1, top) {
+    const len = a1 - a0, mid = (a0 + a1) / 2;
+    if (len < 250) return;
+    if (chance(0.45)) {  // an awning over the shop
+      const [x, z] = onFace(face, mid, 70), [sx, sz] = sizeOn(face, 140, len * between(0.4, 0.8));
+      box(KIND.SOLID, x, 250, z, sx, 12, sz, 0, 0.04, 0.04, 0.045, 0.35);
+    }
+    const blades = Math.floor(between(0.3, 3) * detail);
+    for (let i = 0; i < blades; i++) bladeOn(face, between(a0 + 0.15 * len, a1 - 0.15 * len), 280, Math.min(4200, top - 150));
+    // the screens: a big one high up, a tall banner, a small one lower down
+    if (top > 2600 && chance(0.6) && len > 600) {
+      const sw = Math.min(len * 0.8, between(700, 1700));
+      const sh = sw * between(0.5, 0.75);
+      if (top - sh - 300 > 900) screenOn(face, mid, between(900, top - sh - 300), sw, sh);
+    } else if (chance(0.35) && len > 700) {
+      const width = Math.min(len * 0.7, between(500, 1100));
+      const word = pick(HORIZONTAL);
+      const high = Math.min(3600, top - 300) - width * aspect(word, false);
+      if (high > 400) flatOn(face, mid, between(400, high), width, word, pick(neon), between(4, 9));
+    }
+    if (top > 2200 && chance(0.45)) {
+      const sw = between(260, 480), sh = sw * between(1.8, 3.2);
+      if (top - sh - 200 > 500) screenOn(face, mid + between(-0.3, 0.3) * len, between(500, top - sh - 200), sw, sh);
+    }
+    if (chance(0.5) && len > 500) {
+      const sw = between(240, 520), sh = sw * between(0.55, 1.1);
+      const high = Math.min(2000, top - 200) - sh;
+      if (high > 380) screenOn(face, mid + between(-0.3, 0.3) * len, between(380, high), sw, sh);
+    }
+    if (top > 2400 && chance(0.12)) {
+      const [ex, ez] = onFace(face, mid + between(-0.3, 0.3) * len, 0);
+      elevator(ex, ez, face.nx, face.nz, top);
+    }
+  }
+
+  // The big sign of panel i (heroes above): flat on its face, lit like
+  // no other, casting the shadows of the panel (renderer.js "hero"
+  // lights). Where there is no front to carry it, on a pylon.
+  function heroSign(h, pylon) {
+    const color = neon[[1, 0, 2, 3, 4, 1, 6, 3, 0][h.i % 9]];
+    const width = 950, y = h.st.y - 260;
+    // (it powers on when its panel comes: as the wave reaches its place)
+    const [hx, hz] = onFace(h.face, h.along, 0);
+    const light = flatOn(h.face, h.along, y, width, h.word, color, 9,
+      { delay: powerDelay(hz, hx), temper: 'steady', hero: h.i, range: 4600 });
+    light.power = 1.6e6;
+    if (!pylon) return;
+    const steel = [0.05, 0.05, 0.055];
+    for (const k of [-1, 1]) {
+      const [px, pz] = onFace(h.face, h.along + k * width * 0.38, -40), [sx, sz] = sizeOn(h.face, 40, 40);
+      box(KIND.SOLID, px, 0, pz, sx, h.top + 60, sz, 0, ...steel, 0.3);
+    }
+    for (let b = 380; b < y - 100; b += 420) {
+      const [px, pz] = onFace(h.face, h.along, -40), [sx, sz] = sizeOn(h.face, 18, width * 0.76);
+      box(KIND.SOLID, px, b, pz, sx, 18, sz, 0, ...steel, 0.3);
+    }
+    const [tx, tz] = onFace(h.face, h.along, -40);
+    box(KIND.GLOW, tx, h.top + 60, tz, 22, 22, 22, state({ type: 'blink', period: 2.4, phase: rand() }), 1, 0.12, 0.08, 14);
+  }
+
+  // a sign facing along z (a blade sticking out of a front: its two faces
+  // are seen from up and down the street) or along x (flat on a front)
+  function sign(x, y, z, w, h, d, word, vertical, color, strength, lightPos, lightDir, cone, power, extra = {}) {
+    const st = state({ type: 'sign', delay: extra.delay ?? powerDelay(z, x), temper: extra.temper ?? temper(), seed: rand() * 100 });
+    // strength < 0: a lightbox (filled letters) instead of tubes
+    const offset = box(KIND.SIGN, x, y, z, w, h, d, st, ...color, strength);
+    words.push({ offset, word: { text: word, vertical } });
+    const light = { pos: lightPos, color, power, range: extra.range ?? 3200, dir: lightDir, cone, state: st, hero: extra.hero ?? -1 };
+    lights.push(light);
+    return light;
+  }
+
+  function rooftopSign(x, y, z, width) {
+    const word = pick(HORIZONTAL);
+    const height = width * aspect(word, false);
+    const color = pick(neon);
+    // on its frame, facing the main street (x = 0) or the camera (+z)
+    if (chance(0.5)) {
+      sign(x, y + 80, z, 14, height, width, word, false, color, between(4, 8),
+        [x - Math.sign(x) * 200, y + 80 + height / 2, z], [-Math.sign(x), 0, 0], -0.2, 6e5 * (width / 900));
+    } else {
+      sign(x, y + 80, z, width, height, 14, word, false, color, between(4, 8),
+        [x, y + 80 + height / 2, z + 200], [0, 0, 1], -0.2, 6e5 * (width / 900));
+    }
+    box(KIND.SOLID, x, y, z, 12, 80, 12, 0, 0.05, 0.05, 0.05, 0.2);
+  }
+
+  // ------------------------------------------------------------ megastructures
+
+  // A huge block on the main street: open at its foot (an atrium as tall
+  // as several floors, deep into the building), with walkways on levels,
+  // lit rails, shop windows on the back wall, signs hanging inside,
+  // pillars on the street. Above it, the block goes on up to a roof plaza
+  // under the camera (a glass canopy over part of it), and towers rise
+  // from its back, far above the camera.
+  function megastructure(side, zStart, len, minTop = 0, under = Infinity) {
+    const s = side;
+    const depth = between(2400, 3200);
+    const H = between(9000, 15000);
+    const openH = between(1500, 1800);   // the atrium's height
+    const openD = between(800, 1200);    // how deep it goes in
+    const endW = between(350, 550);      // the walls at both ends
+    const zMid = zStart - len / 2;
+    megas.push({ side, z: zMid, x0: FRONT, x1: FRONT + depth, z0: zStart - len, z1: zStart });
+    const f = facade();
+    f.style = chance(0.5) ? 0 : 3;
+    // the two ends and the back of the atrium
+    mass(s * (FRONT + depth / 2), 0, zStart - endW / 2, depth, openH, endW, f, s < 0 ? 2 : 1);
+    mass(s * (FRONT + depth / 2), 0, zStart - len + endW / 2, depth, openH, endW, f, s < 0 ? 2 : 1);
+    const backX = FRONT + openD;
+    mass(s * (backX + (depth - openD) / 2), 0, zMid, depth - openD, openH, len - 2 * endW, f, 0);
+    // the block above
+    const upper = Math.max(between(1800, 2600), minTop - openH);
+    const top = openH + upper;
+    mass(s * (FRONT + depth / 2), openH, zMid, depth, upper, len, f, s < 0 ? 2 : 1);
+    box(KIND.SOLID, s * (FRONT + depth / 2), openH - 40, zMid, depth + 40, 40, len + 40, 0, 0.04, 0.04, 0.045, 0.2);
+    box(KIND.SOLID, s * (FRONT + depth / 2), top, zMid, depth, 24, len, 0, 0.06, 0.06, 0.06, 0.05);  // its parapet
+    MAIN_LOTS[side].push({ z0: zStart, z1: zStart - len, h: top, mega: true });
+    // towers at its back
+    const towers = 1 + Math.floor(rand() * 3);
+    const plaza = depth * between(0.38, 0.48);   // the street side of the roof: the plaza
+    for (let i = 0; i < towers; i++) {
+      const tw = (depth - plaza) * between(0.75, 0.95), td = len / towers * between(0.5, 0.8);
+      const tz = zStart - (i + 0.5) * len / towers;
+      const th = (H - top) * between(0.7, 1);
+      const g = facade();
+      const tx = s * (FRONT + depth - tw / 2 - between(0, depth - plaza - tw));
+      mass(tx, top, tz, tw, th, td, g, 0);
+      roof(tx, top + th, tz, tw, td, H, false);
+    }
+    // the plaza: a place to be, half under a glass canopy on posts
+    const px = s * (FRONT + plaza / 2);
+    place([px, zMid, plaza, len], null, top + 24, true);
+    const cl = len * between(0.3, 0.5), cz = zMid + between(-0.2, 0.2) * len;
+    glassBox(px, top + 24 + 420, cz, plaza * 0.85, 14, cl, GLASS_COOL, 0.22, 160, 5, 0.06);
+    for (let z = cz - cl / 2 + 60; z < cz + cl / 2; z += 400) {
+      for (const k of [-1, 1]) box(KIND.SOLID, px + k * plaza * 0.38, top + 24, z, 16, 420, 16, 0, 0.06, 0.06, 0.065, 0.3);
+    }
+    // a giant screen on the block above the atrium
+    // (under a panel's sign, if one is on its front: `under`, its foot)
+    const sh = Math.min(len * 0.6 * 0.56, upper - 400, under - 250 - openH - 180);
+    screenOn({ nx: -s, nz: 0, at: s * FRONT }, zMid, openH + 180, sh / 0.56, sh);
+
+    // inside the atrium
+    const levels = 2 + Math.floor(rand() * 2);
+    const innerLen = len - 2 * endW;
+    for (let k = 1; k < levels; k++) {
+      const y = openH * k / levels;
+      // a walkway along the back, its edge lit
+      box(KIND.SOLID, s * (backX - 160), y - 24, zMid, 320, 24, innerLen, 0, 0.05, 0.05, 0.055, 0.3);
+      box(KIND.GLOW, s * (backX - 322), y - 8, zMid, 4, 6, innerLen, power(zMid), ...(chance(0.5) ? [0.85, 0.95, 1] : pick(neon)), 4);
+    }
+    // shop windows on the back wall, on each level, each in its frame,
+    // many with their name lit above
+    for (let k = 0; k < levels; k++) {
+      const y0 = openH * k / levels + 20, lh = openH / levels;
+      for (let z = zStart - endW - between(40, 200); z > zStart - len + endW + 300;) {
+        const w = between(260, 520);
+        if (chance(0.8)) {
+          const c = chance(0.4) ? [1, 0.82, 0.6] : chance(0.3) ? [0.75, 0.88, 1] : pick(neon);
+          const wh = lh * between(0.4, 0.55);
+          box(KIND.SOLID, s * (backX - 2), y0 + 10, z - w / 2, 8, wh + 20, w + 20, 0, 0.02, 0.02, 0.022, 0.5);
+          box(KIND.GLOW, s * (backX - 7), y0 + 20, z - w / 2, 6, wh, w, power(z), ...c, between(0.7, 1.8));
+          if (chance(0.6)) {
+            const word = pick(SHOPS);
+            const sw = Math.min(w * 0.8, between(180, 320));
+            const sh = sw * aspect(word, false);
+            if (y0 + 40 + wh + sh < openH * (k + 1) / levels - 20) {
+              const sx = s * (backX - 14);
+              sign(sx, y0 + 34 + wh, z - w / 2, 10, sh, sw, word, false, pick(neon), chance(0.5) ? between(4, 8) : -between(2, 4),
+                [s * (backX - 160), y0 + 34 + wh + sh / 2, z - w / 2], [-s, -0.3, 0], -0.1, 0.6e5 * (sw / 300));
+            }
+          }
+        }
+        z -= w + between(40, 140);
+      }
+    }
+    // light rails along the ceiling, showing how deep it goes
+    for (let k = 1; k <= 3; k++) {
+      box(KIND.GLOW, s * (FRONT + openD * k / 4), openH - 48, zMid, 10, 6, innerLen - 100, power(zMid), 0.8, 0.9, 1, 3.5);
+    }
+    // signs hanging in the atrium, lights inside, pillars on the street
+    for (let i = 0; i < 2 + rand() * 3; i++) {
+      const word = pick(VERTICAL);
+      const out = between(120, 180), height = Math.min(out * aspect(word, true), openH * 0.5);
+      const x = s * between(FRONT + 150, backX - 200);
+      const z = zMid + between(-0.4, 0.4) * innerLen;
+      sign(x, openH - 60 - height, z, out, height, 18, word, true, pick(neon), between(5, 10),
+        [x, openH - 60 - height / 2, z], [0, 0, 0], -2, 1.6e5 * (height / 700));
+    }
+    for (let i = 0; i < 3; i++) {
+      lights.push({ pos: [s * (FRONT + openD / 2), openH * 0.8, zMid + (i - 1) * innerLen * 0.33], color: [1, 0.86, 0.7], power: 7e5, range: 2200, dir: [0, -1, 0], cone: -2, state: power(zMid), hero: -1 });
+    }
+    for (let z = zStart - endW; z > zStart - len + endW; z -= between(500, 750)) {
+      box(KIND.SOLID, s * (FRONT + 40), 0, z, 70, openH - 40, 70, 0, 0.05, 0.05, 0.055, 0.3);
+    }
+  }
+
+  // ------------------------------------------------------------ sky streets
+
+  // A street in the air along the fronts: a deck on brackets, a glass
+  // balustrade lit at its foot, shop fronts and their names on the wall,
+  // little lamps, sometimes a glass roof over part of it.
+  function skyStreet(side, zA, zB, y) {
+    const len = zA - zB, mid = (zA + zB) / 2;
+    const deckW = between(240, 340);
+    const edge = S.c + side * (S.front - deckW + 4);
+    const st = power(mid);
+    box(KIND.SOLID, S.c + side * (S.front - deckW / 2), y - 30, mid, deckW, 30, len, 0, 0.05, 0.05, 0.055, 0.5);
+    glassBox(edge, y, mid, 6, 70, len, GLASS_COOL, 0.16, 400, 3, 0.1);
+    const railColor = chance(0.5) ? pick(neon) : [0.85, 0.92, 1];
+    box(KIND.GLOW, edge, y + 2, mid, 8, 5, len, st, ...railColor, 3.5);
+    box(KIND.GLOW, edge + side * 16, y - 34, mid, 6, 4, len, st, ...railColor, 2);
+    for (let z = zA - 200; z > zB + 100; z -= between(500, 800)) {
+      box(KIND.SOLID, S.c + side * (S.front - deckW * 0.4), y - 160, z, deckW * 0.8, 130, 24, 0, 0.04, 0.04, 0.045, 0.2);
+    }
+    for (let z = zA - between(40, 160); z > zB + 260;) {
+      const w = between(180, 420);
+      if (chance(0.75)) {
+        const c = chance(0.45) ? [1, 0.8, 0.55] : chance(0.3) ? [0.75, 0.88, 1] : pick(neon);
+        const wh = between(150, 210);
+        box(KIND.SOLID, S.c + side * (S.front - 2), y + 6, z - w / 2, 8, wh + 16, w + 16, 0, 0.02, 0.02, 0.022, 0.5);
+        box(KIND.GLOW, S.c + side * (S.front - 6), y + 14, z - w / 2, 6, wh, w, power(z), ...c, between(0.8, 1.8));
+        if (chance(0.3)) {
+          const word = pick(SHOPS);
+          const sw = Math.min(w * 0.8, between(150, 240));
+          const sh = sw * aspect(word, false);
+          sign(S.c + side * (S.front - 14), y + 30 + wh, z - w / 2, 10, sh, sw, word, false, pick(neon), chance(0.5) ? between(4, 8) : -between(2, 4),
+            [S.c + side * (S.front - 160), y + 30 + wh + sh / 2, z - w / 2], [-side, -0.3, 0], -0.1, 0.5e5 * (sw / 300), { range: 900 });
+        }
+      }
+      z -= w + between(30, 120);
+    }
+    for (let z = zA - 150; z > zB + 100; z -= between(380, 520)) {
+      box(KIND.SOLID, edge + side * 26, y, z, 8, 150, 8, 0, 0.05, 0.05, 0.05, 0.3);
+      box(KIND.GLOW, edge + side * 26, y + 150, z, 18, 8, 18, st, ...WARM, 8);
+    }
+    if (chance(0.45)) {
+      const cl = len * between(0.25, 0.5), cz = mid + between(-0.25, 0.25) * (len - cl);
+      glassBox(S.c + side * (S.front - deckW / 2), y + between(300, 380), cz, deckW, 10, cl, GLASS_COOL, 0.22, 140, 4, 0.05);
+    }
+    for (let z = zA - 700; z > zB; z -= 1800) {
+      lights.push({ pos: [S.c + side * (S.front - deckW / 2), y + 200, z], color: WARM, power: 1.2e5, range: 1300, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+    }
+  }
+
+  // ------------------------------------------------------------ the night market
+
+  // A square along a street where a block would be (z from z0 down to z1,
+  // on side `side` of S), full of a night market: rows of stalls under lit
+  // awnings, strings of lanterns, a holographic pillar in the middle, its
+  // paving wet; the screens on the fronts round it.
+  function market(side, z0, z1) {
+    const depth = 1500;
+    const x0 = S.c + side * S.front, xm = x0 + side * depth / 2, zm = (z0 + z1) / 2, len = z0 - z1;
+    box(KIND.GROUND, xm, -12, zm, depth, 26, len, rand() * 100, 0.06, 0.06, 0.065, 0, 4);
+    const st = power(zm, xm);
+    // the stalls, in rows across the square
+    for (let row = 0; row < 3; row++) {
+      const x = x0 + side * (220 + row * 430);
+      for (let z = z0 - 160; z > z1 + 200; z -= between(220, 300)) {
+        if (Math.abs(z - zm) < 260 && row === 1) continue;   // the pillar's place
+        const sw = between(150, 210);
+        const c = chance(0.55) ? pick(neon) : WARM;
+        box(KIND.SOLID, x, 18, z - sw / 2, 150, 120, sw, 0, 0.05, 0.045, 0.04, 0.2);   // its counter
+        box(KIND.GLOW, x, 140, z - sw / 2, 190, 8, sw + 20, st, ...c, between(1.2, 2.2));   // its lit awning
+        box(KIND.SOLID, x, 148, z - sw / 2, 200, 14, sw + 30, 0, 0.04, 0.04, 0.045, 0.3);
+        if (chance(0.3)) box(KIND.GLOW, x + side * 76, 40, z - sw / 2, 4, 60, sw * 0.7, st, ...WARM, 1.5);   // its goods, lit
+      }
+    }
+    // strings of lanterns across it, over the stalls
+    for (let z = z0 - 100; z > z1; z -= between(160, 260)) {
+      const y = between(320, 420);
+      box(KIND.SOLID, xm, y + 10, z, depth - 60, 2, 2, 0, 0.03, 0.03, 0.03, 0.1);
+      for (let x = x0 + side * 80; Math.abs(x - x0) < depth - 80; x += side * between(90, 150)) {
+        box(KIND.GLOW, x, y - 18, z, 18, 24, 18, st, ...(chance(0.7) ? [1, 0.45, 0.25] : pick(neon)), between(2.5, 4.5));
+      }
+    }
+    // the pillar: a column of light, rings round it
+    const px = x0 + side * 650;
+    box(KIND.SOLID, px, 0, zm, 160, 60, 160, 0, 0.06, 0.06, 0.065, 0.4);
+    box(KIND.GLOW, px, 60, zm, 50, 1100, 50, st, 0.4, 0.9, 1, 2.5);
+    for (let k = 0; k < 6; k++) {
+      const c = k % 2 ? neon[1] : neon[0];
+      box(KIND.GLOW, px, 160 + k * 170, zm, 220 - k * 18, 6, 220 - k * 18, st, ...c, 3);
+    }
+    lights.push({ pos: [px, 500, zm], color: [0.5, 0.85, 1], power: 4e5, range: 2400, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+    lights.push({ pos: [xm, 350, zm + len * 0.3], color: [1, 0.6, 0.35], power: 2.5e5, range: 1800, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+    lights.push({ pos: [xm, 350, zm - len * 0.3], color: [1, 0.5, 0.4], power: 2.5e5, range: 1800, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+    // the fronts round it: the buildings at its two ends and behind, tall,
+    // their faces on the square covered in screens
+    const backX = x0 + side * (depth + 500);
+    building(backX, zm, 1000, len, between(5000, 8000), { code: side < 0 ? 2 : 1, shaped: false });
+    const back = { nx: -side, nz: 0, at: backX - side * 500 };
+    for (let k = -1; k <= 1; k++) {
+      const sw = k ? between(500, 800) : between(1000, 1500);
+      screenOn(back, zm + k * len * 0.32, between(600, 1400), sw, sw * (k ? between(1.2, 1.8) : 0.6));
+    }
+    for (const [zFace, nz] of [[z0, -1], [z1, 1]]) {
+      const face = { nx: 0, nz, at: zFace };
+      screenOn(face, xm, between(500, 1600), between(600, 1000), between(400, 700));
+      bladeOn(face, xm + side * between(-400, 400), 300, 3000);
+    }
+  }
+
+  // ------------------------------------------------------------ the streets along z
+
+  // the buildings along each street along z, side by side, in order down
+  // the street: { z0, z1 (its two ends), h (how high its front on the street goes) }
+  const LOTS = new Map(), MAIN_LOTS = { [-1]: [], [1]: [] };
+  LOTS.set(MAIN, MAIN_LOTS);
+  LOTS.set(AVENUE, { [-1]: [], [1]: [] });
+
+  // The fronts of a street along z (S): side by side, cut by the side
+  // streets; now and then a megastructure (on the main street); the
+  // places of the way's stops (a tall front for a panel's sign, the
+  // market, the megastructure); what hangs on the fronts.
+  function zStreet(street) {
+    S = street;
+    const lots = LOTS.get(street);
+    for (const side of [-1, 1]) {
+      let z = firstZ;
+      let lastMega = Infinity;
+      while (z > endZ) {
+        const inside = crossingAt(z - 1);
+        if (inside) { z = inside.z - inside.half; continue; }
+        const plain = plainAt(z);
+        const crossingAhead = (length) => crossings.find((c) => c.z + c.half < z && c.z + c.half > z - length);
+        const hero = heroAt(street, side, z, z - 1500, 0);
+        // the market: a square instead of buildings
+        if (hero && hero.st.scene === 'market' && z <= hero.along + 1300 + 1 && z > hero.along - 1300) {
+          const z1 = hero.along - 1300;
+          market(side, z, z1);
+          heroSign(hero, true);
+          lots[side].push({ z0: z, z1, h: 0, mega: true });
+          z = z1;
+          continue;
+        }
+        // the megastructure of the finale, or one now and then (on the main street)
+        const finale = hero && hero.st.scene === 'mega' && z <= hero.along + 1700 + 1;
+        if (street === MAIN && !plain && (finale || (lastMega - z > 7000 && chance(0.16)))) {
+          const len = finale ? 3400 : between(2600, 3600);
+          const lx = [S.c + side * S.front, S.c + side * (S.front + 3200)];
+          const free = !anchorNeed(Math.min(...lx), Math.max(...lx), z - len, z, false);
+          if (crossingAhead(len) === undefined && z - len > lastZ && (finale || (free && !heroAt(street, side, z, z - len, 700)))) {
+            megastructure(side, z, len, finale ? hero.top + 300 : 0, finale ? hero.st.y - 260 : Infinity);
+            if (finale) heroSign(hero, false);
+            lastMega = z;
+            z -= len;
+            continue;
+          }
+        }
+        const length = between(500, 1500);
+        const crossing = crossingAhead(length);
+        const lotEnd = crossing !== undefined ? crossing.z + crossing.half : z - length;
+        const len = z - lotEnd;
+        if (len < 250) { z = lotEnd; continue; }
+        let depth = between(800, 1500);
+        // taller than before: most a little above the camera's way
+        const r = rand();
+        let h = r < 0.4 ? between(2600, 4500) : r < 0.8 ? between(4500, 7000) : r < 0.95 ? between(7000, 10000) : between(12000, 20000);
+        // under a panel's sign: its front straight up past the sign
+        const signHere = heroAt(street, side, z, lotEnd, 480);
+        // at a footbridge's end, or the credits': its front tall enough
+        const fx = [S.c + side * S.front, S.c + side * (S.front + depth)];
+        const need = anchorNeed(Math.min(...fx), Math.max(...fx), lotEnd, z);
+        const board = boardAt(Math.min(...fx), Math.max(...fx), lotEnd, z);
+        const minFront = Math.max(signHere ? signHere.top + 250 : 0, need);
+        if (signHere || need) h = Math.max(h, minFront + between(0, 2500));
+        // by a stop with roofs: low, a terrace on top
+        const low = !signHere && !need && !plain && terraceAt(Math.min(...fx), Math.max(...fx), lotEnd, z);
+        if (low) h = low.cap * between(0.85, 1);
+        const gap = chance(0.3) ? between(10, 40) : 0;
+        // one building open on pillars on the main street, for everyone to see
+        const open = street === MAIN && !plain && !signHere && !need && !low && hollows === 0 && z < -2500 && len >= 1000;
+        if (open) depth = Math.max(depth, 1300);
+        const zc = z - len / 2, d = len - gap;
+        const { frontTop } = building(S.c + side * (S.front + depth / 2), zc, depth, d, h, { front: true, minFront, plain, open, terrace: !!low });
+        lots[side].push({ z0: z, z1: lotEnd, h: frontTop });
+        if (signHere && (signHere.st.scene === 'street' || signHere.st.scene === 'bridge') && !signHere.done) { signHere.done = true; heroSign(signHere, false); }
+        if (plain) {
+          if (chance(0.5)) bladeOn(frontFace(side), zc, 280, Math.min(4200, frontTop - 150));
+        } else {
+          if (!board) dressFace(frontFace(side), lotEnd + gap, z, frontTop);
+          // at a corner on a side street: a screen wrapping round it
+          const corner = crossing !== undefined ? -1 : crossingAt(z + 1, 40) ? 1 : 0;
+          if (corner && frontTop > 2000 && chance(0.55)) {
+            const sh = between(500, 900), y = between(600, Math.max(700, Math.min(frontTop, 5000) - sh - 200));
+            const zEnd = corner < 0 ? zc - d / 2 : zc + d / 2;
+            const w1 = between(400, 700), w2 = between(400, 700);
+            screenOn(frontFace(side), zEnd - corner * (w1 / 2 + 30), y, w1, sh);
+            screenOn({ nx: 0, nz: corner, at: zEnd }, S.c + side * (S.front + w2 / 2 + 30), y, w2, sh);
+          }
+        }
+        z = lotEnd;
+      }
+    }
+
+    // along runs of buildings tall enough, side by side (no side street, no
+    // megastructure between), now and then a sky street, clear of the panels
+    const levels = [1350, 2050, 2750, 3450, 4150, 4850].filter((y) => clearIn(street, y - 200, 600));
+    for (const side of [-1, 1]) {
+      const row = lots[side];
+      for (let i = 0; i < row.length && levels.length;) {
+        if (row[i].mega || plainAt(row[i].z0) || !chance(0.35)) { i++; continue; }
+        const y = pick(levels);
+        let j = i, zEnd = row[i].z0;
+        while (j < row.length && !row[j].mega && row[j].h > y + 500 && (j === i || Math.abs(row[j].z0 - row[j - 1].z1) < 80) && row[i].z0 - row[j].z1 < 6500) {
+          zEnd = row[j].z1;
+          j++;
+        }
+        if (row[i].z0 - zEnd > 1400) {
+          skyStreet(side, row[i].z0 - 30, zEnd + 30, y);
+          i = j + 1;
+        } else {
+          i++;
+        }
+      }
+    }
+
+    // how high the front goes at z (0: none, or a megastructure, the market)
+    const heightAt = (side, z) => {
+      const lot = lots[side].find((l) => z <= l.z0 && z >= l.z1);
+      return lot && !lot.mega ? lot.h : 0;
+    };
+    // cables strung across the street, between the fronts, clear of the way
+    for (let z = firstZ - 800; z > lastZ; z -= between(900, 1900)) {
+      if (inCrossing(z, 100)) continue;
+      const top = Math.min(heightAt(-1, z), heightAt(1, z)) - 200;
+      const n = 1 + Math.floor(rand() * 3);
+      for (let tries = 0; tries < 5; tries++) {
+        const y = between(700, top);
+        if (y + n * 60 > top || !clearIn(street, y, n * 60)) continue;
+        for (let i = 0; i < n; i++) box(KIND.SOLID, S.c, y + i * between(20, 60), z + i * 30, S.front * 2, 4, 4, 0, 0.02, 0.02, 0.02, 0.1);
+        break;
+      }
+    }
+    // skybridges between the two sides, where both are tall enough, clear
+    // of the way: glass tubes lit inside, closed ones with windows, open
+    // walkways with glass balustrades
+    for (let z = firstZ - between(1000, 2500); z > lastZ; z -= between(1200, 2600)) {
+      if (inCrossing(z, 300) || nearBridge(street, z, 600)) continue;
+      const h = between(110, 260), d = between(160, 380);
+      const top = Math.min(heightAt(-1, z - d / 2), heightAt(-1, z + d / 2), heightAt(1, z - d / 2), heightAt(1, z + d / 2)) - 250;
+      let y = -1;
+      for (let tries = 0; tries < 8 && y < 0; tries++) {
+        const t = between(900, top - h);
+        if (t + h < top && clearIn(street, t, h)) y = t;
+      }
+      if (y < 0) continue;
+      const st = power(z, S.c);
+      const c = chance(0.6) ? [0.85, 0.92, 1] : pick(neon);
+      const r = rand(), span = S.front * 2;
+      if (r < 0.4) {
+        box(KIND.SOLID, S.c, y, z, span, 16, d, 0, 0.05, 0.05, 0.055, 0.4);
+        box(KIND.GLOW, S.c, y + h - 14, z, span - 40, 4, d * 0.3, st, ...c, 2.5);
+        box(KIND.GLOW, S.c, y + 16, z + d / 2 - 10, span - 40, 4, 4, st, ...c, 2);
+        box(KIND.GLOW, S.c, y + 16, z - d / 2 + 10, span - 40, 4, 4, st, ...c, 2);
+        glassBox(S.c, y, z, span, h, d, GLASS_COOL, 0.18, between(90, 140), 4, 0.06);
+      } else if (r < 0.75) {
+        const f = facade();
+        f.style = 1;
+        f.lit = between(0.3, 0.7);
+        mass(S.c, y, z, span, h, d, f);
+      } else {
+        box(KIND.SOLID, S.c, y, z, span, 18, d, 0, 0.05, 0.05, 0.055, 0.4);
+        for (const k of [-1, 1]) {
+          glassBox(S.c, y + 18, z + k * (d / 2 - 3), span, 60, 6, GLASS_PALE, 0.2, 300, 3, 0.05);
+          box(KIND.GLOW, S.c, y + 80, z + k * (d / 2 - 3), span - 20, 4, 6, st, ...c, 3);
+        }
+      }
+      box(KIND.GLOW, S.c, y - 4, z, span - 60, 4, 24, st, ...c, 4);
+    }
+    // parked cars along the kerbs
+    for (const side of [-1, 1]) {
+      for (let z = firstZ - between(0, 800); z > lastZ; z -= between(600, 2600)) {
+        if (inCrossing(z, 300)) continue;
+        const cx = S.c + side * (S.road - 120);
+        const shade = between(0.02, 0.06);
+        box(KIND.SOLID, cx, 22, z, 170, 62, 430, 0, shade, shade, shade * 1.1, 0.9);
+        box(KIND.SOLID, cx, 84, z + 20, 150, 52, 230, 0, shade * 0.6, shade * 0.6, shade * 0.7, 1.0);
+        box(KIND.GLOW, cx - 55, 60, z + 216, 30, 10, 4, 0, 1, 0.08, 0.06, 2.5);
+        box(KIND.GLOW, cx + 55, 60, z + 216, 30, 10, 4, 0, 1, 0.08, 0.06, 2.5);
+      }
+    }
+  }
+  zStreet(MAIN);
+  zStreet(AVENUE);
+  S = MAIN;
+
+  // ------------------------------------------------------------ the blocks beyond
+
+  // Between two side streets, columns of blocks out to the horizon, the
+  // same columns all along: the avenues between them run parallel to the
+  // main street (flying lanes in them, below). Not where the avenue of
+  // the way and its fronts are. Taller further out, a full skyline; rare
+  // spires far above.
+  const columns = { [-1]: [], [1]: [] };
+  const avenueZone = [AVENUE.c - AVENUE.front - 1650, AVENUE.c + AVENUE.front + 1650];
+  for (const side of [-1, 1]) {
+    for (let ax = FRONT + 1900; ax < FAR_X * Math.sqrt(detail);) {
+      const bw = between(900, 1700);
+      const gap = between(260, 820);
+      if (side > 0 && ax + bw > avenueZone[0] && ax < avenueZone[1]) { ax = avenueZone[1]; continue; }
+      // the flying lane of the avenue after it, if wide enough (below)
+      columns[side].push({ ax, bw, laneY: gap >= 420 ? between(500, 2600) : -1, blocks: [] });
+      ax += bw + gap;
+    }
+  }
+  // footbridges across the way's two side streets, ahead of the camera
+  // where it turns: between the two blocks of a column, one each side
+  // (within the heights the street keeps clear for its panels)
+  {
+    const beyond = columns[1].filter((c) => c.ax > avenueZone[1]);
+    const near = columns[-1];
+    const bridgeOn = (street, col, side, y, style, toward) =>
+      addBridge(street, side * (col.ax + col.bw / 2), y, Math.min(520, col.bw * 0.55), toward, style);
+    if (beyond[0]) bridgeOn(SIDE_1, beyond[0], 1, 2700, 0, -1);
+    if (beyond[2]) bridgeOn(SIDE_1, beyond[2], 1, 3500, 1, -1);
+    if (near[0]) bridgeOn(SIDE_2, near[0], -1, 1900, 2, 1);
+    if (near[2]) bridgeOn(SIDE_2, near[2], -1, 2800, 0, 1);
+  }
+  const onMega = (side, x0, x1, z0, z1) => megas.some((m) => m.side === side && x0 < m.x1 + 100 && z0 < m.z1 + 100 && z1 > m.z0 - 100);
+  const bands = [{ z: firstZ, half: 0 }, ...crossings, { z: endZ, half: 0 }];
+  for (let i = 0; i + 1 < bands.length; i++) {
+    const above = bands[i], below = bands[i + 1];
+    const z0 = above.z - above.half - 40, z1 = below.z + below.half + 40;
+    if (z0 - z1 < 400) continue;
+    for (const side of [-1, 1]) {
+      for (const col of columns[side]) {
+        const { ax, bw } = col;
+        const x = side * (ax + bw / 2);
+        let z = z0;
+        while (z > z1 + 300) {
+          const len = Math.min(z - z1, between(700, 2200));
+          const first = z === z0, last = len === z - z1;
+          const far = Math.min(1.4, (ax - 2900) / 15000);
+          let h = chance(0.05)
+            ? between(12000, 24000) + far * 4000
+            : between(3000, 6500) + far * 3000 + Math.pow(rand(), 3) * 5000;
+          const d = len - between(60, 260);
+          const plain = plainAt(z) || ax > DETAIL_X * detail;
+          const zc = z - len / 2;
+          z -= len;
+          if (onMega(side, ax, ax + bw, zc - len / 2, zc + len / 2)) continue;
+          // at a footbridge's end: tall enough, a plain block (no hollow, no shape)
+          const need = anchorNeed(Math.min(side * ax, side * (ax + bw)), Math.max(side * ax, side * (ax + bw)), zc - d / 2, zc + d / 2);
+          if (need) h = Math.max(h, need + between(500, 4000));
+          // on one of the way's side streets: a front, dressed, with shops
+          const onSide = (first && above.street) ? above.street : (last && below.street) ? below.street : null;
+          if (onSide && !plain && ax < AVENUE.c + 6000) {
+            const nz = onSide === above.street ? 1 : -1;   // its face on that street looks this way
+            const face = { nx: 0, nz, at: zc + nz * d / 2 };
+            // a panel's sign there? its block carries it (open on pillars
+            // round it for the "hollow" stop)
+            const hero = heroes.find((hh) => hh.street === onSide && hh.face.nz === nz && Math.abs(hh.along - x) < bw / 2 + 400 && !hh.done);
+            let opts = { code: nz > 0 ? 4 : 3, shaped: false, minFront: need };
+            if (hero) {
+              hero.done = true;
+              hero.along = x;
+              if (hero.st.scene === 'hollow') opts = { ...opts, open: true, level: { v0: hero.st.y - 700, vh: 1700 } };
+              else h = Math.max(h, hero.top + 400);
+              hero.face = { nx: 0, nz, at: face.at };
+            }
+            // by a stop with roofs (not under its sign): low, a terrace on top
+            const low = !need && !hero && terraceAt(Math.min(side * ax, side * (ax + bw)), Math.max(side * ax, side * (ax + bw)), zc - d / 2, zc + d / 2);
+            if (low) { h = low.cap * between(0.85, 1); opts = { ...opts, terrace: true }; }
+            const b = building(x, zc, bw, d, h, opts);
+            if (hero) heroSign(hero, false);
+            dressFace(face, x - bw / 2, x + bw / 2, b.open ? b.open[0] : Math.min(b.frontTop, h));
+            continue;
+          }
+          const b = building(x, zc, bw, d, h, need ? { plain, minFront: need, shaped: false } : { plain });
+          if (b.block && !plain) col.blocks.push({ z0: zc + d / 2, z1: zc - d / 2, h });
+          // the first of the band, on a side street: its front on it,
+          // toward the camera, often carries a screen
+          if (first && i > 0 && !plain && ax < 16000 && h > 1600 && chance(0.5)) {
+            const banner = chance(0.3);
+            const sw = banner ? between(300, 520) : Math.min(bw * 0.8, between(400, 1600));
+            const sh = banner ? sw * between(1.8, 3) : sw * between(0.5, 0.75);
+            if (h - sh - 200 > 600) screenOn({ nx: 0, nz: 1, at: zc + d / 2 }, x + between(-0.2, 0.2) * (bw - sw), between(600, h - sh - 200), sw, sh);
+          }
+        }
+      }
+    }
+  }
+  // any panel's sign still without a front (a gap between blocks): on a pylon
+  for (const h of heroes) {
+    if (h.street.axis === 'x' && !h.done) { h.done = true; heroSign(h, true); }
+  }
+
+  // passageways between two blocks across an avenue, here and there, clear
+  // of the avenue's flying lane: glass tubes, or closed ones with windows
+  for (const side of [-1, 1]) {
+    const cols = columns[side];
+    for (let c = 0; c + 1 < cols.length; c++) {
+      const a = cols[c], b = cols[c + 1];
+      const x0 = a.ax + a.bw, x1 = b.ax;
+      if (x1 - x0 < 150) continue;
+      for (const blk of a.blocks) {
+        if (!chance(0.08 * detail)) continue;
+        const z = between(blk.z1 + 150, blk.z0 - 150);
+        const other = b.blocks.find((o) => z < o.z0 - 150 && z > o.z1 + 150);
+        if (!other) continue;
+        const top = Math.min(blk.h, other.h) - 300;
+        const ph = between(110, 200), pd = between(140, 260);
+        let y = -1;
+        for (let t = 0; t < 5 && y < 0; t++) {
+          const yy = between(700, top - ph);
+          if (yy + ph < top && (a.laneY < 0 || yy > a.laneY + 160 || yy + ph < a.laneY - 160)) y = yy;
+        }
+        if (y < 0) continue;
+        const px = side * (x0 + x1) / 2, span = x1 - x0 + 20;
+        if (chance(0.55)) {
+          box(KIND.SOLID, px, y, z, span, 14, pd, 0, 0.05, 0.05, 0.055, 0.4);
+          box(KIND.GLOW, px, y + ph - 12, z, span - 20, 4, 6, power(z), ...WARM, 2.5);
+          glassBox(px, y, z, span, ph, pd, GLASS_COOL, 0.18, 120, 3, 0.06);
+        } else {
+          const g = facade();
+          g.style = 1;
+          g.lit = between(0.3, 0.7);
+          mass(px, y, z, span, ph, pd, g, false);
+        }
+        box(KIND.GLOW, px, y - 4, z, span - 30, 4, 12, power(z), ...(chance(0.5) ? [0.85, 0.92, 1] : pick(neon)), 3);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ footbridges (built)
+
+  // A footbridge (bridges, above): a deck from front to front, girders
+  // under it, lit strips; on it a walk between glass balustrades, lamps,
+  // and a glass canopy on stepped arches, or a glass tube, or a truss each
+  // side; a lit portal where it goes into each building; a sign on its
+  // face toward the camera. The panel's: a rail under it, lit, where the
+  // panel hangs; the deck goes a little past it toward the camera, and
+  // nothing hangs lower than the rail in front of the panel.
+  function footbridge(br) {
+    const { street, at, y, d, toward, style, stop } = br;
+    const zAxis = street.axis === 'z';
+    const reach = street.front + (zAxis ? 60 : 220);   // into the buildings
+    const span = 2 * reach;
+    // a box: `a` across the street (from its middle), `b` along it from
+    // `at` (toward the camera's side), sizes the same way
+    const put = (a, bb) => (zAxis ? [street.c + a, at + toward * bb] : [at + toward * bb, street.c + a]);
+    const size = (sa, sb) => (zAxis ? [sa, sb] : [sb, sa]);
+    const part = (kind, a, yy, bb, sa, sy, sb, ...rest) => {
+      const [x, z] = put(a, bb), [sx, sz] = size(sa, sb);
+      return box(kind, x, yy, z, sx, sy, sz, ...rest);
+    };
+    const pane = (a, yy, bb, sa, sy, sb, ...rest) => {
+      const [x, z] = put(a, bb), [sx, sz] = size(sa, sb);
+      glassBox(x, yy, z, sx, sy, sz, ...rest);
+    };
+    const [wx, wz] = put(0, 0);
+    const st = power(wz, wx);
+    const steel = [0.05, 0.05, 0.055];
+    const c = stop ? neon[1] : chance(0.5) ? [0.85, 0.92, 1] : pick(neon);
+    const b0 = stop ? 60 - d / 2 : 0;          // the deck's middle, along
+    const top = y + 60;                        // the walk
+    // the deck, its lit edges, the girders, the strips under it
+    part(KIND.SOLID, 0, y, b0, span, 60, d, 0, ...steel, 0.4);
+    for (const k of [-1, 1]) {
+      part(KIND.GLOW, 0, y + 6, b0 + k * (d / 2 + 2), span - 40, 5, 4, st, ...c, 3);
+      const shallow = stop && k > 0;   // in front of the panel: no deeper than the rail
+      part(KIND.SOLID, 0, y - (shallow ? 22 : 90), b0 + k * (d / 2 - 40), span, shallow ? 22 : 90, 40, 0, ...steel, 0.3);
+      part(KIND.GLOW, 0, y - 3, b0 + k * d * 0.16, span - 120, 3, 6, st, 0.85, 0.92, 1, 2.2);
+    }
+    if (stop) {
+      part(KIND.SOLID, 0, y - 26, 0, span - 240, 26, 30, 0, 0.03, 0.03, 0.035, 0.5);
+      part(KIND.GLOW, 0, y - 31, 0, span - 260, 5, 10, st, ...c, 4);
+    }
+    // the walk: balustrades, a handrail lit, lamps
+    for (const k of [-1, 1]) {
+      pane(0, top, b0 + k * (d / 2 - 8), span, 110, 6, GLASS_COOL, 0.18, 300, 3, 0.08);
+      part(KIND.GLOW, 0, top + 112, b0 + k * (d / 2 - 8), span, 4, 8, st, ...c, 2.5);
+      for (let a = -reach + 260; a < reach - 200; a += 480) {
+        part(KIND.SOLID, a, top, b0 + k * (d / 2 - 34), 10, 230, 10, 0, ...steel, 0.3);
+        part(KIND.GLOW, a, top + 230, b0 + k * (d / 2 - 34), 22, 10, 22, st, ...WARM, 6);
+      }
+    }
+    if (style === 0) {
+      // a glass canopy on arches, in steps, their ribs lit
+      const n = 8, w = span / n;
+      for (let i = 0; i < n; i++) {
+        const a = -reach + (i + 0.5) * w;
+        const h = 330 + 240 * Math.sin(Math.PI * (i + 0.5) / n);
+        pane(a, top + h, b0, w + 2, 10, d - 30, GLASS_COOL, 0.22, 120, 4, 0.06);
+        for (const k of [-1, 1]) {
+          part(KIND.GLOW, a, top + h + 10, b0 + k * (d / 2 - 15), w + 2, 4, 6, st, ...c, 3);
+          part(KIND.SOLID, a - w / 2, top, b0 + k * (d / 2 - 15), 12, h + 10, 12, 0, ...steel, 0.3);
+        }
+      }
+    } else if (style === 1) {
+      // a glass tube, lit inside
+      pane(0, top, b0, span, 320, d - 16, GLASS_COOL, 0.2, 110, 4, 0.08);
+      part(KIND.GLOW, 0, top + 312, b0, span - 60, 4, d * 0.4, st, ...c, 2.5);
+    } else {
+      // open, a truss each side
+      for (const k of [-1, 1]) {
+        part(KIND.SOLID, 0, top + 270, b0 + k * (d / 2 - 10), span, 22, 22, 0, ...steel, 0.4);
+        part(KIND.GLOW, 0, top + 292, b0 + k * (d / 2 - 10), span, 3, 6, st, ...c, 2.5);
+        for (let a = -reach + 150; a < reach; a += 300) part(KIND.SOLID, a, top, b0 + k * (d / 2 - 10), 14, 270, 14, 0, ...steel, 0.3);
+      }
+    }
+    // a portal where it goes into each building: a frame, lit, the light inside
+    for (const e of [-1, 1]) {
+      const a = e * (street.front + (zAxis ? 0 : 40));
+      part(KIND.SOLID, a - e * 20, top + 430, b0, 40, 50, d + 60, 0, ...steel, 0.4);
+      for (const k of [-1, 1]) part(KIND.SOLID, a - e * 20, y - 90, b0 + k * (d / 2 + 15), 40, 620, 30, 0, ...steel, 0.4);
+      part(KIND.GLOW, a - e * 42, top + 424, b0, 4, 5, d, st, ...c, 4);
+      part(KIND.GLOW, a - e * 3, top, b0, 4, 410, d - 40, st, ...WARM, 0.9);
+    }
+    // a sign on its face toward the camera (the panel's: on the other side
+    // of the street from the panel)
+    const word = pick(HORIZONTAL);
+    const sh = 120, sw = Math.min(reach * 0.6, sh / aspect(word, false));
+    let a = between(-0.35, 0.35) * reach;
+    if (stop) {
+      const side = zAxis ? Math.sign(Math.cos(stop.yaw) * stop.side) : Math.sign(-Math.sin(stop.yaw) * stop.side);
+      a = -side * reach * 0.42;
+    }
+    const [sx, sz] = put(a, b0 + d / 2 + 8), [ssx, ssz] = size(sw, 10);
+    const [lx, lz] = put(a, b0 + d / 2 + 300);
+    const color = pick(neon);
+    sign(sx, y - 95, sz, ssx, sh, ssz, word, false, color, between(5, 9), [lx, y - 40, lz],
+      zAxis ? [0, -0.2, toward] : [toward, -0.2, 0], -0.1, 0.6e5, { range: 1600 });
+    // light on the walk, and under it
+    const [mx, mz] = put(0, b0);
+    lights.push({ pos: [mx, top + 220, mz], color: WARM, power: 1.6e5, range: 1800, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+    if (stop) lights.push({ pos: [mx, y - 160, mz], color: c, power: 1.2e5, range: 1400, dir: [0, 0, 0], cone: -2, state: st, hero: -1 });
+  }
+  // the bridges whose both ends found a building (all of them, normally)
+  for (const br of bridges) if (br.ends.every((e) => e.met)) footbridge(br);
+
+  // ------------------------------------------------------------ the credits
+
+  // The credits (route.js credits): a billboard sticking out of a front,
+  // facing the camera coming, the site's copyright on it in big pixels,
+  // two lines (creditLines), round them a snake crawling the border
+  // (shaders.js screenColor, programs 20 and 21). They switch on, pixel by
+  // pixel, when the camera comes (a 'finale' state: renderer.js). Steel
+  // arms from the front, lamps over it.
+  {
+    const cr = theCredits;
+    const W = cr.width, H = cr.height, P = 8;    // P: its LEDs' pitch (shaders.js credits)
+    const x0 = cr.x - W / 2, y0 = cr.y - H / 2;
+    const on = state({ type: 'finale' });
+    const st = power(cr.z, cr.x);
+    const orange = linearColor('#ff9e64'), cyan = linearColor('#2ac3de');
+    // the board: behind, the snake's screen; in front, the two lines
+    box(KIND.SOLID, cr.x, y0 - 40, cr.z - 32, W + 80, H + 80, 40, 0, 0.03, 0.03, 0.035, 0.3);
+    box(KIND.SCREEN, cr.x, y0, cr.z, W, H, 24, on, ...cyan, 21);
+    const lines = creditLines.filter((l) => l);
+    const lw = W - 18 * P;   // the lines: 9 LEDs in from each side
+    const heights = lines.map((l, i) => Math.round(Math.min(H * 0.34, lw * aspect(l, false) * (i ? 0.8 : 1)) / P) * P);
+    const gap = 4 * P, total = heights.reduce((s, h) => s + h, 0) + gap * (lines.length - 1);
+    let ly = y0 + Math.round((H - total) / 2 / P) * P + total;
+    lines.forEach((text, i) => {
+      ly -= heights[i];
+      const w = Math.round(Math.min(lw, heights[i] / aspect(text, false) * 1.15) / P) * P;
+      const offset = box(KIND.SCREEN, x0 + Math.round((W - w) / 2 / P) * P + w / 2, ly, cr.z + 8, w, heights[i], 24, on, ...(i ? cyan : orange), 20);
+      words.push({ offset, word: { text, vertical: false } });
+      ly -= gap;
+    });
+    // its frame, lit
+    for (const [yy, hh] of [[y0 - 16, 6], [y0 + H + 10, 6]]) box(KIND.GLOW, cr.x, yy, cr.z + 6, W + 40, hh, 8, st, ...orange, 2.5);
+    for (const k of [-1, 1]) box(KIND.GLOW, cr.x + k * (W / 2 + 17), y0 - 16, cr.z + 6, 6, H + 32, 8, st, ...orange, 2.5);
+    // the arms, from the front, over and under it; posts at its far end
+    const front = MAIN.c + cr.side * MAIN.front, far = cr.x - cr.side * (W / 2 + 60);
+    const armX = (front + far) / 2, armW = Math.abs(far - front) + 120;
+    for (const yy of [y0 - 90, y0 + H + 40]) box(KIND.SOLID, armX, yy, cr.z - 30, armW, 50, 50, 0, 0.04, 0.04, 0.045, 0.4);
+    box(KIND.SOLID, far, y0 - 90, cr.z - 30, 40, H + 180, 40, 0, 0.04, 0.04, 0.045, 0.4);
+    // a stay from high on the front to the arms' far end, in steps
+    for (let k = 1; k <= 4; k++) {
+      const t = k / 5;
+      box(KIND.SOLID, front + (far - front) * t, y0 + H + 90 + (1 - t) * 700, cr.z - 30, 24, 110, 24, 0, 0.04, 0.04, 0.045, 0.4);
+    }
+    // lamps over it, on short arms, lighting it
+    for (let k = 0; k < 5; k++) {
+      const lx = x0 + (k + 0.5) * W / 5;
+      box(KIND.SOLID, lx, y0 + H + 80, cr.z + 40, 10, 10, 140, 0, 0.04, 0.04, 0.045, 0.4);
+      box(KIND.GLOW, lx, y0 + H + 66, cr.z + 110, 34, 14, 22, st, ...WARM, 5);
+    }
+    lights.push({ pos: [cr.x, cr.y, cr.z + 500], color: [1, 0.7, 0.5], power: 7e5, range: 3200, dir: [0, -0.1, 1], cone: -0.1, state: on, hero: -1 });
+    lights.push({ pos: [cr.x, y0 + H + 60, cr.z + 160], color: WARM, power: 1.5e5, range: 1200, dir: [0, -1, 0], cone: 0.3, state: st, hero: -1 });
+  }
+
+  // ------------------------------------------------------------ street furniture
+
+  // Street lamps: a pole on the kerb, an arm over the road, a warm light,
+  // in rows along the streets of the way. Their light on the street is
+  // computed by the shader from the rows (shaders.js lampLight), so all of
+  // them light it, as far as can be seen. A row: along z (axis 0) or x
+  // (1), its line across (c), its first lamp (from), the step, how many;
+  // lamp k of a row has the state base + k (a few are broken).
+  function lampRow(axis, c, from, to, side, skip) {
+    const dir = Math.sign(to - from);
+    const base = states.length;
+    let count = 0;
+    for (let a = from; (to - a) * dir > 0; a += dir * LAMP_STEP, count++) {
+      if (skip(a)) { state({ type: 'off' }); continue; }
+      const [px, pz] = axis ? [a, c + side * 170] : [c + side * 170, a];
+      const st = state({ type: 'lamp', delay: axis ? powerDelay(c, a) : powerDelay(a, c), temper: chance(0.07) ? 'broken' : 'steady', seed: rand() * 100 });
+      box(KIND.SOLID, px, 0, pz, 16, 560, 16, 0, 0.05, 0.05, 0.05, 0.4);
+      const [ax, az] = axis ? [a, c + side * 80] : [c + side * 80, a];
+      box(KIND.SOLID, ax, 548, az, axis ? 12 : 190, 10, axis ? 190 : 12, 0, 0.05, 0.05, 0.05, 0.4);
+      const [hx, hz] = axis ? [a, c] : [c, a];
+      box(KIND.GLOW, hx, 538, hz, axis ? 28 : 70, 10, axis ? 70 : 28, st, ...lampColor, 16);
+    }
+    lampRows.push({ axis, c, from, step: dir * LAMP_STEP, count, base });
+  }
+  for (const st of [MAIN, AVENUE]) {
+    for (const side of [-1, 1]) lampRow(0, st.c + side * (st.road - 100), firstZ - 300, endZ, side, (z) => inCrossing(z, 120));
+  }
+  for (const st of [SIDE_1, SIDE_2]) {
+    const inStreet = (x) => Math.abs(x - MAIN.c) < MAIN.front + 120 || Math.abs(x - AVENUE.c) < AVENUE.front + 120;
+    for (const side of [-1, 1]) lampRow(1, st.c + side * (st.road - 100), MAIN.c - 9000, AVENUE.c + 9000, side, inStreet);
+  }
+
+  // ------------------------------------------------------------ traffic
+
+  // A car: moving along z (axis 1) or x (axis 0) at `speed`, back to the
+  // start of its run when it reaches the end (shaders.js SCENE_VS). Its
+  // body (shaded: strength < 0), a white light at its front, a red one at
+  // its back; a flying one has a neon strip on its roof, seen from above.
+  function car(x, y, z, axis, speed, run, phase, { scale = 1, flying = true } = {}) {
+    const dir = Math.sign(speed);
+    const L = (flying ? 110 : 400) * scale, W = (flying ? 46 : 170) * scale, H = (flying ? 20 : 55) * scale;
+    const part = (along, yy, sAlong, sAcross, sy, color, strength) => {
+      const [px, pz] = axis ? [x, z + along] : [x + along, z];
+      const [sx, sz] = axis ? [sAcross, sAlong] : [sAlong, sAcross];
+      box(KIND.MOVER, px, yy, pz, sx, sy, sz, 0, ...color, strength, axis, speed, run, phase);
+    };
+    const grey = between(0.03, 0.08);
+    part(0, y, L, W, H, [grey, grey, grey * 1.15], -1);
+    if (flying) part(0, y + H, L * 0.7, W * 0.25, 3 * scale, pick(neon), 3);
+    else part(-dir * L * 0.05, y + H, L * 0.55, W * 0.85, H * 0.7, [grey * 0.7, grey * 0.7, grey * 0.8], -1);
+    part(dir * L / 2, y + H * 0.3, 6 * scale, W * 0.9, H * 0.35, [1, 0.96, 0.88], flying ? 9 : 7);
+    part(-dir * L / 2, y + H * 0.3, 6 * scale, W * 0.9, H * 0.35, [1, 0.12, 0.08], flying ? 6 : 4);
+  }
+
+  // the lanes along the way's streets, at their levels (clear of the
+  // panels): each way, both directions, a few far above too
+  const run = firstZ - lastZ;
+  for (const st of STREETS) {
+    const levels = st.lanes.filter((y) => y < 7000);
+    const lanes = Math.round(10 * detail);
+    for (let k = 0; k < lanes; k++) {
+      const dir = k % 2 ? 1 : -1;
+      const off = dir * between(120, st.road - 140);
+      const y = levels[Math.floor(k / 2) % levels.length] + between(-40, 40);
+      const speed = dir * between(700, 1500);
+      const cars = Math.round(between(14, 34) * detail);
+      for (let i = 0; i < cars; i++) {
+        if (st.axis === 'z') car(st.c + off + between(-25, 25), y, midZ, 1, -speed, run, (i + rand() * 0.6) / cars * run);
+        else if (i < cars * 0.6) car(AVENUE.c / 2, y, st.c + off + between(-25, 25), 0, speed, 24000, (i + rand() * 0.6) / (cars * 0.6) * 24000);
+      }
+    }
+    // on the ground, keeping right
+    for (const lane of [-0.55, -0.2, 0.2, 0.55]) {
+      const speed = (lane < 0 ? 1 : -1) * between(450, 800);
+      const cars = Math.round(14 * detail);
+      for (let i = 0; i < cars; i++) {
+        if (st.axis === 'z') car(st.c + lane * st.road + between(-12, 12), 4, midZ, 1, speed, run, (i + rand() * 0.7) / cars * run, { flying: false });
+        else if (i < cars * 0.6) car(AVENUE.c / 2, 4, st.c - lane * st.road, 0, -speed, 24000, (i + rand() * 0.7) / (cars * 0.6) * 24000, { flying: false });
+      }
+    }
+  }
+  // across the other side streets, stacked (clear of the panels of the
+  // main street and the avenue), and their ground traffic
+  const crossLevels = CANDIDATES.filter((y) => y < 7000 && [MAIN, AVENUE].every((st) => y < st.band[0] - 150 || y > st.band[1] + 150));
+  for (const c of crossings) {
+    if (c.street || plainAt(c.z)) continue;
+    for (const level of crossLevels.slice(0, 4)) {
+      if (!chance(0.75)) continue;
+      for (const k of [-1, 1]) {
+        const speed = k * between(500, 1100);
+        for (let i = 0; i < 6 * detail; i++) car(0, level + between(-30, 30), c.z + k * 90, 0, speed, 50000, rand() * 50000);
+      }
+    }
+    for (const k of [-1, 1]) {
+      const speed = k * between(400, 700);
+      for (let i = 0; i < 6 * detail; i++) car(0, 4, c.z - k * 150, 0, speed, 40000, rand() * 40000, { flying: false });
+    }
+  }
+  // across the streets over the roofs, here and there: over all the roofs
+  // on their way
+  for (let z = firstZ - between(2000, 4000); z > lastZ + 2000; z -= between(2500, 5000)) {
+    if (inCrossing(z, 400) || nearBridge(MAIN, z, 800) || nearBridge(AVENUE, z, 800)) continue;
+    let roofs = 0;
+    for (const f of footprints) {
+      if (f.z0 < z + 100 && f.z1 > z - 100 && f.x0 < 18000 && f.x1 > -15000) roofs = Math.max(roofs, f.top);
+    }
+    if (roofs > 14000) continue;
+    const y = roofs + 500;
+    for (const k of [-1, 1]) {
+      const speed = k * between(600, 1200);
+      for (let i = 0; i < 10 * detail; i++) car(AVENUE.c / 2, y, z + k * 70, 0, speed, 34000, rand() * 34000);
+    }
+  }
+  // along the avenues between the blocks, low between their fronts
+  for (const side of [-1, 1]) {
+    const cols = columns[side];
+    for (let c = 0; c + 1 < cols.length; c++) {
+      const gap = cols[c + 1].ax - (cols[c].ax + cols[c].bw);
+      if (cols[c].laneY < 0 || cols[c].ax < FRONT + 3500 || cols[c].ax > DETAIL_X || !chance(0.6 * detail)) continue;
+      const x = side * (cols[c].ax + cols[c].bw + gap / 2);
+      const y = cols[c].laneY;
+      for (const k of [-1, 1]) {
+        const speed = k * between(600, 1300);
+        const cars = Math.round(14 * detail);
+        for (let i = 0; i < cars; i++) car(x + k * gap * 0.18, y + k * 40, midZ, 1, speed, run, rand() * run, { scale: 1.3 });
+      }
+    }
+  }
+  // a few high over the city, far off
+  for (let k = 0; k < 6 * detail; k++) {
+    const x = (chance(0.5) ? 1 : -1) * between(3500, 16000);
+    const y = between(9000, 14000);
+    const speed = (chance(0.5) ? 1 : -1) * between(600, 1400);
+    for (let i = 0; i < 20; i++) car(x, y, midZ, 1, speed, run, rand() * run, { scale: 1.6 });
+  }
+
+  // ------------------------------------------------------------ finishing
+
+  // where each word is in the atlas (the picture is painted where there is
+  // a page: renderer.js, atlas.js paintAtlas)
+  const atlas = layoutAtlas(words.map((s) => s.word));
+  for (const s of words) {
+    const rect = atlas.rects.get(`${s.word.text}|${s.word.vertical ? 'v' : 'h'}`) || [0, 0, 0, 0];
+    data.splice(s.offset + 12, 4, ...rect);
+  }
+  return {
+    instances: new Float32Array(data),
+    count: data.length / FLOATS,
+    glass: new Float32Array(glass),
+    glassCount: glass.length / FLOATS,
+    states,
+    lights,
+    // the rows of street lamps (lampRow), for the shader; their height,
+    // reach, colour and power
+    lamps: { rows: lampRows, y: LAMP_Y, range: 2200, color: lampColor, power: 3.2e5 },
+    atlas: { height: atlas.height, places: atlas.places },
+    bounds: { firstZ, lastZ, endZ, x0: -9000, x1: AVENUE.c + 9000 },
+    megas,
+    // the blocks of the buildings (cv.js hides what of a panel is behind them)
+    solids: footprints,
+  };
+}

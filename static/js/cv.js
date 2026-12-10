@@ -1,0 +1,1116 @@
+/*
+  The CV page (templates/cv.html, static/css/cv.css). A "module": it loads
+  the 3D city from static/js/city/.
+
+  The page opens as a plain CV. Meanwhile, out of sight, the city is made
+  (prepare): generated in a worker (city/worker.js: the page never
+  freezes), its shaders compiled on the side, one hidden frame drawn.
+  When it is ready, the night comes in, without a jump:
+  1. the paper fades, the city appears behind it, dark (cv-night), and each
+     section turns into a panel where it is on the page;
+  2. each panel lifts off the page, exactly as it looks there, and flies
+     to its place in the city (cv-3d): along the camera's way
+     (city/route.js), some high, some low, some round a corner, each lit
+     by a big neon sign; there the ones the camera is not at fold up. The
+     signs, the lamps, the screens power on as the panels fly by them;
+  3. now and then, a short glitch (cv-glitch).
+  Then scrolling flies the camera along its way from panel to panel,
+  round the corners (the arrow keys and the ‹ › buttons too, a swipe on a
+  phone); the mouse turns the camera's head to look around (a sideways
+  drag on a phone). On arrival a panel unfolds (is-open): its details open
+  one by one, its side panel drops down beside it (cv.css). One panel
+  hangs under a footbridge. Past the last panel, one more step: the
+  camera goes on to the credits, a pixel billboard on the side of a
+  building, with the page's copyright on it (in place of the footer,
+  kept for screen readers); it boots when the camera comes.
+
+  The panels are HTML over the city, so a building in front of one would
+  not hide it: each frame, city/occlusion.js works out what of each panel
+  the buildings hide, and the panel is clipped to the rest.
+
+  The "Plain version" button goes back to the plain CV; the choice is
+  remembered (localStorage), so a recruiter who chose plain gets plain next
+  time. Without WebGL2 there is only the plain CV (and no button). For
+  visitors whose system asks for less motion, nothing starts by itself;
+  the button shows the night at once, without the flight, the flicker or
+  the camera following the mouse.
+
+  How the panels and the city line up: both use the same camera. The city
+  is drawn by WebGL with a lens of FOV degrees; the panels are ordinary
+  HTML placed with CSS 3D transforms, under a CSS "perspective" equal to
+  the lens's focal length in pixels. At that distance from the camera, one
+  unit of the world is one CSS pixel: a panel there looks exactly like the
+  flat page, which is where each one starts its flight.
+*/
+
+// (the renderer, its shaders: loaded only when the city is made, after
+// the page: prepare)
+import { pose, multiply, translation, invertPose } from './city/math.js';
+import { makeRoute } from './city/route.js';
+import { makeOcclusion } from './city/occlusion.js';
+
+const root = document.documentElement;
+const cv = document.querySelector('.cv');
+const camera = document.querySelector('.cv-camera');
+const panels = [...document.querySelectorAll('.cv-section')];
+const scroller = document.querySelector('.cv-scroll');
+let canvas = document.querySelector('.cv-gl');   // (a new one after a release: release())
+const controls = document.querySelector('.cv-controls');
+const toggle = document.querySelector('.cv-toggle');
+const where = document.querySelector('.cv-where');
+const restart = document.querySelector('.cv-restart');
+const header = document.querySelector('.site-header');
+const footer = document.querySelector('.site-footer');
+
+const route = makeRoute(panels.length);   // the camera's way, a stop per panel
+const STORE = 'cv-look';               // 'plain' or 'night'
+const FOV = 50 * Math.PI / 180;        // the camera's vertical angle
+const LOOK_DOWN = 0.07;                // the camera looks down a little at the panels
+const ASIDE_GAP = 18;                  // between a panel and its side panel (cv.css)
+const HANGER = 34;                     // a panel under a footbridge hangs this far under it (cv.css cv-hangers)
+// How much the mouse turns the head (yaw: left and right, pitch: up and
+// down, in radians), and slides the camera that way (slide, units), at the
+// edges of the box where it acts (box: its half-size in -1..1 of the
+// window; band: round it, where the look fades out). Guided (the
+// default): barely, over the whole window (so little that going for the
+// buttons or the menu hardly moves it). Free view (its button): wide, in
+// the middle of the window only.
+const LOOKS = {
+  guided: { yaw: 0.025, pitch: 0.012, slide: 15, box: 1, band: 0 },
+  free: { yaw: 0.32, pitch: 0.16, slide: 140, box: 0.82, band: 0.15 },
+};
+let free = false;                      // free view: wide look, the scroll stops anywhere
+const lookNow = () => (free ? LOOKS.free : LOOKS.guided);
+const SPEED = 9000;                    // a panel's flight from the page: units a second, along the way...
+const FLIGHT_MIN = 1.3, FLIGHT_MAX = 4;  // ...but never shorter nor longer than that (s)
+const TRAIL = 0.55;                    // s, how long the light trails of a flying panel last
+// how far each panel flies up (+) or down (-) on its way, most a third of
+// the way along: they part, some over the street, some down into it
+const ARCS = [0, 900, -650, 1350, -850, 1750];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+
+let look = 'plain';     // where the page is going: 'plain' or 'night'
+let renderer = null;    // the city, made once (prepare)
+let preparing = null;   // its making: a promise of it
+let cityData = null;    // the city, made by the worker (kept: release())
+let visible = null;     // what of a panel the buildings leave seen (city/occlusion.js)
+let running = false;    // the animation loop is on
+let timers = [];
+
+// ------------------------------------------------------------ memory
+
+function remember(value) {
+  try { localStorage.setItem(STORE, value); } catch (e) { /* private mode: not remembered */ }
+}
+function remembered() {
+  try { return localStorage.getItem(STORE); } catch (e) { return null; }
+}
+
+// ------------------------------------------------------------ the city
+
+function cssColor(name) {
+  return getComputedStyle(root).getPropertyValue(name).trim();
+}
+
+// The city's making, once, in the background (a promise; it fails
+// without WebGL2): the city in a worker, the renderer, its shaders (on the
+// side), one hidden frame. The page stays as it is meanwhile.
+function prepare() {
+  if (preparing) return preparing;
+  preparing = (async () => {
+    const palette = {
+      sky: cssColor('--cv-sky'), fog: cssColor('--cv-fog'), cloud: cssColor('--cv-cloud'),
+      moon: cssColor('--cv-moon'), ambient: cssColor('--cv-ambient'), lamp: cssColor('--cv-lamp'),
+      warm: cssColor('--cv-window-warm'), cool: cssColor('--cv-window-cool'),
+      neon: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssColor(`--cv-neon-${i}`)),
+    };
+    // (made once: after a release, the night again only needs a renderer)
+    // the city (in the worker) and the code that draws it, fetched together
+    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas']) preload(`./city/${module}.js`);
+    // (and the worker's: into the browser's cache, all at once; the worker
+    // then finds them there instead of asking for one after the other)
+    for (const module of ['worker', 'prepare', 'generate', 'route', 'math']) preload(`./city/${module}.js`, 'prefetch');
+    const [{ CityRenderer }, made] = await Promise.all([
+      import('./city/renderer.js'),
+      cityData || buildCity({ stops: panels.length, palette, detail: phone ? 0.6 : 1, credits: creditLines() }),
+    ]);
+    cityData = made;
+    const city = cityData;
+    const r = new CityRenderer(canvas, { palette, city, calm: reduceMotion, light: phone });
+    await r.init();
+    await new Promise(requestAnimationFrame);
+    const start = route.at(0);
+    r.warm(pose(start.x, 3000, start.z, start.yaw, -LOOK_DOWN), FOV);
+    // the quality this computer can draw smoothly (renderer.js pickLevel);
+    // even the lowest far too slow (no graphics card: drawn by the
+    // processor), the plain CV only (?night=force: the night anyway, to try)
+    const ms = await r.pickLevel();
+    if (ms > 70 && !new URLSearchParams(location.search).has('night')) {
+      throw new Error(`too slow here (${Math.round(ms)} ms a frame)`);
+    }
+    visible = makeOcclusion(city.solids);
+    renderer = r;
+    return r;
+  })();
+  return preparing;
+}
+
+// a module asked for now, before it is imported (its own imports with it,
+// rather than one after another); rel prefetch: only into the cache
+function preload(path, rel = 'modulepreload') {
+  const href = new URL(path, import.meta.url).href;
+  if (document.querySelector(`link[href="${href}"]`)) return;
+  const link = document.createElement('link');
+  link.rel = rel;
+  link.href = href;
+  document.head.append(link);
+}
+
+// the city, made in a worker; where a module worker can't run (an old
+// browser), here, on the page
+function buildCity(args) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./city/worker.js', import.meta.url), { type: 'module' });
+    // no answer within 10 s (it takes a tenth of that): on the page then
+    const timer = setTimeout(() => { worker.terminate(); reject(new Error('the worker did not answer')); }, 10000);
+    const done = () => { clearTimeout(timer); worker.terminate(); };
+    worker.onmessage = ({ data }) => { done(); if (data.error) reject(new Error(data.error)); else resolve(data); };
+    worker.onerror = (e) => { done(); reject(e); };
+    worker.postMessage(args);
+  }).catch(async (e) => {
+    console.warn('cv: no worker, the city is made on the page:', e.message || e);
+    // (the generator is loaded only then: the worker loads its own)
+    const { makeCity } = await import('./city/prepare.js');
+    return makeCity(args);
+  });
+}
+
+// the billboard's two lines: the footer's copyright, cut after its first
+// sentence ("© 2026 Name." / "All rights reserved."), in capitals
+function creditLines() {
+  const text = (footer?.textContent ?? '').trim().replace(/\s+/g, ' ');
+  const cut = text.search(/\.\s/);
+  const lines = cut > 0 ? [text.slice(0, cut), text.slice(cut + 1)] : [text, ''];
+  return lines.map((l) => l.trim().replace(/\.$/, '').toLocaleUpperCase(root.lang || undefined));
+}
+
+// ------------------------------------------------------------ the layout in the street
+
+// Sizes of the moment: the window, the lens, where each panel hangs and
+// where the camera stops in front of it. Recomputed on resize.
+let view = null;
+
+function layout() {
+  // the window (what .cv fills once it is the street: not the paper's size
+  // before, or the camera would be placed for a page as tall as the CV)
+  const W = root.clientWidth || window.innerWidth;
+  const H = root.clientHeight || window.innerHeight;
+  const focal = H / 2 / Math.tan(FOV / 2);
+  const narrow = W < 760;
+  // a phone (upright or sideways), or a narrow window: each panel fills
+  // the width, centred; one taller than the screen is read in steps, the
+  // camera going down it (below)
+  const compact = narrow || phone;
+  // the part of the window free for a panel: under the site's header,
+  // above the buttons; a panel shows in its middle
+  const top = (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) + 12;
+  const bottom = (controls.hidden ? H : Math.min(H, controls.getBoundingClientRect().top)) - 12;
+  const room = Math.max(0.5 * H, bottom - top);
+  const middle = (top + bottom) / 2 - H / 2;  // px under the window's middle
+  // the sizes of the panels unfolded, with their side panels (cv-measure:
+  // all open at once, nothing moving), to frame them as they will be
+  root.classList.add('cv-measure');
+  const sizes = panels.map((panel) => {
+    const aside = panel.querySelector('.cv-aside');
+    const beside = aside && !narrow;   // on a phone it is inside the panel, at its end
+    return { w: panel.offsetWidth, h: panel.offsetHeight, aw: beside ? aside.offsetWidth + ASIDE_GAP : 0, ah: beside ? aside.offsetHeight : 0 };
+  });
+  root.classList.remove('cv-measure');
+  // what frames a thing of this size: the camera's distance to it (whole
+  // on screen; compact: as wide as the screen, as tall as it is)
+  const fitAll = (groupW, groupH) => focal * Math.max(1.06, groupH / (0.92 * room), groupW / ((narrow ? 0.94 : 0.7) * W));
+  // (compact: 84% of the width, for its lower edge: nearer the camera,
+  // which looks down a little, it shows wider)
+  const frameAt = (groupW, groupH) => (compact ? focal * Math.max(1.06, groupW / (0.84 * W)) : fitAll(groupW, groupH));
+  const stops = panels.map((panel, i) => {
+    const st = route.stops[i];
+    const { w, h, aw, ah } = sizes[i];
+    const side = st.side;   // the panel on this side of the way (1: to its right)
+    // the side panel goes toward the street's middle (cv.css cv-aside-left)
+    panel.classList.toggle('cv-aside-left', side > 0);
+    const groupW = w + aw, groupH = Math.max(h, ah);
+    // far enough to fit in the free part (with room around); never nearer than 1:1
+    const distance = frameAt(groupW, groupH);
+    // where along the way: `distance` ahead of the stop, or, hanging from
+    // a footbridge (route.js hang), where the bridge is, the camera
+    // `distance` before it; its top under the bridge, whatever its height
+    const hang = st.hang;
+    if (!hang !== !panel.querySelector('.cv-hangers')) {
+      if (hang) {
+        const hangers = document.createElement('span');
+        hangers.className = 'cv-hangers';
+        hangers.setAttribute('aria-hidden', 'true');
+        panel.prepend(hangers);
+      } else {
+        panel.querySelector('.cv-hangers').remove();
+      }
+    }
+    // its glow (lit by its sign): an element of its own (placePanels)
+    if (!panel.querySelector('.cv-glow')) {
+      const glow = document.createElement('span');
+      glow.className = 'cv-glow';
+      glow.setAttribute('aria-hidden', 'true');
+      panel.prepend(glow);
+    }
+    const ahead = hang ? hang.ahead : distance;
+    const y = hang ? hang.y - HANGER - h / 2 : st.y;
+    // across the street (from the way's middle, to its right): beside the
+    // way, so the camera flies past it, its outer edge clear of the fronts
+    const lat = side * Math.max(w / 2 + 40, Math.min(w / 2 + 170, st.street.front - 120 - w / 2));
+    const groupLat = lat - side * aw / 2;   // the middle of panel and side panel
+    const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);   // along the way
+    const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);    // to its right
+    const x = st.x + fx * ahead + rx * lat, z = st.z + fz * ahead + rz * lat;
+    // the camera: in front of it, a little toward the street's middle, so
+    // the panel sits off-centre on screen (centred on a phone), but whole
+    // on screen: its edge at least 7% of the width from the side (it is
+    // turned toward the camera: its near edge shows larger)
+    const onScreen = groupW * focal / distance;
+    const shift = compact ? 0 : Math.max(0, Math.min(0.17 * W, W / 2 - onScreen / 2 - 0.07 * W));
+    const camLat = groupLat - side * shift * distance / focal;
+    // a little above it, looking down at it; higher still to show it lower
+    // on screen, in the middle of the free part
+    const camY = y + distance * Math.tan(LOOK_DOWN) + middle * distance / focal;
+    // taller than the free part of the screen (compact): read in steps,
+    // from its top at the top of the free part down to its bottom at its
+    // bottom, each step three quarters of the screen further (camera
+    // places: views, its height on screen lower by `off` px each)
+    const tall = groupH * focal / distance;
+    const reach = tall / 2 - room / 2 + 10;
+    const n = reach > 0 ? Math.ceil(2 * reach / (0.75 * room)) + 1 : 1;
+    const views = Array.from({ length: n }, (_, j) => (n > 1 ? reach - 2 * reach * j / (n - 1) : 0))
+      .map((off) => ({ lat: camLat, y: camY + off * distance / focal }));
+    // turned toward the camera, but not fully: it stays in perspective
+    // (compact: fully, it fills the width: no edge nearer, larger)
+    const yaw = st.yaw + Math.atan2(camLat - lat, distance) * (compact ? 1 : 0.7);
+    const pitch = -LOOK_DOWN * 0.7;
+    return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, s: st.s + ahead - distance, views };
+  });
+  // the credits: the camera in front of the billboard, framing it (with
+  // its frame and its lamps), a little above it like the panels
+  const cr = route.credits;
+  const cd = fitAll(cr.width + 160, cr.height + 300);
+  const camAt = route.at(cr.s - cd);
+  const credits = {
+    s: cr.s - cd,
+    cam: {
+      lat: (cr.x - camAt.x) * Math.cos(camAt.yaw) - (cr.z - camAt.z) * Math.sin(camAt.yaw),
+      y: cr.y + cd * Math.tan(LOOK_DOWN) + middle * cd / focal,
+    },
+  };
+  // the camera's way: its places, one per panel (more for a tall one on a
+  // phone: views), then the credits. Each knows its panel; each panel
+  // its first and last place.
+  const path = [];
+  stops.forEach((st, i) => {
+    st.first = path.length;
+    for (const cam of st.views) path.push({ s: st.s, cam, panel: i });
+    st.last = path.length - 1;
+  });
+  path.push(credits);
+  // leaving a panel under a bridge, the camera rises only once past the bridge
+  stops.forEach((st) => {
+    const next = path[st.last + 1];
+    if (st.hang && next) path[st.last].riseFrom = Math.min(0.6, (st.distance + 700) / (next.s - st.s));
+  });
+  // the scroll: 90% of the window's height from one place to the next
+  const step = 0.9 * H;
+  root.style.setProperty('--cv-scroll', `${(path.length - 1) * step + H}px`);
+  view = { W, H, focal, narrow, compact, stops, path, step };
+  placesChanged = true;   // the panels' shadows are redrawn (placePanels)
+  cv.style.perspective = `${focal}px`;
+  // where a scroll comes to rest: on a panel, if near one (cv.css scroll-snap)
+  // (each where the page is scrolled by i steps: from the page's top)
+  const from = scroller.getBoundingClientRect().top + window.scrollY;
+  scroller.replaceChildren(...path.map((_, i) => {
+    const mark = document.createElement('div');
+    mark.className = 'cv-snap';
+    mark.style.top = `${i * step - from}px`;
+    return mark;
+  }));
+}
+
+// ------------------------------------------------------------ the camera
+
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };  // now and target, -1..1
+let progress = 0;      // along the way: 0 at the first panel, 1 at the second...
+let speed = 0;         // how fast it changes (places a second)
+
+// From one place to the next, the camera moves like a weight on a spring
+// that does not bounce (critically damped): it sets off gently, goes,
+// slows down and stops, never jerks, whatever the scroll does. Slower on
+// a narrow screen (a phone held upright: it sees a narrow slice of the
+// city sideways, where the same turn of the camera sweeps by three times
+// as fast): up to twice as slow.
+const GLIDE = 3.6;     // the spring's rate (1/s) on a wide screen: most of a step in ~1.1 s
+function glide(target, dt) {
+  if (reduceMotion) { progress = target; speed = 0; return; }
+  const narrow = Math.min(2, Math.max(1, 1.6 / (view.W / view.H)));
+  const w = GLIDE / narrow;
+  const x = progress - target, e = Math.exp(-w * dt);
+  progress = target + (x + (speed + w * x) * dt) * e;
+  speed = (speed - w * (speed + w * x) * dt) * e;
+}
+let lastTime = 0;
+
+// The mouse: where it is in the window (or, in free view, in the middle
+// of it: LOOKS box) turns the head that way (fully at the box's edges).
+// Out of the box it eases back to straight ahead, over a band round the
+// box: going for the buttons, the menu or the side panels leaves the
+// camera alone. A finger
+// (a phone): a sideways drag turns the head left and right, and it stays
+// so (a drag up or down steps, or scrolls in free view)
+let pointer = null;   // where the mouse is, -1..1 of the window
+function aimLook() {
+  if (!pointer) return;
+  const { box, band } = lookNow();
+  const fade = (a) => (band > 0 ? 1 - smoothstep(box, box + band, Math.abs(a)) : 1);
+  const f = fade(pointer[0]) * fade(pointer[1]);
+  mouse.tx = Math.max(-1, Math.min(1, pointer[0] / box)) * f;
+  mouse.ty = Math.max(-1, Math.min(1, pointer[1] / box)) * f;
+}
+let drag = null;
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType === 'mouse') {
+    pointer = [(event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1];
+    aimLook();
+  } else if (drag && event.pointerId === drag.id) {
+    mouse.tx = Math.max(-1, Math.min(1, drag.from - 2.4 * (event.clientX - drag.x) / window.innerWidth));
+  }
+}, { passive: true });
+window.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'mouse') drag = { id: event.pointerId, x: event.clientX, from: mouse.tx };
+}, { passive: true });
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drag = null; }, { passive: true });
+document.addEventListener('mouseleave', () => { mouse.tx = 0; mouse.ty = 0; });
+
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// At the lift-off the panels' places are worked out again, from their size
+// as panels (layout): the camera's place in front of the first one moves a
+// little. It must not jump (the city and the panels with it): it starts
+// from where it was and glides there, CAM_SHIFT s, while the panels fly.
+const CAM_SHIFT = 1.6;
+let camShift = null;   // { lat, y, start }: what it still has to go
+
+// the camera's pose for a place along the way, with the mouse's sway
+function cameraPose(p, t) {
+  const last = view.path.length - 1;
+  const i = Math.min(last, Math.max(0, Math.floor(p)));
+  const j = Math.min(last, i + 1);
+  const f = Math.min(1, Math.max(0, p - i));
+  const a = view.path[i], b = view.path[j];
+  // along the way, from one stop to the next; across it, the camera moves
+  // over in the middle of the move, so it passes beside the panel it leaves;
+  // up or down to the next panel's height
+  const base = route.at(lerp(a.s, b.s, f));
+  let lat = lerp(a.cam.lat, b.cam.lat, smoothstep(0.15, 0.85, f));
+  let y = lerp(a.cam.y, b.cam.y, smoothstep(a.riseFrom ?? 0, 1, f));
+  // just after the lift-off: from where it was, gliding to its place
+  if (camShift) {
+    const k = smoothstep(0, 1, (t - camShift.start) / CAM_SHIFT);
+    if (k >= 1) camShift = null;
+    else { lat += camShift.lat * (1 - k); y += camShift.y * (1 - k); }
+  }
+  const rx = Math.cos(base.yaw), rz = -Math.sin(base.yaw);
+  let x = base.x + rx * lat, z = base.z + rz * lat;
+  // it looks a little ahead along the way, so it turns into a corner
+  // before reaching it, smoothly
+  const ahead = route.at(lerp(a.s, b.s, f) + 900);
+  let yaw = Math.atan2(-(ahead.x - base.x), -(ahead.z - base.z)), pitch = -LOOK_DOWN;
+  if (!reduceMotion) {
+    // The mouse turns the camera's head, as one looks around: toward the
+    // right when it goes right, down when it goes down. The camera slides
+    // a little the same way too, so the near things pass in front of the
+    // far ones (that shows the depth). A slow drift as well, so the scene
+    // breathes without a mouse.
+    const dx = mouse.x + Math.sin(t * 0.21) * 0.05;
+    const dy = mouse.y + Math.sin(t * 0.17 + 1) * 0.04;
+    const look = lookNow();
+    x += rx * dx * look.slide;
+    z += rz * dx * look.slide;
+    y -= dy * look.slide / 2;
+    yaw -= dx * look.yaw;
+    pitch -= dy * look.pitch;
+  }
+  return { matrix: pose(x, y, z, yaw, pitch), yaw, pitch };
+}
+
+// CSS wants the same matrices with y pointing down (the screen's way)
+function cssCamera(m) {
+  const v = Array.from(m, (n) => (Math.abs(n) < 1e-10 ? 0 : n));
+  v[1] = -v[1]; v[5] = -v[5]; v[9] = -v[9]; v[13] = -v[13];
+  return `matrix3d(${v.join(',')})`;
+}
+// (a panel hangs from the middle of its top edge: it unfolds downward)
+function cssObject(m) {
+  const v = Array.from(m, (n) => (Math.abs(n) < 1e-10 ? 0 : n));
+  v[4] = -v[4]; v[5] = -v[5]; v[6] = -v[6]; v[7] = -v[7];
+  return `translate(-50%, 0) matrix3d(${v.join(',')})`;
+}
+
+// ------------------------------------------------------------ the panels' flight
+
+// for each panel: where it starts (on the page) and when, or null: in place
+let flights = [];
+
+// the pose where a panel looks exactly as on the flat page: in front of
+// the camera at the focal distance, the middle of its top edge where it
+// was on screen
+function pagePose(rect, cam) {
+  const cx = rect.left + rect.width / 2, cy = rect.top;
+  const m = multiply(cam.matrix, translation(cx - view.W / 2, view.H / 2 - cy, -view.focal));
+  return { x: m[12], y: m[13], z: m[14], yaw: cam.yaw, pitch: cam.pitch };
+}
+
+
+// The camera's rail: where the camera passes at a place s along the way
+// (across the way: lat; its height: y), the same as cameraPose between its
+// places. Flying panels follow it: it goes down the streets, round their
+// corners, under the bridges, never through a building.
+function railAt(s) {
+  const path = view.path;
+  let j = 0;
+  while (j < path.length - 2 && path[j + 1].s < s) j++;
+  const a = path[j], b = path[Math.min(j + 1, path.length - 1)];
+  const f = b.s > a.s ? Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s))) : 0;
+  return {
+    lat: lerp(a.cam.lat, b.cam.lat, smoothstep(0.15, 0.85, f)),
+    y: lerp(a.cam.y, b.cam.y, smoothstep(a.riseFrom ?? 0, 1, f)),
+  };
+}
+
+// a point of the world seen from the rail at s: { along, lat, up } (and back)
+function toRail(s, p) {
+  const base = route.at(s), rail = railAt(s);
+  const dx = p[0] - base.x, dz = p[2] - base.z;
+  const c = Math.cos(base.yaw), n = Math.sin(base.yaw);
+  return { along: -n * dx - c * dz, lat: c * dx - n * dz - rail.lat, up: p[1] - rail.y };
+}
+function fromRail(s, o) {
+  const base = route.at(s), rail = railAt(s);
+  const c = Math.cos(base.yaw), n = Math.sin(base.yaw);
+  const lat = rail.lat + o.lat;
+  return { x: base.x - n * o.along + c * lat, y: rail.y + o.up, z: base.z - c * o.along - n * lat, yaw: base.yaw };
+}
+
+// A panel's flight: from where it was on the page (in front of the
+// camera) to its place, along the rail, at a steady speed (only its first
+// and last moments eased). On the way it keeps an offset from the rail,
+// which goes from where it started to where it ends: it rises early from
+// below the page, and keeps within the street's width.
+function makeFlight(i, from, start) {
+  const st = view.stops[i];
+  const still = pose(st.x, st.y, st.z, st.yaw, st.pitch);
+  const top = multiply(still, translation(0, st.h / 2, 0));
+  const s0 = view.path[0].s + toRail(view.path[0].s, [from.x, from.y, from.z]).along;
+  const s1 = st.s + st.distance;
+  const o0 = toRail(s0, [from.x, from.y, from.z]);
+  const o1 = toRail(s1, [top[12], top[13], top[14]]);
+  const duration = Math.min(FLIGHT_MAX, Math.max(FLIGHT_MIN, 0.6 + Math.abs(s1 - s0) / SPEED));
+  return {
+    start, duration, s0, s1, o0, o1, w: st.w, arc: ARCS[i % ARCS.length] * (i < ARCS.length ? 1 : 0.5),
+    yaw0: from.yaw - route.at(s0).yaw, yaw1: st.yaw - route.at(s1).yaw,
+    pitch0: from.pitch, pitch1: st.pitch,
+    trail: [],   // the places it went through lately (its light trails)
+  };
+}
+
+// steady, but for a soft start and a soft stop
+const steady = (k) => {
+  const e = 0.1;   // the share eased at each end
+  if (k < e) return k * k / (2 * e * (1 - e));
+  if (k > 1 - e) return 1 - (1 - k) * (1 - k) / (2 * e * (1 - e));
+  return (k - e / 2) / (1 - e);
+};
+
+// the pose of panel i now (of the middle of its top edge): in flight, or
+// in place; `still`: the pose of its middle in place (its shadow);
+// `flying`: on its way
+function panelPose(i, t) {
+  const s = view.stops[i];
+  const still = pose(s.x, s.y, s.z, s.yaw, s.pitch);
+  const flight = flights[i];
+  if (!flight) {
+    return { matrix: multiply(still, translation(0, s.h / 2, 0)), arrived: 1, still, flying: false };
+  }
+  const k = Math.min(1, Math.max(0, (t - flight.start) / flight.duration));
+  const along = lerp(flight.s0, flight.s1, steady(k));
+  const rise = smoothstep(0, 0.35, k);              // up from below the page, early
+  const turn = smoothstep(0, 1, k);
+  const o = {
+    along: lerp(flight.o0.along, flight.o1.along, turn),
+    lat: lerp(flight.o0.lat, flight.o1.lat, turn),
+    // (and its own arc, up or down: none at its two ends)
+    up: lerp(flight.o0.up, flight.o1.up, rise) + flight.arc * 6.75 * k * (1 - k) * (1 - k),
+  };
+  // within the street (its fronts 1000 or more from its middle), soon after it starts
+  const rail = railAt(along);
+  const room = Math.max(0, 940 - flight.w / 2);
+  const inside = Math.min(room, Math.max(-room, rail.lat + o.lat)) - rail.lat;
+  o.lat = lerp(o.lat, inside, smoothstep(0, 0.2, k) * (1 - smoothstep(0.85, 1, k)));
+  const p = fromRail(along, o);
+  const yaw = p.yaw + lerp(flight.yaw0, flight.yaw1, turn);
+  const pitch = lerp(flight.pitch0, flight.pitch1, turn);
+  if (k >= 1) flights[i] = null;
+  return { matrix: pose(p.x, p.y, p.z, yaw, pitch), arrived: k, still, flying: k < 1, flight, travelled: Math.abs(along - flight.s0) };
+}
+
+// ------------------------------------------------------------ the loop
+
+// A panel's style, written only when it changes: a custom property (the
+// colour of its lit edge...) set on a panel restyles all it holds, so
+// setting the same value every frame would cost for nothing.
+function setStyle(panel, name, value) {
+  const memo = panel.cvStyle || (panel.cvStyle = {});
+  if (memo[name] === value) return;
+  memo[name] = value;
+  if (name.startsWith('--')) panel.style.setProperty(name, value);
+  else panel.style[name] = value;
+}
+
+let exposure = 0, exposureTarget = 0;
+let placesChanged = true;   // the panels' resting places changed since their shadows were drawn
+let finale = 0;   // how much the credits are on
+let nextGlitch = 0;
+const startTime = performance.now() / 1000;
+const clock = () => performance.now() / 1000 - startTime;
+
+function frame() {
+  if (!running) return;
+  const t = clock();
+  // Settled (the camera at rest, nothing flying, the mouse still for 2 s):
+  // every other frame only, 30 a second at most on a 60 Hz screen (the
+  // signs and the cars move slowly; the battery thanks it). Anything moves:
+  // every frame again.
+  const settled = view && Math.abs(window.scrollY / view.step - progress) < 0.002 && Math.abs(speed) < 0.01 && !flights.some(Boolean)
+    && t - lastMove > 2 && Math.abs(mouse.tx - mouse.x) < 0.002 && look === 'night';
+  if (settled && !(skipped = !skipped)) { requestAnimationFrame(frame); return; }
+  const dt = Math.min(0.25, Math.max(0, t - lastTime));
+  lastTime = t;
+  const work = performance.now();
+
+  // the camera glides after the scroll (glide) and the mouse
+  const target = view.step ? Math.min(view.path.length - 1, window.scrollY / view.step) : 0;
+  glide(target, dt);
+  mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt * 3));
+  mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt * 3));
+  // the city's light: comes up slowly, goes quickly (back to plain)
+  const fade = reduceMotion ? 30 : exposureTarget < exposure ? 6 : 1.6;
+  exposure += (exposureTarget - exposure) * (1 - Math.exp(-dt * fade));
+
+  // the rare glitch: a quarter of a second, every 9 to 18 s
+  let glitch = 0;
+  if (root.classList.contains('cv-glitch') && !reduceMotion) {
+    if (t > nextGlitch + 0.25) nextGlitch = t + 9 + Math.random() * 9;
+    if (t >= nextGlitch) glitch = 1 - (t - nextGlitch) / 0.25;
+  }
+
+  // the credits boot when the camera is nearly there (in a second and a
+  // half), and go off quickly when it leaves
+  const atEnd = progress > view.path.length - 1.35 ? 1 : 0;
+  finale = reduceMotion ? atEnd : Math.max(0, Math.min(1, finale + (atEnd ? dt / 1.5 : -dt / 0.3)));
+  renderer.setFinale(finale);
+
+  const cam = cameraPose(progress, t);
+  renderer.setCamera(cam.matrix, FOV);
+  placePanels(cam, t);
+  showWhere();
+
+  const panelsMs = performance.now() - work;
+  // (settled: the time between frames says nothing of the work: not counted)
+  renderer.render(t, { exposure, glitch, adapt: !settled });
+  if (debug) showDebug(t, panelsMs);
+  // the graphics card gave up: plain, and no button (it would fail again)
+  if (renderer.lost) { goPlain(); stop(); toggle.hidden = true; return; }
+  // back to plain, the city faded out: its memory freed (release)
+  if (look === 'plain' && exposure < 0.01) { stop(); release(); return; }
+  requestAnimationFrame(frame);
+}
+
+let skipped = false;     // settled: this frame was skipped (frame)
+let lastMove = 0;        // when the mouse or a finger last moved (clock)
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove']) {
+  window.addEventListener(type, () => { lastMove = clock(); }, { passive: true });
+}
+
+// Back to plain, the city no longer shown: the graphics card's memory is
+// freed (a quarter of a gigabyte on a big screen). The city's data stays:
+// the night again makes a new renderer, on a new canvas, from it.
+function release() {
+  if (!renderer) return;
+  renderer.dispose();
+  renderer = null;
+  preparing = null;
+  const fresh = canvas.cloneNode(false);
+  canvas.replaceWith(fresh);
+  canvas = fresh;
+}
+
+// ?debug: what each frame costs, in a corner (renderer.js stats)
+const debug = new URLSearchParams(location.search).has('debug');
+// (and, for a look from the browser's console: cvDebug)
+if (debug) window.cvDebug = { view: () => view, flights: () => flights, camShift: () => camShift, railAt: (s) => railAt(s), progress: () => progress, pose: (i) => panelPose(i, clock()), camera: () => cameraPose(progress, clock()) };
+let debugBox = null, debugNext = 0, debugLast = 0, debugFrames = 0;
+function showDebug(t, panelsMs) {
+  debugFrames++;
+  if (t < debugNext) return;
+  if (!debugBox) {
+    debugBox = document.createElement('pre');
+    debugBox.style.cssText = 'position:fixed;left:8px;top:70px;z-index:20;margin:0;padding:6px 8px;font:11px/1.4 monospace;color:#cfe;background:rgba(0,0,0,.7);pointer-events:none';
+    document.body.append(debugBox);
+  }
+  const s = renderer.stats;
+  const fps = debugFrames / Math.max(0.001, t - debugLast);
+  debugBox.textContent = [
+    `${fps.toFixed(0)} fps (frames drawn)`,
+    `render (cpu) ${s.cpu.toFixed(1)} ms   gpu ${s.gpu === null ? 'n/a' : s.gpu.toFixed(1) + ' ms'}`,
+    `panels ${panelsMs.toFixed(1)} ms`,
+    `level ${s.level}   ${renderer.width}x${renderer.height}`,
+    `runs ${s.runs}   boxes ${s.boxes}`,
+  ].join('\n');
+  debugNext = t + 0.25;
+  debugLast = t;
+  debugFrames = 0;
+}
+
+// The panels where the camera sees them now (and their shadows, their lit
+// edge). Called by each frame, and at once when they leave the page, so
+// that no frame shows them before they are in place.
+function placePanels(cam, t) {
+  if (root.classList.contains('cv-3d')) {
+    // the camera of the CSS scene: the inverse of the camera's pose
+    const viewM = invertPose(cam.matrix);
+    camera.style.transform = `translateZ(${view.focal}px) ${cssCamera(viewM)} translate(${view.W / 2}px, ${view.H / 2}px)`;
+    const forShadows = [], lights = [], lines = [];
+    panels.forEach((panel, i) => {
+      const p = panelPose(i, t);
+      const st = view.stops[i];
+      const m = p.matrix;
+      const depth = viewM[2] * m[12] + viewM[6] * m[13] + viewM[10] * m[14] + viewM[14];
+      // the next ones, further down the street, dimmer: the one in front
+      // reads best; one the camera is passing fades away; behind the
+      // camera, or about to be passed, or hidden by the buildings: none.
+      // (Hidden by its opacity only: a screen reader still reads it, the
+      // Tab key still reaches it, and that flies the camera to it.)
+      const own = st.distance;  // its distance at its stop
+      const far = Math.max(0.3, Math.min(1, 1 - (-depth - own - 600) / 3500));
+      // (flying: never; it leaves the page nearer than its place, and must
+      // not fade for that)
+      const near = p.flying ? 1 : smoothstep(0.3 * own, 0.75 * own, -depth);
+      panel.style.transform = cssObject(m);
+      // what the buildings in front of it hide (flying too: one that flies
+      // round a corner goes behind the buildings there)
+      // (not in the first moments of its flight, its first CLEAR units
+      // down the street: it leaves the page whole, as it was there; after
+      // that the buildings hide it, when it turns a corner behind them)
+      const seen = depth <= -150 && (p.flying && p.travelled < CLEAR ? clear(panel) : clip(panel, i, p, cam));
+      setStyle(panel, 'opacity', seen ? (far * near).toFixed(2) : '0');
+      setStyle(panel, 'pointerEvents', seen ? '' : 'none');
+      // flying: it glitches (cv.css); landed: a flash, once
+      panel.classList.toggle('is-flying', p.flying && p.arrived > 0.03);
+      if (p.flight && !p.flying) {
+        panel.classList.add('is-landing');
+        setTimeout(() => panel.classList.remove('is-landing'), 700);
+      }
+      // arrived in front of it: it unfolds, its side panel drops down;
+      // left behind (or, flown in, not the one in front): it folds back
+      const off = progress < st.first ? st.first - progress : progress > st.last ? progress - st.last : 0;
+      if (off < 0.12 && p.arrived >= 1) panel.classList.add('is-open', 'is-here');
+      else {
+        if (off > 0.3) panel.classList.remove('is-here');
+        if (off > 0.6 && p.arrived >= 1) panel.classList.remove('is-open');
+      }
+      forShadows.push({ matrix: p.still, width: st.w, height: st.h, glow: p.arrived });
+      // its own light: with it while it flies
+      const mid = [m[12] - m[4] * st.h / 2, m[13] - m[5] * st.h / 2, m[14] - m[6] * st.h / 2];
+      lights.push({ level: p.arrived, flying: p.flying, pos: p.flying ? [mid[0] + m[8] * 120, mid[1], mid[2] + m[10] * 120] : null });
+      trailsOf(i, p, mid, t, lines);
+      // its edge lit by the sign next to it, flickering with it (on its
+      // own element, cv-glow: only its opacity changes, nothing else of
+      // the panel is redrawn)
+      const g = renderer.heroGlow(i);
+      if (g) {
+        // which side of the panel the sign is on, seen from the front
+        const fromLeft = (g.pos[0] - st.x) * Math.cos(st.yaw) - (g.pos[2] - st.z) * Math.sin(st.yaw) < 0;
+        setStyle(panel, '--lit', g.color.map((c) => Math.round(c * 255)).join(','));
+        setStyle(panel, '--lit-x', fromLeft ? '-1' : '1');
+        setStyle(panel, '--lit-dir', fromLeft ? '90deg' : '270deg');
+        const glow = panel.cvGlow || (panel.cvGlow = panel.querySelector('.cv-glow'));
+        if (glow) setStyle(glow, 'opacity', (g.level * p.arrived).toFixed(2));
+      }
+    });
+    // their shadows (in their resting places) are redrawn only when those
+    // change; their own lights; the light trails of those flying
+    if (placesChanged) { renderer.setPanels(forShadows); placesChanged = false; }
+    renderer.setPanelGlow(lights);
+    renderer.setTrails(lines);
+  }
+}
+
+// The light trails of panel i: two lines of light behind its two edges,
+// where it went in the last TRAIL seconds, fading (a cyan one, a pink
+// one); they fade away after it lands. Adds them to `lines` (renderer.js
+// setTrails).
+const trails = [];
+const TRAIL_COLORS = [[0.16, 0.76, 0.87], [1, 0.24, 0.55]];
+function trailsOf(i, p, mid, t, lines) {
+  const list = trails[i] || (trails[i] = []);
+  if (p.flying && !(list.length && t - list[list.length - 1].t < 1 / 60)) {
+    const m = p.matrix, w = view.stops[i].w / 2;
+    list.push({ t, a: [mid[0] - m[0] * w, mid[1] - m[1] * w, mid[2] - m[2] * w], b: [mid[0] + m[0] * w, mid[1] + m[1] * w, mid[2] + m[2] * w] });
+  }
+  while (list.length && t - list[0].t > TRAIL) list.shift();
+  for (let k = 1; k < list.length; k++) {
+    const fade = 1 - (t - list[k].t) / TRAIL;
+    const strength = 6 * fade * fade;
+    for (const [side, color] of [['a', TRAIL_COLORS[0]], ['b', TRAIL_COLORS[1]]]) {
+      lines.push([...list[k - 1][side], ...list[k][side], ...color, strength]);
+    }
+  }
+}
+
+// not clipped at all
+const CLEAR = 600;
+function clear(panel) {
+  setStyle(panel, 'clipPath', '');
+  return true;
+}
+
+// Clips panel i to what the buildings leave seen of it (and of its side
+// panel, its hangers, its glow round it). Returns false: none of it is seen.
+function clip(panel, i, p, cam) {
+  let value = '';
+  {
+    const s = view.stops[i];
+    const m = p.matrix, c = cam.matrix;
+    const M = 60;   // round it: its glow
+    const left = s.side > 0 && s.aw ? s.aw : 0, right = s.side <= 0 ? s.aw : 0;
+    value = visible([c[12], c[13], c[14]], {
+      origin: [m[12], m[13], m[14]], right: [m[0], m[1], m[2]], up: [m[4], m[5], m[6]], normal: [m[8], m[9], m[10]],
+      width: s.w, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
+    }) ?? '';
+  }
+  const hidden = value === 'hidden';
+  setStyle(panel, 'clipPath', hidden ? '' : value);
+  return !hidden;
+}
+
+// which panel is in front: "2 / 6" between the ‹ › buttons
+let shown = -1;
+function showWhere() {
+  if (!root.classList.contains('cv-3d')) return;
+  const at = Math.min(view.path.length - 1, Math.round(progress));
+  // at the credits: the button back to the start shows (cv.css cv-at-end)
+  root.classList.toggle('cv-at-end', at >= view.path.length - 1);
+  const i = view.path[at].panel ?? panels.length - 1;
+  if (i === shown) return;
+  shown = i;
+  where.textContent = `${i + 1} / ${panels.length}`;
+}
+
+function start() {
+  if (running) return;
+  running = true;
+  lastTime = clock();
+  requestAnimationFrame(frame);
+}
+function stop() { running = false; }
+
+// ------------------------------------------------------------ plain <-> night
+
+function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+async function goNight() {
+  clearTimers();
+  look = 'night';
+  updateButton();
+  try {
+    await prepare();
+  } catch (e) {
+    // no WebGL2, or the graphics card refused: the plain CV stays
+    console.warn('cv: no night look:', e.message);
+    toggle.hidden = true;
+    look = 'plain';
+    return;
+  }
+  if (look !== 'night') return;   // plain chosen meanwhile
+  layout();
+  progress = 0;
+  speed = 0;
+  finale = 0;
+  const instant = reduceMotion;
+  renderer.setCamera(cameraPose(0, clock()).matrix, FOV);
+  start();
+
+  // 1. the paper fades, the city appears behind it; the sections turn into
+  // panels where they are (cv.css), their side panels tuck away (from
+  // their height to none: set, then 0 at the next frame)
+  root.classList.remove('cv-quick');
+  root.classList.add('cv-night');
+  exposureTarget = 0.55;
+  // the quality is not judged while the page changes (its frames are slow)
+  renderer.holdUntil = clock() + 7;
+  if (!instant && window.innerWidth >= 760) {
+    const asides = [...document.querySelectorAll('.cv-aside')];
+    asides.forEach((aside) => { aside.style.maxHeight = `${aside.offsetHeight}px`; });
+    requestAnimationFrame(() => {
+      root.classList.add('cv-tuck');
+      asides.forEach((aside) => { aside.style.maxHeight = '0px'; });
+    });
+  }
+  // 2. the panels lift off the page, as they are there (and the city lights up as they fly)
+  later(instant ? 0 : 1700, liftOff);
+  // 3. the glitches, the first one a few seconds later
+  later(instant ? 0 : 7000, () => {
+    nextGlitch = clock() + 3;
+    root.classList.add('cv-glitch');
+  });
+}
+
+// Each panel leaves the page from where it is on screen (wherever the page
+// is scrolled), unfolded as it is there; all in one frame: nothing jumps.
+// First its change into a panel on the page must be over (it is, but for
+// a very slow computer): it leaves exactly as it looks.
+async function liftOff() {
+  // (its own changes and those inside it, its side panel tucking away;
+  // not the endless ones)
+  const changing = panels.flatMap((panel) => (panel.getAnimations ? panel.getAnimations({ subtree: true }) : []))
+    .filter((a) => a.effect?.getTiming().iterations !== Infinity);
+  await Promise.all(changing.map((a) => a.finished.catch(() => {})));
+  if (look !== 'night' || root.classList.contains('cv-3d')) return;
+  const t = clock();
+  const before = view.path[0].cam;   // where the camera is (the layout of the page)
+  const rects = panels.map((panel) => panel.getBoundingClientRect());
+  // their text keeps its width (content-box: the width of the text)
+  const widths = panels.map((panel) => getComputedStyle(panel).width);
+  panels.forEach((panel, i) => {
+    panel.style.width = widths[i];
+    panel.classList.add('is-open');
+  });
+  root.classList.remove('cv-tuck');
+  document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
+  root.classList.add('cv-3d');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  progress = 0;
+  layout();
+  // the camera stays where it was, for now (camShift)
+  const after = view.path[0].cam;
+  camShift = reduceMotion ? null : { lat: before.lat - after.lat, y: before.y - after.y, start: t };
+  const cam = cameraPose(0, t);
+  flights = panels.map((_, i) => (reduceMotion ? null : makeFlight(i, pagePose(rects[i], cam), t + i * 0.12)));
+  shown = -1;
+  // the city's lights power on now, in a wave along the way, as the panels
+  // fly by (generate.js powerDelay): they seem to switch it on
+  renderer.powerOn(t);
+  // in place now, before the browser draws: no jump
+  placePanels(cam, t);
+  showWhere();
+  exposureTarget = 1;
+}
+
+function goPlain() {
+  clearTimers();
+  look = 'plain';
+  updateButton();
+  exposureTarget = 0;
+  if (!root.classList.contains('cv-3d')) {
+    // the sections never left the page: just bring the paper back
+    root.classList.add('cv-quick');
+    root.classList.remove('cv-night', 'cv-glitch', 'cv-tuck');
+    document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
+    return;
+  }
+  // the panels fade out, then the page comes back flat
+  root.classList.add('cv-leaving');
+  later(reduceMotion ? 0 : 420, () => {
+    root.classList.add('cv-quick');
+    root.classList.remove('cv-3d', 'cv-night', 'cv-glitch', 'cv-leaving', 'cv-at-end');
+    flights = [];
+    camera.style.transform = '';
+    cv.style.perspective = '';
+    scroller.replaceChildren();
+    setFree(false);
+    panels.forEach((panel) => {
+      panel.classList.remove('is-open', 'is-here', 'is-flying', 'is-landing', 'cv-aside-left');
+      panel.style.pointerEvents = '';
+      panel.style.transform = '';
+      panel.style.width = '';
+      panel.style.visibility = '';
+      panel.style.opacity = '';
+      panel.style.clipPath = '';
+      panel.cvStyle = {};
+      panel.querySelector('.cv-hangers')?.remove();
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+}
+
+function updateButton() {
+  toggle.textContent = look === 'night' ? toggle.dataset.plain : toggle.dataset.night;
+}
+
+// ------------------------------------------------------------ events
+
+toggle.addEventListener('click', () => {
+  if (look === 'night') goPlain(); else goNight();
+  remember(look);
+});
+document.querySelector('.cv-print').addEventListener('click', () => window.print());
+
+// From one place to the next, one at a time: the camera always rests at a
+// panel (or the credits), never between two (Jira WEB-3, phase 3). A turn
+// of the wheel, a swipe, a key, a button: one step. Counted from where the
+// page is scrolled, or from where a step is taking it (aim: quick presses
+// add up). The scroll bar still works: it comes to rest on a place
+// (cv.css scroll-snap).
+let aim = null;
+function step(by) {
+  if (!root.classList.contains('cv-3d') || !view) return;
+  go((aim ?? Math.round(window.scrollY / view.step)) + by);
+}
+function go(i) {
+  aim = Math.max(0, Math.min(view.path.length - 1, i));
+  window.scrollTo({ top: aim * view.step, behavior: reduceMotion ? 'instant' : 'smooth' });
+}
+window.addEventListener('scrollend', () => { aim = null; }, { passive: true });
+
+// The wheel: its events are taken (no scrolling by them), and a turn makes
+// one step. A trackpad sends a stream of them, still coming for a second
+// after the fingers left (its momentum): after a step, the stream must
+// stop (QUIET) before the next turn counts.
+const QUIET = 0.22;   // s without a wheel event: the turn is over
+let wheelSum = 0, wheelLast = 0, wheelSpent = false;
+window.addEventListener('wheel', (event) => {
+  // (ctrl + wheel: the browser's zoom; free view: the wheel scrolls)
+  if (!root.classList.contains('cv-3d') || event.ctrlKey || free) return;
+  event.preventDefault();
+  const now = performance.now() / 1000;
+  if (now - wheelLast > QUIET) { wheelSum = 0; wheelSpent = false; }
+  wheelLast = now;
+  if (wheelSpent) return;
+  wheelSum += event.deltaY * (event.deltaMode === 1 ? 30 : event.deltaMode === 2 ? 600 : 1);
+  if (Math.abs(wheelSum) > 40) {
+    step(Math.sign(wheelSum));
+    wheelSpent = true;
+  }
+}, { passive: false });
+
+// A finger: a swipe up or down makes one step (the page itself does not
+// scroll: cv.css touch-action); sideways, it turns the head (above)
+let swipe = null;
+window.addEventListener('touchstart', (event) => {
+  if (event.touches.length === 1 && !event.target.closest?.('.cv-controls')) swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+}, { passive: true });
+window.addEventListener('touchend', (event) => {
+  if (!swipe || !root.classList.contains('cv-3d') || free) return;
+  const t = event.changedTouches[0];
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dy) > 40 && Math.abs(dy) > 1.5 * Math.abs(dx)) step(dy < 0 ? 1 : -1);
+}, { passive: true });
+
+document.querySelector('.cv-prev').addEventListener('click', () => step(-1));
+document.querySelector('.cv-next').addEventListener('click', () => step(1));
+// at the end, back to the start: the camera flies back along the way
+restart.addEventListener('click', () => go(0));
+// Free view (cv.css cv-free-view): the mouse looks around widely, and the
+// wheel, a finger or the scroll bar move the camera freely, stopping
+// anywhere between two places (the keys and ‹ › still step). Back to
+// guided: to the nearest place.
+const freeButton = document.querySelector('.cv-freeview');
+function setFree(on) {
+  free = on;
+  root.classList.toggle('cv-free-view', on);
+  freeButton.setAttribute('aria-pressed', String(on));
+  aimLook();
+  if (!on && view && root.classList.contains('cv-3d')) go(Math.round(window.scrollY / view.step));
+}
+freeButton.addEventListener('click', () => setFree(!free));
+window.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
+  if (event.key === ' ' && event.target.closest?.('button, a')) return;   // (there it presses the button)
+  if (!root.classList.contains('cv-3d') || !view) return;
+  const by = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': event.shiftKey ? -1 : 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[event.key];
+  if (by) { event.preventDefault(); step(by); }
+  else if (event.key === 'Home') { event.preventDefault(); go(0); }
+  else if (event.key === 'End') { event.preventDefault(); go(view.path.length - 1); }
+});
+
+let resizeTimer;
+// (a phone's toolbar, hiding as the page scrolls, changes the window's
+// height by a little: ignored, or the city would be laid out again
+// mid-scroll and the camera jump)
+let lastSize = [window.innerWidth, window.innerHeight];
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const [w, h] = lastSize;
+    if (window.innerWidth === w && Math.abs(window.innerHeight - h) < 0.2 * h) return;
+    lastSize = [window.innerWidth, window.innerHeight];
+    if (!renderer) return;
+    renderer.resize();
+    if (look === 'night') layout();
+  }, 120);
+});
+
+// a click on a panel (not on one of its links), or tabbing to a link in
+// it, flies to that panel
+function flyTo(target) {
+  if (!root.classList.contains('cv-3d') || !view) return;
+  const i = panels.findIndex((panel) => panel.contains(target));
+  if (i >= 0) window.scrollTo({ top: view.stops[i].first * view.step });
+}
+cv.addEventListener('focusin', (event) => flyTo(event.target));
+cv.addEventListener('click', (event) => { if (!event.target.closest('a')) flyTo(event.target); });
+
+// ------------------------------------------------------------ start
+
+// the page loaded, and a quiet moment (the plain CV first)
+function afterLoad() {
+  const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+  return loaded.then(() => new Promise((resolve) => (window.requestIdleCallback || setTimeout)(resolve, { timeout: 500 })));
+}
+
+controls.hidden = false;
+// WebGL2 at all? Without it there is only the plain CV: no night button.
+const probe = document.createElement('canvas').getContext('webgl2');
+if (!probe) {
+  toggle.hidden = true;
+} else {
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  // the night comes by itself, unless the visitor chose plain last time
+  // or asks for less motion (then only the button brings it): the city is
+  // made now, in the background, and the night comes when it is ready (at
+  // the earliest 2.2 s after the page). Otherwise it is made when the
+  // pointer comes to the button (or the keyboard), so a click finds it
+  // ready.
+  // (a slow connection, or the visitor saving data: no night by itself
+  // either, nothing more downloaded unless the button is pressed)
+  const net = navigator.connection;
+  const slowNet = !!net && (net.saveData || /(^|-)2g$/.test(net.effectiveType || ''));
+  if (!reduceMotion && !slowNet && remembered() !== 'plain') {
+    look = 'night';  // the button offers "Plain version" from the start
+    const opened = performance.now();
+    afterLoad().then(prepare).then(
+      () => { if (look === 'night') later(Math.max(0, 2200 - (performance.now() - opened)), goNight); },
+      () => goNight(),   // it says why, and hides the button
+    );
+  } else {
+    for (const type of ['pointerenter', 'focus']) toggle.addEventListener(type, () => { prepare().catch(() => {}); }, { once: true });
+  }
+}
+updateButton();

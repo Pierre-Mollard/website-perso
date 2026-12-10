@@ -1,0 +1,203 @@
+{#
+  The CV page (/cv/): content/cv.toml (cv = that file, texts in the page's
+  language; cv.projects = the apps and projects it names).
+
+  Two looks for the same HTML (static/css/cv.css, static/js/cv.js):
+    plain  a normal CV, ink on paper. What a visitor without JavaScript
+           (or WebGL), a printer or a recruiter gets.
+    night  the paper fades, a 3D city lights up behind (static/js/city/),
+           and each section lifts off the page to hang in the city as a
+           panel; scrolling flies through the streets from one to the next.
+           On arrival a panel unfolds: its details (.cv-more) open one by
+           one after a loading line (.cv-load, --k: their order), and its
+           side panel (.cv-aside), if any, drops down beside it.
+           The button goes back to plain.
+#}
+{% extends "base.html" %}
+{% block head %}
+<link rel="stylesheet" href="/css/cv.css">
+{# a "module": a script that can load others (static/js/city/*.js); deferred by itself #}
+<script type="module" src="/js/cv.js"></script>
+{# the small modules it imports, asked for at once rather than one after
+   another; the city's renderer and generator only come after the page
+   (cv.js prepare: the plain CV loads first, on a slow connection too) #}
+{% for module in ['math', 'route', 'occlusion'] %}
+<link rel="modulepreload" href="/js/city/{{ module }}.js">
+{% endfor %}
+{% endblock %}
+{% block content %}
+
+{# the night: the 3D city, drawn by static/js/city/renderer.js. Decoration
+   only: hidden from screen readers. #}
+<div class="cv-scene" aria-hidden="true"><canvas class="cv-gl"></canvas></div>
+
+<article class="cv">
+  {# in the night look, the "camera" of the 3D scene: the sections are
+     placed in it by cv.js; in the plain look, it changes nothing #}
+  <div class="cv-camera">
+  {% if cv.draft | default(false) %}<p class="badge badge-draft cv-draft">{{ t.projects.draft }}</p>{% endif %}
+
+  {# each .cv-section is one panel of the night look #}
+  <section class="cv-section cv-intro">
+  <header class="cv-head">
+    <img class="cv-photo" src="/images/me.jpg" alt="" width="112" height="112">
+    <div>
+      {# data-text: the copies the glitch slices are made of (cv.css) #}
+      <h1 class="cv-name" data-text="{{ site.author }}">{{ site.author }}</h1>
+      <p class="cv-role">{{ cv.role }}</p>
+      <ul class="cv-contact">
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/></svg>
+          {{ cv.city }}
+        </li>
+        {% for link in contact.links %}
+        <li>
+          {% if link.url.startswith('mailto:') %}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>
+          {% elif 'github.com' in link.url %}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
+          {% else %}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+          {% endif %}
+          <a href="{{ link.url }}"{% if not link.url.startswith('mailto:') %} target="_blank" rel="noopener"{% endif %}>{{ link.text }}</a>
+        </li>
+        {% endfor %}
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>
+          <a href="{{ url('/') }}">{{ site.url | replace('https://', '') }}</a>
+        </li>
+      </ul>
+    </div>
+  </header>
+
+  <p class="cv-summary">{{ cv.summary }}</p>
+  {% if cv.now %}
+  <aside class="cv-aside">
+    <span class="cv-load" aria-hidden="true"></span>
+    <h3>{{ cv.now.title }}</h3>
+    <dl>
+      {% for line in cv.now.lines %}<dt>{{ line.label }}</dt><dd>{{ line.text }}</dd>{% endfor %}
+    </dl>
+  </aside>
+  {% endif %}
+  </section>
+
+  <section class="cv-section">
+    <h2 class="cv-heading"><span class="cv-index">01</span>{{ cv.headings.experience }}</h2>
+    {% for job in cv.experience %}
+    <div class="cv-item" style="--k: {{ loop.index0 }}">
+      <div class="cv-item-head">
+        <h3>{{ job.role }} <span class="cv-at">· {{ job.company }}</span></h3>
+        <p class="cv-meta">{{ job.dates }} · {{ job.place }}</p>
+      </div>
+      <span class="cv-load" aria-hidden="true"></span>
+      <div class="cv-more"><div>
+        <ul>
+          {% for point in job.points %}<li>{{ point }}</li>{% endfor %}
+        </ul>
+        {% if job.stack %}<p class="cv-chips">{% for item in job.stack %}<span>{{ item }}</span>{% endfor %}</p>{% endif %}
+      </div></div>
+    </div>
+    {% endfor %}
+    {% set stack = [] %}{% for job in cv.experience %}{% for item in job.stack | default([]) %}{% if item not in stack %}{% set _ = stack.append(item) %}{% endif %}{% endfor %}{% endfor %}
+    {% if stack %}
+    <aside class="cv-aside">
+      <span class="cv-load" aria-hidden="true"></span>
+      <h3>{{ cv.asides.stack }}</h3>
+      <p class="cv-chips">{% for item in stack %}<span>{{ item }}</span>{% endfor %}</p>
+    </aside>
+    {% endif %}
+  </section>
+
+  <section class="cv-section">
+    <h2 class="cv-heading"><span class="cv-index">02</span>{{ cv.headings.projects }}</h2>
+    <ul class="cv-projects">
+      {% for entry in cv.projects %}
+      {% set data = text(entry.data) %}
+      {# an app's page is /<slug>/<slug>/, a project's /<slug>/ #}
+      {% set is_app = 'store_url' in entry.data %}
+      <li style="--k: {{ loop.index0 }}">
+        <a href="{{ url(entry.base ~ entry.slug ~ '/' if is_app else entry.base) }}">{{ entry.name }}</a>
+        <span class="cv-load" aria-hidden="true"></span>
+        <div class="cv-more"><div>
+          <span class="cv-meta">{{ data.subtitle }}</span>
+          <span class="cv-tags">{{ (['Flutter', 'Android'] if is_app else data.tags) | join(' · ') }}</span>
+        </div></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% set tags = [] %}{% for entry in cv.projects %}{% for tag in (['Flutter', 'Android'] if 'store_url' in entry.data else text(entry.data).tags) %}{% if tag not in tags %}{% set _ = tags.append(tag) %}{% endif %}{% endfor %}{% endfor %}
+    <aside class="cv-aside">
+      <span class="cv-load" aria-hidden="true"></span>
+      <h3>{{ cv.asides.numbers }}</h3>
+      <p class="cv-big"><strong>{{ cv.projects | length }}</strong> {{ cv.asides.projects }}</p>
+      <p class="cv-big"><strong>{{ tags | length }}</strong> {{ cv.asides.technologies }}</p>
+    </aside>
+  </section>
+
+  <section class="cv-section">
+    <h2 class="cv-heading"><span class="cv-index">03</span>{{ cv.headings.skills }}</h2>
+    <dl class="cv-skills">
+      {% for group in cv.skills %}
+      <dt>{{ group.group }}</dt>
+      <dd class="cv-more" style="--k: {{ loop.index0 }}"><div>{{ group['items'] | join(' · ') }}</div></dd>
+      {% endfor %}
+    </dl>
+    {% if cv.learning %}
+    <aside class="cv-aside">
+      <span class="cv-load" aria-hidden="true"></span>
+      <h3>{{ cv.asides.learning }}</h3>
+      <ul>{% for item in cv.learning %}<li>{{ item }}</li>{% endfor %}</ul>
+    </aside>
+    {% endif %}
+  </section>
+
+  <section class="cv-section">
+    <h2 class="cv-heading"><span class="cv-index">04</span>{{ cv.headings.education }}</h2>
+    {% for school in cv.education %}
+    <div class="cv-item" style="--k: {{ loop.index0 }}">
+      <div class="cv-item-head">
+        <h3>{{ school.degree }}</h3>
+      </div>
+      <span class="cv-load" aria-hidden="true"></span>
+      <div class="cv-more"><div>
+        <p class="cv-meta"><span class="cv-at">{{ school.school }}</span> · {{ school.dates }}</p>
+      </div></div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="cv-section">
+    <h2 class="cv-heading"><span class="cv-index">05</span>{{ cv.headings.languages }}</h2>
+    <dl class="cv-skills">
+      {% for l in cv.languages %}
+      <dt>{{ l.name }}</dt>
+      <dd class="cv-more" style="--k: {{ loop.index0 }}"><div>
+        {{ l.level }}
+        {% if l.meter is defined %}<span class="cv-meter" style="--m: {{ l.meter / 5 }}" aria-hidden="true"></span>{% endif %}
+      </div></dd>
+      {% endfor %}
+    </dl>
+  </section>
+  </div>
+</article>
+{# night only: the height to scroll through, from one panel to the next #}
+<div class="cv-scroll" aria-hidden="true"></div>
+
+{# the buttons, always in the corner; hidden until cv.js runs (without
+   JavaScript there is only the plain CV, and the browser's own print) #}
+<div class="cv-controls" hidden>
+  {# night only: from one section to the next (cv.js); arrow keys too #}
+  <div class="cv-steps">
+    <button type="button" class="cv-prev" aria-label="{{ cv.previous }}" title="{{ cv.previous }}">‹</button>
+    <span class="cv-where" aria-live="polite"></span>
+    <button type="button" class="cv-next" aria-label="{{ cv.next }}" title="{{ cv.next }}">›</button>
+    {# look around freely, scroll anywhere (cv.js setFree) #}
+    <button type="button" class="cv-freeview" aria-pressed="false" aria-label="{{ cv.free }}">◎<span> {{ cv.free }}</span></button>
+  </div>
+  {# night only, at the end (the credits): back to the first panel #}
+  <button type="button" class="cv-restart" aria-label="{{ cv.restart }}">↺<span> {{ cv.restart }}</span></button>
+  <button type="button" class="cv-toggle" data-plain="{{ cv.plain }}" data-night="{{ cv.night }}">{{ cv.plain }}</button>
+  <button type="button" class="cv-print">{{ cv.print }}</button>
+</div>
+{% endblock %}

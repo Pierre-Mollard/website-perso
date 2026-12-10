@@ -1,0 +1,1025 @@
+/*
+  The shaders of the city: programs in GLSL (a C-like language) that run on
+  the graphics card, for every corner (vertex shaders) and every pixel
+  (fragment shaders) of what is drawn. renderer.js compiles them, with a
+  few #defines put on top (gl.js program()): MAX_LIGHTS, HEROES, LAMP_ROWS.
+
+  Colours are computed in "linear light" and can be much brighter than
+  white (HDR: a neon tube is 10 times white). The last step (COMPOSITE)
+  brings them back to what a screen can show, the way a camera would: the
+  brightest parts burn to white and glow around (bloom).
+*/
+
+// ---------------------------------------------------------------- shared
+
+const COMMON = `
+precision highp float;
+precision highp int;
+
+float hash11(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453123); }
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+// smooth random values, and several layers of them ("fractal" noise)
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i), b = hash21(i + vec2(1, 0)), c = hash21(i + vec2(0, 1)), d = hash21(i + vec2(1, 1));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * noise2(p); p = p * 2.03 + 17.0; a *= 0.5; }
+  return s;
+}
+`;
+
+// The lights of the moment (renderer.js picks the MAX_LIGHTS that matter
+// most around the camera), and the fog they glow in.
+const LIGHTS = `
+uniform vec4 uLightPos[MAX_LIGHTS];   // x, y, z, range
+uniform vec4 uLightColor[MAX_LIGHTS]; // colour x power (x its state), shadow tile (-1: none)
+uniform vec4 uLightDir[MAX_LIGHTS];   // direction, cos of the cone's half angle (-2: all round)
+uniform int uLightCount;
+uniform vec3 uCamPos;
+uniform vec3 uFog;       // density at the ground, 1 / height where it thins out, glow strength
+uniform vec3 uFogColor;
+uniform vec3 uHaze;      // the far haze: where it starts, where it is thickest, how thick then
+
+// how much fog between the camera and a point t away along rd: the fog
+// thins with height (exponentially), so this is its exact integral
+float opticalDepth(vec3 ro, vec3 rd, float t) {
+  float k = uFog.x * exp(-uFog.y * ro.y);
+  float b = uFog.y * rd.y;
+  if (abs(b) < 1e-6) return k * t;
+  return k * (1.0 - exp(-b * t)) / b;
+}
+
+// the glow of each light in the fog along the view ray: light falls off
+// as 1 / distance², whose integral along a line is an arctangent. Only
+// the FOG_LIGHTS strongest (they come first: renderer.js pickLights): the
+// others' glow hardly shows, and this runs for every pixel.
+const int FOG_LIGHTS = 8;
+vec3 inscatter(vec3 ro, vec3 rd, float t) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < FOG_LIGHTS; i++) {
+    if (i >= uLightCount || i >= MAX_LIGHTS) break;
+    vec3 d = uLightPos[i].xyz - ro;
+    float tc = dot(d, rd);
+    float h = sqrt(max(dot(d, d) - tc * tc, 900.0));
+    float along = (atan((t - tc) / h) + atan(tc / h)) / h;
+    float density = uFog.x * exp(-uFog.y * uLightPos[i].y);
+    float fade = exp(-uFog.x * 0.6 * clamp(tc, 0.0, t));
+    sum += uLightColor[i].rgb * (along * density * fade);
+  }
+  return sum * uFog.z;
+}
+
+// how much the far haze hides at a distance t: nothing near, then the
+// city fades into it, out to where it ends
+float haze(float t) { return uHaze.z * smoothstep(uHaze.x, uHaze.y, t); }
+
+vec3 applyFog(vec3 color, vec3 p) {
+  vec3 v = p - uCamPos;
+  float t = length(v);
+  vec3 rd = v / t;
+  float transmit = exp(-opticalDepth(uCamPos, rd, t));
+  vec3 c = color * transmit + uFogColor * (1.0 - transmit) + inscatter(uCamPos, rd, t);
+  return mix(c, uFogColor * 1.25, haze(t));
+}
+`;
+
+// ---------------------------------------------------------------- the city
+
+// Each box of the city (generate.js): stretched and moved by its instance
+// data. Also used for the shadow maps (uShadowPass: what doesn't cast a
+// shadow is moved out of view) and for the depth pre-pass.
+export const SCENE_VS = `
+${COMMON}
+layout(location = 0) in vec3 aLocal;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec4 iA;
+layout(location = 3) in vec4 iB;
+layout(location = 4) in vec4 iC;
+layout(location = 5) in vec4 iD;
+uniform mat4 uViewProj;
+uniform float uTime;
+uniform bool uShadowPass;
+out vec3 vWorld;
+out vec3 vLocal;
+flat out vec3 vNormal;
+flat out vec4 vA;
+flat out vec4 vB;
+flat out vec4 vC;
+flat out vec4 vD;
+
+void main() {
+  float kind = iA.w;
+  vec3 p;
+  vec3 n = aNormal;
+  if (kind == 6.0) {
+    // a CV panel (shadows only): turned by its yaw around its middle
+    vec3 q = aLocal * iB.xyz;
+    float c = cos(iD.x), s = sin(iD.x);
+    p = iA.xyz + vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z);
+  } else {
+    p = iA.xyz + aLocal * iB.xyz;
+    if (kind == 5.0) {
+      // a car: moves along x (iD.x = 0) or z (1), back to start at the end
+      // of its run; an elevator's cab (2): up then down its shaft
+      if (iD.x > 1.5) {
+        p.y += abs(mod(uTime * iD.y + iD.w, 2.0 * iD.z) - iD.z);
+      } else {
+        float off = mod(uTime * iD.y + iD.w, iD.z) - iD.z * 0.5;
+        if (iD.x < 0.5) p.x += off; else p.z += off;
+      }
+    }
+  }
+  vWorld = p;
+  vLocal = aLocal;
+  vNormal = n;
+  vA = iA; vB = iB; vC = iC; vD = iD;
+  gl_Position = uViewProj * vec4(p, 1.0);
+  // lights, signs, screens and flying cars cast no shadow (a sign would hide its own light)
+  if (uShadowPass && (kind == 2.0 || kind == 3.0 || kind == 5.0 || kind == 7.0)) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+}
+`;
+
+// depth only (shadow maps, pre-pass): no colour
+export const DEPTH_FS = `
+precision highp float;
+out vec4 outColor;
+void main() { outColor = vec4(0.0); }
+`;
+
+export const SCENE_FS = `
+${COMMON}
+precision highp sampler2DShadow;
+${LIGHTS}
+in vec3 vWorld;
+in vec3 vLocal;
+flat in vec3 vNormal;
+flat in vec4 vA;
+flat in vec4 vB;
+flat in vec4 vC;
+flat in vec4 vD;
+uniform float uTime;
+uniform mat4 uSpotVP[HEROES];
+uniform sampler2DShadow uSpotShadow;
+uniform vec2 uSpotTiles;
+uniform mat4 uMoonVP;
+uniform sampler2DShadow uMoonShadow;
+uniform vec3 uMoonDir;
+uniform vec3 uMoonColor;
+uniform vec3 uAmbient;
+uniform vec3 uWindowWarm;
+uniform vec3 uWindowCool;
+uniform sampler2D uAtlas;
+uniform sampler2D uStates;
+uniform float uCheap;     // 1: the cheaper look of the lowest quality levels (renderer.js LEVELS)
+uniform float uEncode;
+uniform vec3 uZenith;     // the sky overhead (glass mirrors it)
+uniform vec4 uLampRow[LAMP_ROWS];   // the rows of street lamps (generate.js lampRow): along z (0) or x (1), their line across, the first's place, the step
+uniform vec2 uLampCount[LAMP_ROWS]; // how many in the row, the first's state
+uniform int uLampRows;
+uniform vec2 uLampHead;   // the lamps' height, the reach of their light
+uniform vec3 uLampColor;  // their colour x power
+out vec4 outColor;
+
+// the state of a sign, a lamp... (renderer.js): 0 off .. 1 on; index 0: always on
+float stateOf(float index) {
+  if (index < 0.5) return 1.0;
+  int k = int(index + 0.5);
+  return texelFetch(uStates, ivec2(k % 256, k / 256), 0).r;
+}
+
+// Shadows: the depth seen from the light, stored in a texture beforehand;
+// a point farther than that is in the shadow. 4 samples, each already
+// smoothed by the graphics card, soften the edge (1 at the lowest levels).
+float shadowLookup(sampler2DShadow map, vec2 uv, float depth, vec2 spread) {
+  if (uCheap > 0.5) return texture(map, vec3(uv, depth));
+  float s = texture(map, vec3(uv + vec2(-0.6, -0.6) * spread, depth));
+  s += texture(map, vec3(uv + vec2(0.6, -0.6) * spread, depth));
+  s += texture(map, vec3(uv + vec2(-0.6, 0.6) * spread, depth));
+  s += texture(map, vec3(uv + vec2(0.6, 0.6) * spread, depth));
+  return s * 0.25;
+}
+
+float spotShadow(int tile, vec3 p, vec3 n) {
+  vec4 c = uSpotVP[tile] * vec4(p + n * 5.0, 1.0);
+  if (c.w <= 0.0) return 0.0;
+  vec3 q = c.xyz / c.w * 0.5 + 0.5;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0) return 1.0;
+  int cols = int(uSpotTiles.x);
+  vec2 origin = vec2(float(tile % cols), float(tile / cols));
+  vec2 uv = (origin + clamp(q.xy, 0.002, 0.998)) / uSpotTiles;
+  return shadowLookup(uSpotShadow, uv, q.z - 0.0004, 1.2 / vec2(textureSize(uSpotShadow, 0)));
+}
+
+float moonShadow(vec3 p, vec3 n) {
+  vec4 c = uMoonVP * vec4(p + n * 8.0, 1.0);
+  vec3 q = c.xyz * 0.5 + 0.5;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return shadowLookup(uMoonShadow, q.xy, q.z - 0.0008, 1.0 / vec2(textureSize(uMoonShadow, 0)));
+}
+
+// The light one light sends from a surface to the camera. pos, color (x
+// its power), dir (where it points; w: the cos of its cone's half angle,
+// -2: all round), range, tile (its shadow map, -1: none). spec, gloss: how
+// shiny (wet streets, glass); wet: the long reflections of lights in a
+// wet street; r, across: the view mirrored, and sideways to it.
+vec3 lightOne(vec3 p, vec3 n, vec3 v, vec3 r, vec3 across, vec3 albedo, float spec, float gloss, float wet,
+              vec3 pos, vec3 color, vec4 dir, float range, float tile) {
+  vec3 l = pos - p;
+  float d2 = dot(l, l);
+  if (d2 > range * range) return vec3(0.0);
+  float d = sqrt(d2);
+  l /= d;
+  float window = clamp(1.0 - pow(d / range, 4.0), 0.0, 1.0);
+  float att = window * window / (d2 + 3600.0);
+  if (dir.w > -1.5) att *= smoothstep(dir.w, dir.w + 0.3, dot(-l, dir.xyz));
+  if (att <= 0.0) return vec3(0.0);
+  if (tile >= 0.0) att *= spotShadow(int(tile), p, n);
+  vec3 radiance = color * att;
+  float ndl = max(dot(n, l), 0.0);
+  vec3 h = normalize(l + v);
+  float highlight = pow(max(dot(n, h), 0.0), gloss) * spec * (gloss + 8.0) * 0.04;
+  vec3 c = radiance * (albedo + highlight) * ndl;
+  if (wet > 0.0) {
+    // a wet street mirrors each light as a streak stretched toward the
+    // camera: narrow sideways, long up and down
+    vec3 off = l - r;
+    float side = dot(off, across);
+    float streak = exp(-side * side / (0.0012 + 0.006 * (1.0 - wet)) - off.y * off.y / 0.09);
+    c += radiance * streak * wet * 9.0;
+  }
+  return c;
+}
+
+vec3 acrossOf(vec3 r) {
+  return normalize(cross(vec3(0.0, 1.0, 0.0), normalize(vec3(r.x, 0.0, r.z) + vec3(1e-4, 0.0, 0.0))));
+}
+
+// The light a surface sends to the camera: a little of the sky everywhere
+// (darker near the ground: corners and streets get less), the moon, and
+// each light of the moment.
+vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float wet) {
+  float ao = mix(0.35, 1.0, smoothstep(0.0, 600.0, p.y));
+  vec3 color = albedo * uAmbient * (0.65 + 0.35 * n.y) * ao;
+  float moon = max(dot(n, uMoonDir), 0.0);
+  if (moon > 0.0) color += albedo * uMoonColor * moon * moonShadow(p, n);
+
+  vec3 r = reflect(-v, n);
+  vec3 across = acrossOf(r);
+  for (int i = 0; i < MAX_LIGHTS; i++) {
+    if (i >= uLightCount) break;
+    color += lightOne(p, n, v, r, across, albedo, spec, gloss, wet,
+                      uLightPos[i].xyz, uLightColor[i].rgb, uLightDir[i], uLightPos[i].w, uLightColor[i].w);
+  }
+  return color;
+}
+
+// The street lamps' light on the streets of the way: the lamps are in
+// rows, so the few near a point are found from where it is along the row.
+// All of them light the street, as far as it can be seen (they aren't
+// among the lights of the moment); each with its state, so a broken one
+// flickers here too.
+vec3 lampLight(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float wet) {
+  vec3 r = reflect(-v, n);
+  vec3 across = acrossOf(r);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < LAMP_ROWS; i++) {
+    if (i >= uLampRows) break;
+    vec4 row = uLampRow[i];
+    bool alongX = row.x > 0.5;
+    if (abs((alongX ? p.z : p.x) - row.y) > uLampHead.y) continue;
+    float k0 = floor(((alongX ? p.x : p.z) - row.z) / row.w);
+    for (int j = -1; j <= 2; j++) {
+      float k = k0 + float(j);
+      if (k < 0.0 || k >= uLampCount[i].x) continue;
+      float level = stateOf(uLampCount[i].y + k);
+      if (level < 0.01) continue;
+      float a = row.z + k * row.w;
+      vec3 pos = alongX ? vec3(a, uLampHead.x, row.y) : vec3(row.y, uLampHead.x, a);
+      sum += lightOne(p, n, v, r, across, albedo, spec, gloss, wet, pos, uLampColor * level, vec4(0.0, -1.0, 0.0, 0.35), uLampHead.y, -1.0);
+    }
+  }
+  return sum;
+}
+
+// the sky mirrored in a direction r (glass): below the horizon, the haze
+vec3 skyReflect(vec3 r) {
+  vec3 sky = mix(uFogColor * 1.4, uZenith, smoothstep(0.0, 0.6, max(r.y, 0.0)));
+  return mix(uFogColor * 0.6, sky, smoothstep(-0.12, 0.06, r.y));
+}
+
+// The room behind a lit window, seen through it ("interior mapping"): a
+// box as big as the window's cell (size: its width and height), depth
+// deep, lit by light. f: where in the cell (0..1); rd: the view's
+// direction in the room (x along the front, y up, z into the building).
+// Its ceiling lit, brightest under a lamp in the middle; its back wall,
+// furniture against it, a poster in some; its floor dim.
+vec3 room(vec2 f, vec3 rd, vec2 size, float depth, vec3 light, float rnd) {
+  vec3 box = vec3(size, depth);
+  vec3 o = vec3(f * size, 0.0);
+  vec3 dist = mix(o, box - o, step(0.0, rd));
+  vec3 tt = dist / max(abs(rd), vec3(1e-4));
+  float t = min(tt.x, min(tt.y, tt.z));
+  vec3 h = clamp((o + rd * t) / box, 0.0, 1.0);
+  vec3 c;
+  if (t == tt.z) {
+    float col = floor(h.x * 3.0);
+    float furniture = step(h.y, 0.22 + 0.2 * hash11(col + rnd * 13.0)) * step(0.35, hash11(col * 1.7 + rnd * 7.0));
+    float poster = step(abs(h.x - 0.3 - 0.4 * rnd), 0.12) * step(abs(h.y - 0.6), 0.12) * step(0.5, rnd);
+    c = light * (0.6 + 0.2 * rnd) * (1.0 - 0.8 * furniture) * (1.0 + 0.6 * poster);
+  } else if (t == tt.y) {
+    c = rd.y > 0.0 ? light * (1.1 + 0.8 * smoothstep(0.3, 0.0, length(h.xz - vec2(0.5, 0.45))))
+                   : light * 0.2;
+  } else {
+    c = light * 0.42;
+  }
+  return c * mix(1.0, 0.55, h.z);
+}
+
+// ---- the kinds of boxes (generate.js KIND)
+
+vec3 building(vec3 p, vec3 n, vec3 v) {
+  vec3 albedo = vC.rgb;
+  float style = mod(vC.w, 8.0);   // generate.js facade(): 0 grid .. 6 glass tower
+  float shopCode = floor(vC.w / 8.0);   // its face with shops (generate.js mass)
+  float floorH = vD.x, colW = vD.y, lit = vD.z, warmth = vD.w;
+  vec3 emit = vec3(0.0);
+  float spec = 0.03, gloss = 12.0;
+
+  if (n.y > 0.5) {
+    // a roof: gravel in patches, the seams of its membrane
+    vec2 seam = abs(fract(p.xz / 240.0) - 0.5);
+    albedo *= (0.75 + 0.5 * noise2(p.xz / 70.0)) * (0.85 + 0.3 * noise2(p.xz / 900.0 + 3.0)) * (1.0 - 0.25 * step(0.48, max(seam.x, seam.y)));
+  } else if (n.y < -0.5) {
+    albedo *= 0.4;
+  } else {
+    // a front: u along it, floors up it
+    float u = abs(n.x) > 0.5 ? p.z * sign(n.x) : -p.x * sign(n.z);
+    float face = abs(n.x) > 0.5 ? (n.x > 0.0 ? 1.0 : 2.0) : (n.z > 0.0 ? 3.0 : 4.0);
+    float seed = vB.w + face * 17.0;
+    vec2 g = vec2(u / colW, p.y / floorH);
+    vec2 cell = floor(g);
+    vec2 f = fract(g);
+    // weathering: darker streaks running down
+    albedo *= 0.7 + 0.6 * noise2(vec2(u / 260.0 + seed, p.y / 1400.0));
+
+    bool tower = style > 5.5;
+    float glass;
+    vec2 key = cell;  // what is lit together
+    if (style < 0.5 || (style > 3.5 && style < 4.5)) glass = step(0.17, f.x) * step(f.x, 0.83) * step(0.24, f.y) * step(f.y, 0.86);
+    else if (style < 1.5) glass = step(0.1, f.y) * step(f.y, 0.94);          // bands of glass
+    else if (style < 2.5) glass = step(0.44, f.x) * step(f.x, 0.56) * step(0.18, f.y) * step(f.y, 0.82);  // slits
+    else if (style < 3.5) {
+      // strips of light up the front, lit in runs of a dozen floors
+      glass = step(0.42, f.x) * step(f.x, 0.58);
+      key = vec2(cell.x, floor(cell.y / 12.0));
+    }
+    else if (style < 5.5) glass = step(0.25, f.x) * step(f.x, 0.75) * step(0.32, f.y) * step(f.y, 0.8);  // small, dense
+    else glass = step(0.035, f.x) * step(0.05, f.y);  // a glass tower: all glass, thin mullions
+    glass *= step(220.0, p.y);  // no windows at street level (doors, walls)
+
+    // which windows are lit: some at random, and whole floors (offices)
+    float rc = hash21(key + seed);
+    float rf = hash21(vec2(cell.y, seed * 3.1));
+    float isLit = min(1.0, step(rc, lit) + step(0.93, rf) * step(rc, 0.8) * step(style, 2.5));
+    float tone = hash21(cell + seed + 7.0);
+    vec3 inside = mix(uWindowWarm, uWindowCool, clamp(warmth + (tone - 0.5) * 0.5, 0.0, 1.0));
+    if (style > 2.5 && style < 3.5) inside = mix(uWindowCool, vec3(0.6, 0.9, 1.0), tone) * 1.8;
+    if (style > 3.5 && style < 4.5) {
+      // lit in neon colours: magenta, cyan, amber or violet, one per building
+      float pickT = floor(hash11(seed) * 4.0);
+      vec3 neonTint = pickT < 1.0 ? vec3(1.0, 0.3, 0.7) : pickT < 2.0 ? vec3(0.3, 0.9, 1.0) : pickT < 3.0 ? vec3(1.0, 0.6, 0.25) : vec3(0.65, 0.45, 1.0);
+      inside = mix(neonTint, inside, 0.3 + 0.3 * tone);
+    }
+    float bright = mix(0.2, 0.9, hash21(cell + seed + 3.0));
+    float blind = step(hash21(cell + seed + 11.0), 0.3) * step(f.y, mix(0.35, 0.7, tone));
+    vec3 window = inside * bright * (0.65 + 0.55 * f.y) * (1.0 - 0.8 * blind);
+
+    // far away a window is smaller than a pixel: draw the average instead,
+    // or the front would shimmer when the camera moves
+    vec2 fw = fwidth(g);
+    float detail = 1.0 - smoothstep(0.3, 0.75, max(fw.x, fw.y));
+    // near enough, a lit window shows the room behind it (not the slits
+    // and strips: no room behind those)
+    // (not at the lowest quality levels: a light, a glow, no room)
+    if (uCheap < 0.5 && detail > 0.01 && isLit * glass > 0.5 && (style < 1.5 || style > 3.5)) {
+      vec3 tangent = abs(n.x) > 0.5 ? vec3(0.0, 0.0, sign(n.x)) : vec3(-sign(n.z), 0.0, 0.0);
+      vec3 rd = vec3(-dot(v, tangent), -v.y, dot(v, n));
+      window = room(f, rd, vec2(colW, floorH), colW * 1.4, inside * bright, rc) * (1.0 - 0.8 * blind);
+    }
+    if (tower) window *= 0.55;  // seen through tinted glass
+    // a television's blue light in a few
+    if (hash21(cell + seed + 23.0) > 0.988) window = vec3(0.4, 0.6, 1.1) * (0.5 + 0.7 * hash11(floor(uTime * 5.0) + rc * 91.0));
+
+    float share = style < 0.5 ? 0.4 : style < 1.5 ? 0.84 : style < 2.5 ? 0.08 : style < 3.5 ? 0.3 : style < 4.5 ? 0.4 : style < 5.5 ? 0.25 : 0.9;
+    vec3 average = (style > 2.5 && style < 4.5 ? inside : mix(uWindowWarm, uWindowCool, warmth)) * 0.6 * lit * share * step(220.0, p.y) * (tower ? 0.55 : 1.0);
+    emit = mix(average, isLit * window * glass, detail);
+
+    // glass mirrors the sky, more at a grazing view: a glass tower most
+    float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    float mirror = tower ? 1.0 : (style > 0.5 && style < 1.5) ? 0.6 : 0.3;
+    emit += skyReflect(reflect(-v, n)) * fresnel * mirror * mix(share, glass, detail) * step(220.0, p.y);
+
+    float g2 = glass * detail;
+    albedo = mix(albedo, albedo * 0.3, g2);
+    spec = tower ? 1.0 : mix(0.03, 0.6, g2);
+    gloss = tower ? 220.0 : mix(12.0, 160.0, g2);
+    // a ledge at each floor (a balcony on the dense blocks)
+    if (!tower) albedo *= 1.0 + (style > 4.5 ? 1.4 : 0.7) * (1.0 - step(style > 4.5 ? 0.12 : 0.06, f.y)) * detail;
+    // an air conditioner under some windows, on the homes
+    if (style < 0.5 || (style > 4.5 && style < 5.5)) {
+      float ac = step(0.7, f.x) * step(f.x, 0.92) * step(0.03, f.y) * step(f.y, 0.19) * step(hash21(cell + seed + 31.0), 0.35);
+      albedo = mix(albedo, vec3(0.1, 0.1, 0.105), ac * detail);
+    }
+
+    // shop windows on the ground floor of its face on a street
+    bool shopFace = shopCode < 0.5 ? false : shopCode < 1.5 ? n.x < -0.5 : shopCode < 2.5 ? n.x > 0.5 : shopCode < 3.5 ? n.z < -0.5 : n.z > 0.5;
+    if (shopFace && p.y < 250.0) {
+      float shop = step(25.0, p.y) * step(p.y, 235.0);
+      float alongShops = abs(n.x) > 0.5 ? p.z : p.x;
+      float unit = floor(alongShops / 430.0);
+      float fz = fract(alongShops / 430.0);
+      float frame = step(0.04, fz) * step(fz, 0.96);
+      float open = step(hash21(vec2(unit, seed)), 0.62);
+      vec3 shopLight = mix(uWindowWarm, uWindowCool, hash21(vec2(unit, seed + 5.0))) * 2.2;
+      emit = shop * frame * open * shopLight * (0.55 + 0.45 * smoothstep(25.0, 235.0, p.y));
+      // closed: a ribbed shutter
+      vec3 shutter = vec3(0.05) * (0.6 + 0.4 * step(0.5, fract(p.y / 14.0)));
+      albedo = mix(albedo, shutter, shop * frame * (1.0 - open));
+      spec = mix(spec, 0.6, shop * frame * open);
+      gloss = mix(gloss, 200.0, shop * frame * open);
+    }
+  }
+  return shade(p, n, v, albedo, spec, gloss, 0.0) + emit;
+}
+
+vec3 groundColor(vec3 p, vec3 n, vec3 v) {
+  float type = vD.x;  // 0: a road along z, 1: pavement, 2: a road along x, 3: the rest, 4: a square
+  vec3 albedo = vC.rgb;
+  float wet = 0.0;
+  if (n.y > 0.5) {
+    float puddle = smoothstep(0.5, 0.6, fbm(p.xz / 520.0 + vB.w));
+    if (type < 0.5 || (type > 1.5 && type < 2.5)) {
+      albedo *= 0.7 + 0.6 * noise2(p.xz / 35.0);
+      // paint: the dashed middle line, the edges, on a wide road the lines
+      // between the lanes, and zebra crossings near the ends of a piece
+      bool alongZ = type < 0.5;
+      float halfRoad = vD.y;  // half the road's width
+      float along = alongZ ? p.z : p.x;
+      float across = alongZ ? p.x - vA.x : p.z - vA.z;
+      float paint = step(abs(across), 9.0) * step(0.5, fract(along / 380.0));
+      paint = max(paint, step(abs(abs(across) - halfRoad + 40.0), 7.0));
+      if (halfRoad > 500.0) paint = max(paint, step(abs(abs(across) - halfRoad * 0.375), 6.0) * step(0.55, fract(along / 300.0)));
+      if (alongZ) {
+        float toEnd = min(vA.z + vB.z * 0.5 - p.z, p.z - (vA.z - vB.z * 0.5));
+        paint = max(paint, step(60.0, toEnd) * step(toEnd, 300.0) * step(0.5, fract(p.x / 100.0)) * step(abs(across), halfRoad - 60.0));
+      }
+      paint *= 0.55 + 0.45 * noise2(p.xz / 18.0);  // worn
+      albedo = mix(albedo, vec3(0.3), paint);
+      wet = mix(0.4, 1.0, puddle) * (1.0 - 0.6 * paint);
+    } else if (type < 1.5) {
+      vec2 slab = fract(p.xz / 130.0);
+      float joint = min(1.0, step(slab.x, 0.03) + step(slab.y, 0.03));
+      albedo *= (1.0 - 0.5 * joint) * (0.8 + 0.4 * hash21(floor(p.xz / 130.0)));
+      wet = mix(0.2, 0.85, puddle);
+    } else if (type > 3.5) {
+      // a square: big slabs, wet
+      vec2 slab = fract(p.xz / 260.0);
+      float joint = min(1.0, step(slab.x, 0.02) + step(slab.y, 0.02));
+      albedo *= (1.0 - 0.4 * joint) * (0.85 + 0.3 * hash21(floor(p.xz / 260.0)));
+      wet = mix(0.45, 0.95, puddle);
+    } else {
+      albedo *= 0.8 + 0.4 * noise2(p.xz / 300.0);
+      wet = 0.15 + 0.5 * puddle;
+    }
+    albedo *= mix(1.0, 0.5, wet);  // wet ground is darker...
+  }
+  vec3 color = shade(p, n, v, albedo, mix(0.05, 1.0, wet), mix(16.0, 400.0, wet), wet);
+  if (type < 2.5 || type > 3.5) color += lampLight(p, n, v, albedo, mix(0.05, 1.0, wet), mix(16.0, 400.0, wet), wet);
+  // ...and mirrors the sky's haze
+  float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  return color + uFogColor * wet * (0.12 + 0.8 * fresnel);
+}
+
+vec3 signColor(vec3 p, vec3 n, vec3 v) {
+  bool thinZ = vB.z < vB.x;  // a blade (seen along z) or flat on a front (seen along x)
+  bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
+  float state = stateOf(vB.w);
+  if (!face) return shade(p, n, v, vec3(0.03), 0.3, 40.0, 0.0);
+  // where on its word: read left to right from whichever side it's seen
+  float u = thinZ ? (n.z > 0.0 ? vLocal.x + 0.5 : 0.5 - vLocal.x)
+                  : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
+  vec2 uv = vD.xy + vec2(u, 1.0 - vLocal.y) * vD.zw;
+  vec3 t = texture(uAtlas, uv).rgb;
+  vec3 c = vC.rgb;
+  float strength = abs(vC.w);
+  // the core of a tube burns white; the colour is in its glow (bloom)
+  vec3 core = mix(c, vec3(1.0), 0.5);
+  vec3 on = vC.w < 0.0
+    ? (c * t.g * 0.3 + core * t.b) * strength         // a lightbox: filled letters
+    : (core * t.r + c * t.g * 0.06) * strength;       // neon tubes
+  vec3 off = c * (t.r + t.b) * 0.03 + vec3(0.006);
+  return mix(off, on, state) + shade(p, n, v, vec3(0.02), 0.5, 80.0, 0.0);
+}
+
+// ---- the screens: little pixel ads, in an embedded theme
+
+vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+
+// a made-up letter: 3 x 5 pixels of a 4 x 6 cell (px: the pixel in the cell)
+float glyph(vec2 cell, vec2 px, float seed) {
+  if (px.x > 2.5 || px.y > 4.5 || px.y < 0.5) return 0.0;
+  return step(0.42, hash21(cell * 7.13 + px * 1.37 + seed));
+}
+float textAt(vec2 px, float scroll, float seed) {
+  vec2 cell = vec2(floor(px.x / 4.0), floor(px.y / 6.0) - scroll);
+  return glyph(cell, vec2(mod(px.x, 4.0), mod(px.y, 6.0)), seed);
+}
+
+// one ad: uv 0..1 over its picture, res its size in pixels, t the time
+vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
+  vec2 px = floor(uv * res);
+  vec3 c = vec3(0.0);
+  if (program < 0.5) {
+    // an oscilloscope: a trace running over a grid
+    vec2 g = fract(uv * vec2(8.0, 4.0));
+    float grid = (step(g.x, 8.0 / res.x) + step(g.y, 4.0 / res.y)) * 0.15;
+    float wave = 0.5 + 0.26 * sin(uv.x * 17.0 - t * 4.0) * (0.6 + 0.4 * sin(t * 0.7)) + 0.1 * sign(sin(uv.x * 5.0 - t * 2.0));
+    c = vec3(0.25, 1.0, 0.55) * (grid + step(abs(uv.y - wave) * res.y, 1.2));
+  } else if (program < 1.5) {
+    // a serial console: lines of text scrolling up, a few errors in red
+    float scroll = floor(t * 3.0);
+    float line = floor(px.y / 6.0) - scroll;
+    float len = 5.0 + hash11(line + seed) * (res.x / 4.0 - 6.0);
+    float on = textAt(px, scroll, seed) * step(floor(px.x / 4.0), len);
+    c = (hash11(line * 3.1 + seed) > 0.86 ? vec3(1.0, 0.3, 0.28) : vec3(1.0, 0.72, 0.3)) * on;
+  } else if (program < 2.5) {
+    // a WS2812 strip: a rainbow running, and a white chase under it
+    float i = floor(px.x / 3.0);
+    float led = step(mod(px.x, 3.0), 1.5);
+    float strip1 = led * step(abs(px.y - floor(res.y * 0.6)), 1.5);
+    float strip2 = led * step(abs(px.y - floor(res.y * 0.3)), 1.5);
+    c = hue(fract(i / res.x * 4.5 - t * 0.35)) * strip1 * 1.4
+      + vec3(1.0) * strip2 * step(0.6, fract(i * 0.08 - t * 1.2)) * 0.9;
+  } else if (program < 3.5) {
+    // snake
+    vec2 gsize = floor(res / 2.0);
+    vec2 cell = floor(px / 2.0);
+    // its body: where its head was over the last moments, one cell apart
+    float now = floor(t * 10.0) / 10.0;
+    float body = 0.0;
+    for (int k = 0; k < 28; k++) {
+      float tk = now - float(k) * 0.06;
+      vec2 pos = floor((0.5 + 0.4 * vec2(sin(tk * 0.9 + seed), sin(tk * 1.4 + seed * 0.3))) * gsize);
+      if (pos == cell) body = max(body, 1.0 - float(k) / 40.0);
+    }
+    float a = floor(t * 0.25);
+    vec2 apple = floor(vec2(hash11(a + seed), hash11(a + seed + 3.0)) * (gsize - 2.0)) + 1.0;
+    float border = float(cell.x < 0.5 || cell.y < 0.5 || cell.x > gsize.x - 1.5 || cell.y > gsize.y - 1.5) * 0.35;
+    c = vec3(0.35, 1.0, 0.45) * max(body, border) + vec3(1.0, 0.2, 0.25) * float(apple == cell);
+  } else if (program < 4.5) {
+    // flashing firmware: a line of text, a progress bar, then a green blink
+    float k = fract(t * 0.11);
+    float inBar = step(abs(uv.y - 0.38), 0.07) * step(0.06, uv.x);
+    float bar = inBar * step(uv.x, 0.06 + 0.88 * min(k / 0.9, 1.0));
+    float frame = step(abs(uv.y - 0.38), 0.1) * (1.0 - step(abs(uv.y - 0.38), 0.08)) * step(0.04, uv.x) * step(uv.x, 0.96);
+    float txt = textAt(px, floor(t * 2.0), seed) * step(abs(uv.y - 0.72), 0.07) * step(0.05, uv.x) * step(uv.x, 0.75);
+    c = vec3(0.3, 0.85, 1.0) * (bar + frame) + vec3(0.85) * txt;
+    if (k > 0.9) c = vec3(0.3, 1.0, 0.5) * (inBar + frame) * step(0.5, fract(t * 3.0));
+  } else if (program < 5.5) {
+    // a logic analyzer: 4 channels of bits sliding by
+    float ch = floor(uv.y * 4.0);
+    float y = fract(uv.y * 4.0) * res.y / 4.0;  // pixels within the channel
+    float slot = floor((px.x + floor(t * 30.0)) / 4.0);
+    float level = step(0.5, hash11(slot + ch * 91.0 + seed));
+    float before = step(0.5, hash11(slot - 1.0 + ch * 91.0 + seed));
+    float yLevel = mix(res.y * 0.06, res.y * 0.18, level);
+    float trace = step(abs(y - yLevel), 0.6);
+    float edge = step(mod(px.x + floor(t * 30.0), 4.0), 0.5) * abs(level - before) * step(res.y * 0.06, y) * step(y, res.y * 0.18);
+    c = (hue(ch * 0.23 + 0.05) * 0.7 + 0.3) * max(trace, edge);
+  } else if (program < 6.5) {
+    // a microcontroller: its pins lighting one after the other
+    vec2 q = (px + 0.5 - res * 0.5) / res.y;
+    float body = step(max(abs(q.x), abs(q.y)), 0.24);
+    float pinI = 0.0, pin = 0.0;
+    if (abs(q.y) > 0.25 && abs(q.y) < 0.34 && abs(q.x) < 0.21) { pin = step(fract(q.x * 14.0), 0.5); pinI = floor(q.x * 14.0) + (q.y > 0.0 ? 40.0 : 0.0); }
+    if (abs(q.x) > 0.25 && abs(q.x) < 0.34 && abs(q.y) < 0.21) { pin = step(fract(q.y * 14.0), 0.5); pinI = floor(q.y * 14.0) + (q.x > 0.0 ? 80.0 : 120.0); }
+    float lit = step(0.6, fract(pinI * 0.137 + t * 0.6));
+    float dot1 = step(length(q - vec2(-0.16, 0.16)), 0.025);
+    c = vec3(0.12) * body + vec3(0.9) * dot1 * body + mix(vec3(0.35), vec3(1.0, 0.75, 0.3), lit) * pin;
+  } else if (program < 7.5) {
+    // a hex dump: columns of bytes scrolling, one highlighted
+    float scroll = floor(t * 1.5);
+    float col = floor(px.x / 4.0);
+    float gap = step(mod(col, 3.0), 1.5);  // two digits, a space
+    float on = textAt(px, scroll, seed) * gap;
+    float row = floor(px.y / 6.0) - scroll;
+    float hot = step(0.97, hash21(vec2(floor(col / 3.0), row) + floor(t * 2.0)));
+    c = mix(vec3(0.55, 0.85, 1.0), vec3(1.0, 0.45, 0.7), hot) * on * (hot > 0.5 ? 1.6 : 1.0);
+  } else if (program < 8.5) {
+    // a spectrum: bars bouncing to some music, their peaks falling slowly
+    float bars = max(6.0, floor(res.x / 3.0));
+    float b = floor(uv.x * bars);
+    float inBar = step(fract(uv.x * bars), 0.75);
+    float level = 0.15 + 0.75 * pow(hash11(b * 7.3 + floor(t * 8.0) + seed), 1.5) * (0.6 + 0.4 * sin(b * 0.5 - t * 3.0));
+    float peak = 0.2 + 0.75 * hash11(b * 7.3 + floor(t * 2.0) + seed);
+    c = hue(0.55 - uv.y * 0.55) * inBar * (step(uv.y, level) + step(abs(uv.y - max(level, peak)), 1.0 / res.y) * 1.5);
+  } else if (program < 9.5) {
+    // a radar: a sweep going round, blips lighting up as it passes
+    vec2 q = (uv - 0.5) * vec2(res.x / res.y, 1.0) * 2.2;
+    float r = length(q);
+    float a = atan(q.y, q.x);
+    float sweep = fract((a + t * 1.6) / 6.2832);
+    float trail = pow(sweep, 6.0) * step(r, 1.0);
+    float rings = step(abs(fract(r * 3.0) - 0.5), 0.5 * 3.0 * 2.2 / res.y) * step(r, 1.0) * 0.35;
+    float axes = (step(abs(q.x), 1.1 / res.y) + step(abs(q.y), 1.1 / res.y)) * step(r, 1.0) * 0.3;
+    vec2 cell = floor(q * 4.0);
+    float blip = step(0.9, hash21(cell + seed)) * step(length(fract(q * 4.0) - 0.5), 0.25) * pow(sweep, 2.0) * step(r, 1.0);
+    c = vec3(0.3, 1.0, 0.5) * (trail * 0.6 + rings + axes + blip * 1.8);
+  } else if (program < 10.5) {
+    // falling digits: columns of hex dropping, a bright head on each
+    float colI = floor(px.x / 4.0);
+    float speed = 4.0 + hash11(colI + seed) * 8.0;
+    float head = fract(hash11(colI * 3.7 + seed) - t * speed / res.y * 0.6);
+    float y = 1.0 - uv.y;
+    float d = fract(y - head + 1.0);
+    float tail = smoothstep(0.5, 0.0, d);
+    float on = textAt(px, floor(t * speed), seed + colI);
+    c = mix(vec3(0.2, 1.0, 0.6), vec3(0.9, 1.0, 0.95), step(d, 0.04)) * on * tail;
+  } else if (program < 11.5) {
+    // a tunnel: squares rushing toward you, their colour turning
+    vec2 q = (uv - 0.5) * vec2(res.x / res.y, 1.0);
+    float r = max(abs(q.x), abs(q.y));
+    float z = 0.12 / max(r, 0.01) + t * 1.4;
+    float ring = step(fract(z), 0.18) * smoothstep(0.02, 0.12, r);
+    c = hue(fract(floor(z) * 0.13 + t * 0.05)) * ring * 1.3;
+  } else if (program < 12.5) {
+    // noodles: a bowl, chopsticks, steam rising and swaying
+    vec2 q = (uv - vec2(0.5, 0.0)) * vec2(res.x / res.y, 1.0);
+    float bowl = step(length(q - vec2(0.0, 0.42)), 0.3) * step(q.y, 0.42) * step(0.14, q.y);
+    float rim = step(abs(q.y - 0.42), 0.02) * step(abs(q.x), 0.32);
+    float sticks = step(abs(q.y - 0.55 - (q.x - 0.05) * 0.9), 0.012) * step(-0.05, q.x) * step(q.x, 0.38);
+    sticks += step(abs(q.y - 0.5 - (q.x - 0.05) * 0.7), 0.012) * step(-0.05, q.x) * step(q.x, 0.38);
+    float steam = 0.0;
+    for (int k = -1; k <= 1; k++) {
+      float sx = float(k) * 0.1 + 0.04 * sin(q.y * 14.0 - t * 2.5 + float(k) * 2.0);
+      steam += step(abs(q.x - sx), 0.012) * step(0.47, q.y) * step(q.y, 0.85) * step(0.4, fract(q.y * 6.0 - t));
+    }
+    c = vec3(1.0, 0.35, 0.25) * bowl + vec3(1.0, 0.85, 0.5) * (rim + sticks) + vec3(0.8) * steam;
+  } else if (program < 13.5) {
+    // a sale: a price in big blocks, the background flashing
+    float flash = step(0.5, fract(t * 1.2));
+    vec2 q = floor(uv * vec2(9.0, 5.0));
+    float block = step(0.45, hash21(q + floor(t * 0.4) + seed)) * step(1.0, q.y) * step(q.y, 3.0) * step(1.0, q.x) * step(q.x, 7.0);
+    float frame = step(min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)), 1.5 / res.y);
+    c = mix(vec3(1.0, 0.85, 0.2), vec3(1.0, 0.2, 0.45), flash) * (block * 1.3 + frame) + vec3(0.25, 0.04, 0.1) * flash;
+  } else if (program < 14.5) {
+    // a turning cube, in lines
+    vec2 q = (uv - 0.5) * vec2(res.x / res.y, 1.0) * 2.6;
+    float ca = cos(t * 0.9), sa = sin(t * 0.9), cb = cos(t * 0.6), sb = sin(t * 0.6);
+    float lines = 0.0;
+    for (int e = 0; e < 12; e++) {
+      // the 12 edges: each fixes two coordinates, the third runs -1..1
+      int ax = e / 4;
+      vec2 fixedv = vec2(float(e % 2) * 2.0 - 1.0, float((e / 2) % 2) * 2.0 - 1.0);
+      vec3 a3 = ax == 0 ? vec3(-1.0, fixedv) : ax == 1 ? vec3(fixedv.x, -1.0, fixedv.y) : vec3(fixedv, -1.0);
+      vec3 b3 = ax == 0 ? vec3(1.0, fixedv) : ax == 1 ? vec3(fixedv.x, 1.0, fixedv.y) : vec3(fixedv, 1.0);
+      a3 = vec3(ca * a3.x + sa * a3.z, a3.y, -sa * a3.x + ca * a3.z) * 0.55;
+      b3 = vec3(ca * b3.x + sa * b3.z, b3.y, -sa * b3.x + ca * b3.z) * 0.55;
+      a3 = vec3(a3.x, cb * a3.y - sb * a3.z, sb * a3.y + cb * a3.z);
+      b3 = vec3(b3.x, cb * b3.y - sb * b3.z, sb * b3.y + cb * b3.z);
+      vec2 a2 = a3.xy / (2.5 - a3.z) * 2.2, b2 = b3.xy / (2.5 - b3.z) * 2.2;
+      vec2 pa = q - a2, ba = b2 - a2;
+      float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+      lines = max(lines, step(length(pa - ba * h), 2.6 * 1.6 / res.y));
+    }
+    c = hue(fract(t * 0.07 + 0.5)) * lines * 1.4;
+  } else {
+    // a heart monitor: a trace running, its beats, the rate in blocks
+    float x = fract(uv.x - t * 0.35);
+    float beat = fract(x * 3.0);
+    float wave = 0.45 + 0.35 * exp(-pow((beat - 0.3) * 40.0, 2.0)) - 0.12 * exp(-pow((beat - 0.36) * 40.0, 2.0)) + 0.06 * exp(-pow((beat - 0.6) * 12.0, 2.0));
+    float trace = step(abs(uv.y * 0.8 - wave * 0.8), 1.4 / res.y);
+    float fade = smoothstep(0.0, 0.8, fract(uv.x - t * 0.35 + 0.02));
+    float digits = textAt(px, floor(t * 0.5), seed) * step(0.8, uv.y) * step(uv.x, 0.4);
+    c = vec3(0.3, 1.0, 0.55) * trace * (0.3 + 0.7 * fade) + vec3(1.0, 0.3, 0.35) * digits;
+  }
+  return c;
+}
+
+// The credits (generate.js): big LEDs on a fixed pitch (8 units, the
+// same for the board and its lines, so all their LEDs line up). Program
+// 20: a line of text from the atlas, in pixels; 21: the board round the
+// lines, a snake crawling its border after a blinking dot. on: its state,
+// 0 off .. 1 on; while it rises, the LEDs come on at random and a bright
+// line sweeps down, like a screen booting. Returns the LEDs' light.
+vec3 credits(vec2 uv, float width, float on, float t) {
+  vec2 res = max(floor(vec2(width, vB.y) / 8.0 + 0.5), vec2(6.0));
+  vec2 cell = floor(uv * res);
+  vec2 cuv = (cell + 0.5) / res;
+  vec3 c = vec3(0.0);
+  if (vC.w < 20.5) {
+    // the word, its shape kept, centred; one atlas sample per LED (from
+    // the level of the atlas whose texels are about an LED), on or off
+    vec2 atlasSize = vec2(textureSize(uAtlas, 0));
+    float wordShape = vD.w * atlasSize.y / (vD.z * atlasSize.x);
+    float boxShape = vB.y / width;
+    vec2 q = cuv;
+    if (boxShape > wordShape) q.y = (q.y - 0.5) * boxShape / wordShape + 0.5;
+    else q.x = (q.x - 0.5) * wordShape / boxShape + 0.5;
+    if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
+      float texels = vD.z * atlasSize.x / (res.x * min(1.0, boxShape / wordShape));
+      float a = textureLod(uAtlas, vD.xy + vec2(q.x, 1.0 - q.y) * vD.zw, max(0.0, log2(texels) - 1.0)).b;
+      // a shine running across now and then
+      float shine = exp(-pow((cuv.x - fract(t * 0.09) * 2.0 + 0.4) * 5.0, 2.0));
+      c = vC.rgb * step(0.32, a) * (1.0 + 1.3 * shine);
+    }
+  } else {
+    // the border: a ring of LEDs 2 in from the edge, numbered round it
+    vec2 k = cell - 2.0, n = res - 5.0;
+    float idx = -1.0;
+    if (abs(k.y) < 0.5 && k.x > -0.5 && k.x < n.x + 0.5) idx = k.x;
+    else if (abs(k.x - n.x) < 0.5 && k.y > -0.5 && k.y < n.y + 0.5) idx = n.x + k.y;
+    else if (abs(k.y - n.y) < 0.5 && k.x > -0.5 && k.x < n.x + 0.5) idx = n.x + n.y + (n.x - k.x);
+    else if (abs(k.x) < 0.5 && k.y > -0.5 && k.y < n.y + 0.5) idx = 2.0 * n.x + n.y + (n.y - k.y);
+    float ring = 2.0 * (n.x + n.y);
+    if (idx >= 0.0) {
+      float head = mod(floor(t * 16.0), ring);
+      float back = mod(head - idx, ring);
+      c = vec3(0.35, 1.0, 0.5) * (back < 28.0 ? 1.0 - back / 34.0 : 0.0)
+        + vec3(1.0) * step(back, 0.5)                               // its head
+        + vec3(1.0, 0.25, 0.2) * step(abs(mod(head + 37.0, ring) - idx), 0.5) * step(0.5, fract(t * 2.0))  // the dot it chases
+        + vC.rgb * 0.06;                                           // the ring, faint
+    }
+    // a few LEDs twinkling inside
+    c += vC.rgb * step(0.994, hash21(cell + floor(t * 0.7) * 13.1)) * 0.6;
+  }
+  // booting: LEDs on at random, a bright line sweeping down
+  float shown = step(hash21(cell * 1.7 + 3.1), on * 1.25 - 0.15);
+  float line = (1.0 - smoothstep(0.6, 0.85, on)) * on * exp(-abs(cuv.y - (1.0 - on)) * res.y * 0.6);
+  c = c * shown + vec3(0.8, 0.9, 1.0) * line * 0.8 + vC.rgb * 0.012 * on;
+  // round LEDs up close, flat from afar
+  vec2 f = fract(uv * res);
+  vec2 fw = fwidth(uv * res);
+  float detail = 1.0 - smoothstep(0.25, 0.7, max(fw.x, fw.y));
+  return c * mix(0.75, smoothstep(0.5, 0.25, length(f - 0.5)) * 1.6, detail);
+}
+
+vec3 screenColor(vec3 p, vec3 n, vec3 v) {
+  bool thinZ = vB.z < vB.x;
+  bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
+  if (!face) return shade(p, n, v, vec3(0.03), 0.3, 40.0, 0.0);
+  float u = thinZ ? (n.z > 0.0 ? vLocal.x + 0.5 : 0.5 - vLocal.x)
+                  : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
+  float width = thinZ ? vB.x : vB.z;
+  vec2 uv = vec2(u, vLocal.y);
+  if (vC.w > 19.5) return credits(uv, width, stateOf(vB.w), uTime) * 3.0 + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
+  // an LED matrix: big pixels, about 46 across its short side (fewer on
+  // a small screen, whose LEDs can't be smaller than 14 units)
+  float pitch = max(min(width, vB.y) / 46.0, 14.0);
+  vec2 res = max(floor(vec2(width, vB.y) / pitch), vec2(8.0));
+  vec2 cellUv = (floor(uv * res) + 0.5) / res;
+  float seed = fract(vA.x * 0.0131 + vA.z * 0.0071) * 100.0;
+  float t = uTime + seed;
+  // its top: the caption, from the atlas (a thinner band on a tall banner)
+  float CAPTION = vB.y > width * 1.3 ? 0.1 : 0.2;
+  vec3 c;
+  if (cellUv.y > 1.0 - CAPTION) {
+    vec2 cu = vec2(cellUv.x, (cellUv.y - 1.0 + CAPTION) / CAPTION);
+    // the word keeps its shape: narrower than the band, centred
+    vec2 atlasSize = vec2(textureSize(uAtlas, 0));
+    float wordShape = vD.w * atlasSize.y / (vD.z * atlasSize.x);
+    float bandShape = CAPTION * vB.y / width;
+    float share = min(1.0, bandShape / wordShape);
+    cu.x = (cu.x - 0.5) / share + 0.5;
+    vec3 a = cu.x > 0.0 && cu.x < 1.0 ? textureLod(uAtlas, vD.xy + vec2(cu.x, 1.0 - cu.y) * vD.zw, 1.0).rgb : vec3(0.0);
+    c = vC.rgb * max(a.r, a.b) * 1.2;
+  } else {
+    c = ad(vC.w, vec2(cellUv.x, cellUv.y / (1.0 - CAPTION)), vec2(res.x, floor(res.y * (1.0 - CAPTION))), t, seed);
+    c = mix(c, c * vC.rgb * 1.4, 0.3);  // tinted a little by the screen's colour
+  }
+  // round LEDs up close; from afar, flat (no shimmering)
+  vec2 f = fract(uv * res);
+  vec2 fw = fwidth(uv * res);
+  float detail = 1.0 - smoothstep(0.25, 0.7, max(fw.x, fw.y));
+  c *= mix(0.75, smoothstep(0.5, 0.25, length(f - 0.5)) * 1.6, detail);
+  return c * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
+}
+
+// Glass (generate.js glassBox): the sky mirrored, more at a grazing view,
+// the lights' highlights, a faint glow of its tint; its frame (the box's
+// edges and a grid of mullions) opaque. Returns the light it sends and
+// how much it hides of what is behind (it is drawn over the rest).
+vec4 glassColor(vec3 p, vec3 n, vec3 v) {
+  float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  vec3 q = vLocal * vB.xyz;  // on the box, in world units: x, z from its middle, y from its base
+  vec2 a, lo, hi;            // on this face: where, and its edges
+  if (abs(n.x) > 0.5) { a = q.zy; lo = vec2(-0.5 * vB.z, 0.0); hi = vec2(0.5 * vB.z, vB.y); }
+  else if (abs(n.y) > 0.5) { a = q.xz; lo = -0.5 * vB.xz; hi = 0.5 * vB.xz; }
+  else { a = q.xy; lo = vec2(-0.5 * vB.x, 0.0); hi = vec2(0.5 * vB.x, vB.y); }
+  vec2 toEdge = min(a - lo, hi - a);
+  vec2 toBar = abs(fract(a / vD.x + 0.5) - 0.5) * vD.x;
+  vec2 fw = fwidth(a) + 1e-3;
+  float edge = 1.0 - smoothstep(vD.y * 1.5, vD.y * 1.5 + fw.x + fw.y, min(toEdge.x, toEdge.y));
+  vec2 bar = 1.0 - smoothstep(vec2(vD.y * 0.5), vD.y * 0.5 + fw, toBar);
+  // the mullions fade out when smaller than a pixel
+  float frame = max(edge, max(bar.x, bar.y) * (1.0 - smoothstep(0.3, 0.8, max(fw.x, fw.y) / vD.x)));
+  vec3 light = skyReflect(reflect(-v, n)) * fresnel * 1.3 + shade(p, n, v, vec3(0.0), 1.0, 400.0, 0.0) + vC.rgb * vD.z;
+  float alpha = clamp(vC.w + fresnel * 0.55, 0.0, 0.95);
+  vec3 frameColor = shade(p, n, v, vec3(0.05), 0.4, 60.0, 0.0);
+  return vec4(mix(light, frameColor, frame), mix(alpha, 1.0, frame));
+}
+
+void main() {
+  float kind = vA.w;
+  vec3 p = vWorld;
+  vec3 n = vNormal;
+  vec3 v = normalize(uCamPos - p);
+  if (kind == 8.0) {
+    // glass, over what is behind: what fog lies before it dims it
+    vec4 g = glassColor(p, n, v);
+    vec3 dv = p - uCamPos;
+    float d = length(dv);
+    float through = exp(-opticalDepth(uCamPos, dv / d, d)) * (1.0 - haze(d));
+    outColor = vec4(g.rgb * through * uEncode, g.a * through);
+    return;
+  }
+  vec3 color;
+  if (kind == 0.0) color = building(p, n, v);
+  else if (kind == 1.0) color = shade(p, n, v, vC.rgb, 0.04 + vC.w * 0.5, 16.0 + vC.w * 120.0, 0.0);
+  else if (kind == 2.0) color = vC.rgb * vC.w * stateOf(vB.w);
+  else if (kind == 3.0) color = signColor(p, n, v);
+  else if (kind == 4.0) color = groundColor(p, n, v);
+  else if (kind == 7.0) color = screenColor(p, n, v);
+  else if (vC.w < 0.0) color = shade(p, n, v, vC.rgb, 0.6, 90.0, 0.0);  // a car's body
+  else color = vC.rgb * vC.w;  // a car's lights
+  outColor = vec4(applyFog(color, p) * uEncode, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------- full screen
+
+// one triangle covering the screen (no data needed: from the vertex number)
+export const FULLSCREEN_VS = `
+out vec2 vUv;
+out vec2 vNdc;
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  vUv = p;
+  vNdc = p * 2.0 - 1.0;
+  // at the far end of the depth range: the sky, behind everything
+  gl_Position = vec4(vNdc, FAR, 1.0);
+}
+`;
+
+// the sky: dark, a deck of low clouds lit from below by the city, the
+// moon behind them, haze at the horizon, the lights' glow in it
+export const SKY_FS = `
+${COMMON}
+${LIGHTS}
+in vec2 vNdc;
+uniform mat4 uInvViewProj;
+uniform vec3 uMoonDir;
+uniform vec3 uMoonColor;
+uniform vec3 uZenith;
+uniform vec3 uCloudLit;
+uniform float uTime;
+uniform float uEncode;
+out vec4 outColor;
+
+void main() {
+  vec4 a = uInvViewProj * vec4(vNdc, -1.0, 1.0);
+  vec4 b = uInvViewProj * vec4(vNdc, 1.0, 1.0);
+  vec3 rd = normalize(b.xyz / b.w - a.xyz / a.w);
+  float up = max(rd.y, 0.0);
+  vec3 sky = mix(uFogColor * 1.4, uZenith, smoothstep(0.0, 0.6, up));
+  float m = max(dot(rd, uMoonDir), 0.0);
+  float cloud = 0.0;
+  if (rd.y > 0.005) {
+    float t = (7500.0 - uCamPos.y) / rd.y;
+    vec2 q = (uCamPos.xz + rd.xz * t) / 7000.0;
+    cloud = smoothstep(0.38, 0.85, fbm(q + vec2(uTime * 0.003, 0.0)));
+    cloud *= exp(-t / 90000.0);
+    // lit from below by the city; the side toward the moon a little brighter
+    sky = mix(sky, uCloudLit * (1.0 + 2.0 * pow(m, 8.0)), cloud * 0.9);
+  }
+  // dim stars, where the haze and the clouds let them through
+  vec3 sp = rd * 260.0;
+  vec3 starCell = floor(sp);
+  float hs = fract(sin(dot(starCell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  if (hs > 0.982) {
+    vec3 at = starCell + vec3(fract(hs * 13.1), fract(hs * 71.7), fract(hs * 37.3));
+    float star = smoothstep(0.3, 0.0, length(sp - at)) * (0.35 + 0.65 * fract(hs * 911.0));
+    star *= 0.75 + 0.25 * sin(uTime * (1.0 + hs * 3.0) + hs * 50.0);  // twinkling
+    sky += vec3(0.85, 0.9, 1.0) * star * 0.6 * smoothstep(0.06, 0.35, rd.y) * (1.0 - cloud);
+  }
+  float disc = smoothstep(0.99965, 0.99985, m);
+  sky += uMoonColor * (disc * 9.0 + pow(m, 600.0) * 0.6 + pow(m, 24.0) * 0.05) * (1.0 - 0.85 * cloud);
+  sky = mix(uFogColor, sky, smoothstep(-0.02, 0.18, rd.y));
+  sky += inscatter(uCamPos, rd, 40000.0);
+  outColor = vec4(sky * uEncode, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------- bloom
+
+// Bloom: the bright parts, blurred wide, added back: the glow around
+// lights. Made by halving the picture several times (each step blurs),
+// then growing it back and adding the steps up.
+export const DOWN_FS = `
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;  // the size of a texel of uSrc
+uniform bool uFirst;
+out vec4 outColor;
+vec3 s(vec2 o) { return texture(uSrc, vUv + o * uTexel).rgb; }
+// on the first step, a tiny very bright dot weighs less (no flickering sparkles)
+vec3 karis(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); }
+void main() {
+  vec3 a = s(vec2(-2, 2)), b = s(vec2(0, 2)), c = s(vec2(2, 2));
+  vec3 d = s(vec2(-2, 0)), e = s(vec2(0, 0)), f = s(vec2(2, 0));
+  vec3 g = s(vec2(-2, -2)), h = s(vec2(0, -2)), i = s(vec2(2, -2));
+  vec3 j = s(vec2(-1, 1)), k = s(vec2(1, 1)), l = s(vec2(-1, -1)), m = s(vec2(1, -1));
+  vec3 color;
+  if (uFirst) {
+    color = karis((j + k + l + m) * 0.25) * 0.5 + karis((a + b + d + e) * 0.25) * 0.125
+          + karis((b + c + e + f) * 0.25) * 0.125 + karis((d + e + g + h) * 0.25) * 0.125
+          + karis((e + f + h + i) * 0.25) * 0.125;
+  } else {
+    color = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+  }
+  outColor = vec4(color, 1.0);
+}
+`;
+
+export const UP_FS = `
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+uniform float uRadius;
+out vec4 outColor;
+void main() {
+  vec2 o = uTexel * uRadius;
+  vec3 c = texture(uSrc, vUv).rgb * 4.0;
+  c += (texture(uSrc, vUv + vec2(-o.x, 0)).rgb + texture(uSrc, vUv + vec2(o.x, 0)).rgb
+      + texture(uSrc, vUv + vec2(0, -o.y)).rgb + texture(uSrc, vUv + vec2(0, o.y)).rgb) * 2.0;
+  c += texture(uSrc, vUv + vec2(-o.x, -o.y)).rgb + texture(uSrc, vUv + vec2(o.x, -o.y)).rgb
+     + texture(uSrc, vUv + vec2(-o.x, o.y)).rgb + texture(uSrc, vUv + vec2(o.x, o.y)).rgb;
+  outColor = vec4(c / 16.0, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------- final picture
+
+// HDR -> screen: exposure, bloom, a filmic curve (ACES: bright colours burn
+// toward white, as on film), a grade that keeps the dark parts close to
+// black and white, a vignette, a little film grain, and the rare glitch.
+export const COMPOSITE_FS = `
+${COMMON}
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform float uExposure;
+uniform float uBloomStrength;
+uniform float uDecode;
+uniform float uTime;
+uniform float uGlitch;
+out vec4 outColor;
+
+vec3 hdr(vec2 uv) {
+  return (texture(uScene, uv).rgb + texture(uBloom, uv).rgb * uBloomStrength) * uDecode;
+}
+vec3 aces(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+void main() {
+  vec2 uv = vUv;
+  if (uGlitch > 0.0) {
+    // a few horizontal bands slip sideways
+    float band = floor(uv.y * 34.0);
+    float frame = floor(uTime * 24.0);
+    if (hash11(band + frame * 7.0) < 0.35 * uGlitch) uv.x += (hash11(band * 3.1 + frame) - 0.5) * 0.06 * uGlitch;
+  }
+  vec2 fromCentre = uv - 0.5;
+  float split = 0.0015 + 0.008 * uGlitch;  // colours drift apart toward the edges
+  vec3 c = vec3(hdr(uv - fromCentre * split).r, hdr(uv).g, hdr(uv + fromCentre * split).b);
+  c *= uExposure;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, 0.5 + 0.5 * smoothstep(0.04, 0.7, l));
+  c = aces(c);
+  c *= 1.0 - 0.4 * pow(length(fromCentre) * 1.3, 2.4);
+  c = pow(c, vec3(1.0 / 2.2));
+  c += (hash21(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * 0.03;
+  outColor = vec4(c, 1.0);
+}
+`;

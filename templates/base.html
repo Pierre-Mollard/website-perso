@@ -65,6 +65,8 @@
   <script src="/js/lang.js"{% if not (page.path == '/' and lang == default_lang) %} defer{% endif %}></script>
   <script src="/js/menu.js" defer></script>
   <script src="/js/glitch.js" defer></script>
+  {# what a page adds for itself only (the CV: its stylesheet and script) #}
+  {% block head %}{% endblock %}
 </head>
 <body id="top"{% if starfield %} class="has-starfield"{% endif %}>
   {% if starfield %}
@@ -81,7 +83,8 @@
         <img src="{{ '/images/logo.png' | webp }}" alt="" width="32" height="32">
       </a>
       {#
-        Home, then a drop-down list per entry of `nav` (Apps, Projects; see
+        Home, then a drop-down list per entry of `nav` (Apps, Projects), then
+        its plain links (the CV; see
         make_nav in build.py). A drop-down is a <details> element: the
         browser opens and closes it on a click by itself, no JavaScript
         needed. static/js/menu.js only adds comfort: one open at a time,
@@ -91,6 +94,10 @@
         <ul>
           <li class="nav-home"><a href="{{ url('/') }}"{% if page.path == '/' %} aria-current="page"{% endif %}>{{ t.nav.home }}</a></li>
           {% for menu in nav %}
+          {% if menu.path is defined %}
+          {# a plain link (the CV), no drop-down #}
+          <li><a href="{{ url(menu.path) }}"{% if page.path == menu.path %} aria-current="page"{% endif %}>{{ tr(menu.key) }}</a></li>
+          {% else %}
           {# the list the visitor is in: its title is drawn as current (site.css) #}
           {% set ns = namespace(here=false) %}
           {% for group in menu.groups %}{% for item in group['items'] if page.path.startswith(item.section) %}{% set ns.here = true %}{% endfor %}{% endfor %}
@@ -116,6 +123,7 @@
               </div>
             </details>
           </li>
+          {% endif %}
           {% endfor %}
         </ul>
       </nav>
