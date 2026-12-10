@@ -88,7 +88,7 @@
     <div class="cv-item" style="--k: {{ loop.index0 }}">
       <div class="cv-item-head">
         <h3>{{ job.role }} <span class="cv-at">· {{ job.company }}</span></h3>
-        <p class="cv-meta">{{ job.dates }} · {{ job.place }}</p>
+        <p class="cv-meta">{{ job.dates }}{% if job.place is defined %} · {{ job.place }}{% endif %}</p>
       </div>
       <span class="cv-load" aria-hidden="true"></span>
       <div class="cv-more"><div>
@@ -99,7 +99,9 @@
       </div></div>
     </div>
     {% endfor %}
+    {# the technologies that matter most (cv.toml highlights), or else all of the jobs' #}
     {% set stack = [] %}{% for job in cv.experience %}{% for item in job.stack | default([]) %}{% if item not in stack %}{% set _ = stack.append(item) %}{% endif %}{% endfor %}{% endfor %}
+    {% if cv.highlights is defined %}{% set stack = cv.highlights %}{% endif %}
     {% if stack %}
     <aside class="cv-aside">
       <span class="cv-load" aria-hidden="true"></span>
@@ -161,7 +163,7 @@
       </div>
       <span class="cv-load" aria-hidden="true"></span>
       <div class="cv-more"><div>
-        <p class="cv-meta"><span class="cv-at">{{ school.school }}</span> · {{ school.dates }}</p>
+        <p class="cv-meta"><span class="cv-at">{{ school.school }}</span>{% if school.dates is defined %} · {{ school.dates }}{% endif %}</p>
       </div></div>
     </div>
     {% endfor %}

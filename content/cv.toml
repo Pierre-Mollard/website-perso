@@ -10,17 +10,17 @@
 # content/apps/ and content/projects/, whose name, subtitle and tags are used.
 #
 # draft = true: only in the preview (serve.py), never online. Remove it
-# once the TODO lines below are replaced with the real content.
+# once the content is final (WEB-42, WEB-43) and no placeholder is left.
 draft = true
 
 title = { en = "CV", fr = "CV" }
-meta_description = { en = "CV of Pierre Mollard, embedded software developer in Bordeaux.", fr = "CV de Pierre Mollard, développeur logiciel embarqué à Bordeaux." }
+meta_description = { en = "CV of Pierre Mollard, embedded systems engineer: bare metal, RTOS, drivers, secure boot and embedded cybersecurity.", fr = "CV de Pierre Mollard, ingénieur systèmes embarqués : bare metal, RTOS, pilotes, secure boot et cybersécurité embarquée." }
 
-role = { en = "Embedded Software Developer", fr = "Développeur Logiciel Embarqué" }
+role = { en = "Embedded Systems Engineer", fr = "Ingénieur Systèmes Embarqués" }
 city = "Bordeaux, France"
 
-# TODO: a few lines about you, in your own words
-summary = { en = "TODO: two or three sentences about you. Draft: embedded developer who writes C and Rust close to the hardware, and builds the tools around it (a serial terminal, test-script highlighting) because good tools make good firmware.", fr = "TODO : deux ou trois phrases sur vous. Brouillon : développeur embarqué qui écrit du C et du Rust au plus près du matériel, et qui construit les outils autour (un terminal série, la coloration des scripts de test), parce que de bons outils font du bon firmware." }
+# a few lines about you (WEB-42: to check, see the questions)
+summary = { en = "Embedded systems engineer (ESIEE Paris), at home where software meets constrained hardware: bare metal and RTOS, drivers, secure boot and embedded cybersecurity, test benches. Five years in defence and automotive: Thales, MBDA, Bosch. On my own time I build the tools I want to use: a serial terminal, test-script highlighting, mobile apps.", fr = "Ingénieur systèmes embarqués (ESIEE Paris), à l'aise là où le logiciel rencontre un matériel contraint : bare metal et RTOS, pilotes, secure boot et cybersécurité embarquée, bancs de test. Cinq ans dans la défense et l'automobile : Thales, MBDA, Bosch. Sur mon temps libre, je construis les outils que j'aime utiliser : un terminal série, la coloration de scripts de test, des applications mobiles." }
 
 # the side projects: folders of content/projects/ or content/apps/, in this order
 projects = ["maxicom", "esp32-ledstripfx-lib", "tree-sitter-ptuscript", "braille-snake", "check-it"]
@@ -40,8 +40,16 @@ free = { en = "Free view", fr = "Vue libre" }
 # full CV. Replace them with the real ones, or delete them. The build
 # refuses to publish the CV (draft = false) while one is left.
 
-# night look, skills panel: what I'm learning (placeholder)
-learning = ["Zephyr RTOS (placeholder)", "Embassy, async Rust (placeholder)"]
+# the skills panel's side panel: what I'm learning now
+learning = [
+  { en = "The AXI bus", fr = "Le bus AXI" },
+  { en = "The frontier between firmware and software", fr = "La frontière entre firmware et logiciel" },
+  { en = "ESP32 projects", fr = "Des projets ESP32" },
+]
+
+# the experience's side panel: the technologies that matter most, of all
+# the jobs (each job lists its own)
+highlights = ["C", "C++", "Python", "Rust", "Bare metal", "RTOS", "Embedded Linux", "U-Boot", "Secure boot", "POSIX", "H.264", "OpenMP", "Qt", "ROS", "JTAG", "TRACE32", "Jenkins"]
 
 # Night look: the side panels that drop down next to some sections on
 # arrival. In the plain CV they are small boxes at the end of the section.
@@ -72,88 +80,199 @@ languages = { en = "Languages", fr = "Langues" }
 
 # Jobs, newest first. `points` are the lines under the job (what you did,
 # with a result, a number if possible); `stack` what you used.
+# (WEB-42, from the old CV: no program or product names, nor the results
+# marked not to be made public; the dates and places to check are marked
+# placeholder until confirmed)
 [[experience]]
-placeholder = true
-role = { en = "Embedded Software Engineer", fr = "Ingénieur logiciel embarqué" }
-company = "Company A (placeholder)"
+placeholder = true   # details and dates to come
+role = { en = "Embedded Security Software Engineer", fr = "Ingénieur logiciel embarqué sécurité" }
+company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
 place = "Bordeaux"
-dates = { en = "2023 – today", fr = "2023 – aujourd'hui" }
+dates = "2027"
 points = [
-  { en = "Placeholder: brought the boot time of an ESP32 product from 2.1 s to 0.6 s", fr = "Placeholder : temps de démarrage d'un produit ESP32 passé de 2,1 s à 0,6 s" },
-  { en = "Placeholder: wrote the unit tests of the motor driver (RTRT), 92 % coverage", fr = "Placeholder : tests unitaires du pilote moteur (RTRT), 92 % de couverture" },
-  { en = "Placeholder: built the serial test bench the whole team now uses", fr = "Placeholder : banc de test série utilisé par toute l'équipe" },
-  { en = "Placeholder: mentored two interns on FreeRTOS", fr = "Placeholder : encadrement de deux stagiaires sur FreeRTOS" },
+  { en = "On the security system of a new generation of aircraft, a key feature of the program", fr = "Sur le système de sécurité d'une nouvelle génération d'avions, une fonctionnalité clé du programme" },
+  { en = "Developing its new drivers", fr = "Développement de ses nouveaux pilotes" },
 ]
-stack = ["C", "FreeRTOS", "ESP32", "RTRT", "CMake"]
+stack = ["C", "Drivers", "Security"]
 
 [[experience]]
-placeholder = true
-role = { en = "Firmware Developer", fr = "Développeur firmware" }
-company = "Company B (placeholder)"
+placeholder = true   # details and dates to come
+role = { en = "Embedded Platform Software Engineer", fr = "Ingénieur logiciel plateforme embarquée" }
+company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
+place = "Bordeaux"
+dates = "2026"
+points = [
+  { en = "On a radar system: platform, middleware and drivers of a complex, heavily loaded parallel bus, optimised end to end", fr = "Sur un système radar : plateforme, middleware et pilotes d'un bus parallèle complexe et très chargé, optimisés de bout en bout" },
+  { en = "Integration with the FPGA, on several hardware targets", fr = "Intégration avec le FPGA, sur plusieurs cibles matérielles" },
+]
+stack = ["C", "Drivers", "Middleware", "FPGA"]
+
+[[experience]]
+placeholder = true   # details and dates to come
+role = { en = "Embedded Systems & Cybersecurity Engineer", fr = "Ingénieur systèmes embarqués et cybersécurité" }
+company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
+place = "Bordeaux"
+dates = "2025"
+points = [
+  { en = "In the Platform Software team (everything under the application: hardware, FPGA firmware, boot, OS, middleware)", fr = "Dans l'équipe Platform Software (tout ce qui est sous l'application : matériel, firmware FPGA, boot, OS, middleware)" },
+  { en = "Sole engineer on the project: designed and developed the complete cybersecurity of a drone's telecommunications platform", fr = "Seul ingénieur du projet : conception et développement de la cybersécurité complète de la plateforme télécom d'un drone" },
+  { en = "Designed and developed its secure boot (U-Boot)", fr = "Conception et développement de son secure boot (U-Boot)" },
+  { en = "Applied the platform's cybersecurity recommendations (ANSSI)", fr = "Application des recommandations de cybersécurité de la plateforme (ANSSI)" },
+  { en = "Fixed the hardest open technical issues, added the features its security needed", fr = "Correction des faits techniques les plus complexes, ajout des fonctionnalités nécessaires à sa sécurité" },
+  { en = "Set up a lightweight agile process with the client for a one-person team: a simple Kanban and regular prototype deliveries", fr = "Mise en place avec le client d'une méthode agile adaptée à une seule personne : un Kanban simple et des livraisons de maquettes régulières" },
+]
+stack = ["C", "Bash", "U-Boot", "POSIX", "Middleware", "Make", "Kanban"]
+
+[[experience]]
+placeholder = true   # dates to confirm
+role = { en = "Embedded Software Developer", fr = "Développeur logiciel embarqué" }
+company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
+place = "Bordeaux"
+dates = "2024 – 2025"
+points = [
+  { en = "On the embedded platform of a military aircraft computer, in a team of 8 engineers and 5 client experts", fr = "Sur la plateforme embarquée d'un calculateur d'avion militaire, dans une équipe de 8 ingénieurs et 5 experts client" },
+  { en = "Documented, tested and fixed the in-house operating system of its modules; analysed and documented their drivers", fr = "Documentation, tests et corrections du système d'exploitation interne de ses modules ; analyse et documentation de leurs pilotes" },
+  { en = "Developed the system that controls the H.264 video encoder of the graphics modules, in C and Python", fr = "Développement du système de pilotage de l'encodeur vidéo H.264 des modules graphiques, en C et Python" },
+  { en = "Brought the platform's tests to full coverage, fixed issues and delivered last-minute features for the client", fr = "Couverture complète des tests de la plateforme, corrections et fonctionnalités de dernière minute pour le client" },
+]
+stack = ["C", "Python", "Bash", "H.264", "POSIX", "Jenkins", "Make"]
+
+[[experience]]
+placeholder = true   # dates to confirm
+role = { en = "Test Bench Developer, Scrum Master", fr = "Développeur bancs de test, Scrum Master" }
+company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
+place = "Bordeaux"
+dates = "2023 – 2024"
+points = [
+  { en = "Test sequences in Python for an aircraft mission computer, on new validation and burn-in benches, in a Scrum team of 6", fr = "Séquences de test en Python pour un calculateur de mission d'avion, sur de nouveaux bancs de validation et de déverminage, en équipe Scrum de 6" },
+  { en = "Scrum Master (sprints, backlog, coaching the team) and part of the software architecture", fr = "Scrum Master (sprints, backlog, accompagnement de l'équipe) et participation à l'architecture logicielle" },
+  { en = "Several modules tested at once on one bench, sharing its instruments (buses, video, oscilloscopes, multimeters): a first in the department", fr = "Plusieurs modules testés en parallèle sur un même banc, en partageant ses instruments (bus, vidéo, oscilloscopes, multimètres) : une première dans le service" },
+  { en = "Hardware plugins (climatic chamber, UDP, interface board), a message database generated from JSON and Jinja templates, a protocol decoder feeding Elasticsearch and its dashboard", fr = "Plugins matériels (étuve, UDP, carte d'interface), une messagerie générée depuis du JSON et des templates Jinja, un décodeur de protocole alimentant Elasticsearch et son tableau de bord" },
+  { en = "Qt tools to speed up integration: module simulators, the chamber's temperature against its target profile", fr = "Outils Qt pour accélérer l'IVV : simulateurs de modules, température de l'étuve comparée à son profil cible" },
+]
+stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "Scrum"]
+
+[[experience]]
+placeholder = true   # dates to confirm (it ended when TSN began: no gap)
+role = { en = "Embedded Systems Consultant", fr = "Consultant ingénieur systèmes embarqués" }
+company = { en = "Capgemini, for Bosch", fr = "Capgemini, pour Bosch" }
 place = "Toulouse"
-dates = "2020 – 2023"
+dates = "2021"
 points = [
-  { en = "Placeholder: ported a sensor firmware from bare metal to an RTOS", fr = "Placeholder : portage d'un firmware de capteur du bare metal vers un RTOS" },
-  { en = "Placeholder: cut the power draw in sleep by 40 %", fr = "Placeholder : consommation en veille réduite de 40 %" },
-  { en = "Placeholder: CI for the firmware, flashing and testing real boards", fr = "Placeholder : CI du firmware, flash et tests sur cartes réelles" },
+  { en = "Functional testing of a radar object-detection system for trucks, in C++, in a SAFe team of about ten, in English with Bosch Germany", fr = "Tests fonctionnels d'un système de détection d'objets par radar pour camions, en C++, dans une équipe SAFe d'une dizaine de personnes, en anglais avec Bosch Allemagne" },
+  { en = "Debugged and fixed dozens of issues (Visual Studio, Bash), test campaigns measured by KPIs on Jenkins, replays with MATLAB", fr = "Analyse et correction de dizaines de tickets (Visual Studio, Bash), campagnes de test suivies par KPI sur Jenkins, rejeux avec MATLAB" },
+  { en = "The system was validated by one of the customers before I left", fr = "Le système a été validé par l'un des clients avant mon départ" },
 ]
-stack = ["C", "Rust", "STM32", "Python", "GitHub Actions"]
+stack = ["C++", "Bash", "Jenkins", "MATLAB", "Visual Studio", "Jira"]
 
 [[experience]]
-placeholder = true
-role = { en = "Embedded Intern", fr = "Stagiaire embarqué" }
-company = "Company C (placeholder)"
-place = "Bordeaux"
-dates = { en = "2019 · 6 months", fr = "2019 · 6 mois" }
+placeholder = true   # dates to confirm
+role = { en = "End-of-studies internship", fr = "Stage de fin d'études" }
+company = "MBDA"
+place = "Le Plessis-Robinson"
+dates = { en = "2021 · 6 months", fr = "2021 · 6 mois" }
 points = [
-  { en = "Placeholder: a driver for a WS2812 LED strip, with DMA", fr = "Placeholder : un pilote de bande LED WS2812, avec DMA" },
-  { en = "Placeholder: a small tool to read the logs of the boards over UART", fr = "Placeholder : un petit outil pour lire les logs des cartes par UART" },
+  { en = "Dynamic reconfiguration of tasks on a multicore embedded architecture, in the flight software team", fr = "Reconfiguration dynamique des tâches sur une architecture multicœur embarquée, au sein de l'équipe logiciel de vol" },
+  { en = "State of the art of parallel computing in embedded systems (OpenMP, OpenCL, MPI); OpenMP on a TI KeyStone II (4 DSP and 2 ARM cores), with an RTOS and bare metal", fr = "État de l'art du calcul parallèle dans l'embarqué (OpenMP, OpenCL, MPI) ; OpenMP sur TI KeyStone II (4 cœurs DSP et 2 ARM), sous RTOS et en bare metal" },
+  { en = "An embedded tracing system across 4 parallel DSPs, and a static scheduler meeting determinism and real-time constraints", fr = "Un système de traces embarqué sur 4 DSP en parallèle, et un ordonnanceur statique respectant les contraintes de déterminisme et de temps réel" },
+  { en = "Performance analysis on two real flight programs, debugging with JTAG and Lauterbach TRACE32", fr = "Analyse de performances sur deux logiciels de vol réels, débogage par JTAG et Lauterbach TRACE32" },
 ]
-stack = ["C", "ESP-IDF", "UART"]
+stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
+
+[[experience]]
+placeholder = true   # dates to confirm
+role = { en = "Research project", fr = "Projet de recherche" }
+company = "Mitsubishi Electric · ESIEE Paris"
+place = "Marne-la-Vallée"
+dates = { en = "2020 · 9 months", fr = "2020 · 9 mois" }
+points = [
+  { en = "A robot fleet controller demonstrator (TurtleBot3, ROS), team of 6 students: I led the embedded part and the synchronisation of the fleet's commands", fr = "Un démonstrateur de contrôleur de flotte de robots (TurtleBot3, ROS), équipe de 6 étudiants : responsable de la partie embarquée et de la synchronisation des consignes" },
+  { en = "Positioning from odometry, cameras and SLAM; trajectory tracking and obstacle avoidance in Simulink", fr = "Positionnement par odométrie, caméras et SLAM ; suivi de trajectoire et évitement d'obstacles sous Simulink" },
+  { en = "A Qt interface for the fleet's orders, a Gazebo simulation, a parcel delivery scenario; a working demo with 3 robots", fr = "Une interface Qt pour les consignes de la flotte, une simulation Gazebo, un scénario de livraison de colis ; une démo réelle à 3 robots" },
+]
+stack = ["ROS", "SLAM", "Simulink", "Qt", "Gazebo", "Raspberry Pi"]
+
+[[experience]]
+role = { en = "Head of Studies, Project Manager", fr = "Responsable du suivi d'études, chef de projet" }
+company = "Junior ESIEE"
+place = "Marne-la-Vallée"
+dates = "2018 – 2020"
+points = [
+  { en = "Project manager for Bouygues Énergies & Services (a web scraper), then head of all the association's studies", fr = "Chef de projet pour Bouygues Énergies & Services (un scraper web), puis responsable de toutes les études de l'association" },
+  { en = "Trained 6 project managers and my successor, wrote the quality processes, quotes, contracts and negotiation with clients", fr = "Formation de 6 chefs de projet et de mon successeur, rédaction des processus qualité, devis, conventions et négociation client" },
+  { en = "€35,000 of revenue during my term", fr = "35 000 € de chiffre d'affaires pendant mon mandat" },
+]
+stack = ["Project management", "KPI", "Team management"]
+
+# Degrees and certifications, newest first
+[[education]]
+degree = { en = "Engineering degree, embedded systems", fr = "Diplôme d'ingénieur, systèmes embarqués" }
+school = "ESIEE Paris (Université Gustave Eiffel)"
+dates = "2021"
 
 [[education]]
-placeholder = true
-degree = { en = "Master's degree, embedded systems (placeholder)", fr = "Master, systèmes embarqués (placeholder)" }
-school = "University X (placeholder)"
-dates = "2017 – 2019"
+placeholder = true   # year to confirm
+degree = { en = "Professional Scrum Master I", fr = "Professional Scrum Master I" }
+school = "Scrum.org"
 
 [[education]]
-placeholder = true
-degree = { en = "Bachelor's degree, electronics (placeholder)", fr = "Licence, électronique (placeholder)" }
-school = "University Y (placeholder)"
-dates = "2014 – 2017"
+placeholder = true   # score and year to confirm
+degree = { en = "TOEIC Listening & Reading", fr = "TOEIC Listening & Reading" }
+school = "ETS"
 
-# Skills by group. Taken from the projects of this site: check and complete.
+[[education]]
+placeholder = true   # score to confirm
+degree = { en = "Certificat Voltaire (French writing)", fr = "Certificat Voltaire" }
+school = "ESIEE Paris"
+dates = "2021"
+
+[[education]]
+degree = { en = "Preparatory classes for engineering schools (PCSI / PSI)", fr = "Classes préparatoires PCSI / PSI" }
+school = "Lycée Blaise Pascal"
+dates = "2016 – 2018"
+
+# Skills by group (WEB-42: the levels of the old CV are lost; to check)
+[[skills]]
+group = { en = "Embedded & security", fr = "Embarqué et sécurité" }
+items = ["Bare metal", "RTOS", "Embedded Linux", "Device drivers", "U-Boot", "Secure boot", "POSIX", "Middleware", "Code profiling"]
+
 [[skills]]
 group = { en = "Languages", fr = "Langages" }
-items = ["C", "Rust", "Python", "Dart / Flutter", "Shell"]
+items = ["C", "C++", "Python", "Rust", "C#", "Dart", "Java", "HTML / CSS"]
 
 [[skills]]
-group = { en = "Embedded", fr = "Embarqué" }
-items = ["ESP32", "ESP-IDF", "FreeRTOS", "UART / serial", "WS2812", "KiCad"]
+group = { en = "Buses & protocols", fr = "Bus et protocoles" }
+items = ["UART", "I2C", "SPI", "JTAG", "UDP", "H.264"]
 
 [[skills]]
-group = { en = "Testing & tools", fr = "Tests & outils" }
-items = ["RTRT / HCL OneTest Embedded", "CMake", "Git", "tree-sitter", "CI (GitHub Actions)"]
+group = { en = "Frameworks", fr = "Frameworks" }
+items = ["Qt", ".NET", "Flutter", "ROS", "OpenMP", "OpenCL"]
 
 [[skills]]
-group = { en = "Environment", fr = "Environnement" }
-items = ["Linux", "Neovim", "tmux", "zsh"]
+group = { en = "Tools", fr = "Outils" }
+items = ["Git", "Make", "Bash", "Jenkins", "Lauterbach TRACE32", "MATLAB / Simulink", "Rhapsody", "Elasticsearch", "Jinja", "TestLink", "Jira", "Neovim"]
 
-# TODO: check the levels. meter: 1 to 5, the bar that fills in the night look
+[[skills]]
+group = { en = "Methods", fr = "Méthodes" }
+items = ["Scrum (Scrum Master)", "Kanban", "SAFe"]
+
+[[skills]]
+group = { en = "Also", fr = "Aussi" }
+items = ["FPGA", "Machine learning", "SLAM", "Agentic integration", "Web design"]
+
+# meter: 1 to 5, the bar that fills in the night look
 [[languages]]
 name = { en = "French", fr = "Français" }
 level = { en = "Native", fr = "Langue maternelle" }
 meter = 5
 
 [[languages]]
-placeholder = true
+placeholder = true   # level (TOEIC score?) to confirm
 name = { en = "English", fr = "Anglais" }
-level = { en = "Fluent, C1 (placeholder)", fr = "Courant, C1 (placeholder)" }
+level = { en = "Fluent", fr = "Courant" }
 meter = 4
 
 [[languages]]
-placeholder = true
 name = { en = "Spanish", fr = "Espagnol" }
-level = { en = "Basics, A2 (placeholder)", fr = "Notions, A2 (placeholder)" }
+level = { en = "Basics", fr = "Notions" }
 meter = 2
