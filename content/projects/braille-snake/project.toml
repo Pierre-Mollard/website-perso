@@ -31,7 +31,7 @@ images = [
 kind = "media"
 title = { en = "Demo Within Tmux", fr = "Démo dans Tmux" }
 images = [
-  { file = "tmux.gif", alt = "braille-snake demo inside tmux status bar", caption = { en = "Recorded with `ShareX` + converted to GIF", fr = "Enregistré avec `ShareX` + converti en GIF" } },
+  { file = "tmux.mp4", poster = "tmux-poster.webp", alt = "braille-snake demo inside tmux status bar", caption = { en = "Recorded with `ShareX`", fr = "Enregistré avec `ShareX`" } },
 ]
 
 [[sections]]

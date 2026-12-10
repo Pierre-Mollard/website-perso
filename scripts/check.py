@@ -64,7 +64,7 @@ class PageParser(HTMLParser):
         if tag == "script" and attrs.get("type") == "application/ld+json":
             self._in_structured = True
             self.structured.append("")
-        for name in ("href", "src"):
+        for name in ("href", "src", "poster"):  # poster: a video's still image
             if attrs.get(name):
                 self.links.append(attrs[name])
         # <meta http-equiv="refresh" content="0; url=/new/">: a redirect

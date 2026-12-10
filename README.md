@@ -22,7 +22,7 @@ change: refresh the browser to see it. Stop with Ctrl+C.
 |---|---|---|
 | `content/` | everything the site says | yes |
 | `templates/` | the HTML skeleton of each kind of page (Jinja2) | when the layout changes |
-| `static/` | CSS, JavaScript, images, `CNAME`, `app-ads.txt`, icons: copied as is | yes |
+| `static/` | CSS, JavaScript, images, `CNAME`, `app-ads.txt`, icons: copied as is (the three CSS files are joined into `css/style.css`) | yes |
 | `scripts/` | build, checks, preview | rarely |
 | `site/` | the built site, what goes online | never (generated, not in git) |
 
@@ -60,6 +60,19 @@ build stops if a language is missing.
   otherwise), `seo_description` (the text under it, about 155 characters;
   the subtitle otherwise), `keywords`, and a `faq` section: the questions
   people would type, with their answers (see `tree-sitter-ptuscript`).
+- **Show an animation (a screen recording)**: as a video, not a GIF (2 to 6
+  times lighter). `.venv/bin/python scripts/make_video.py <the .gif or
+  animated .webp>` writes the `.mp4` and its `-poster.webp` (the first frame)
+  next to it; in the media section,
+  `{ file = "x.mp4", poster = "x-poster.webp", alt = "..." }`. It plays
+  only on screen, and never for visitors who ask for less motion. Needs
+  `ffmpeg`.
+- **Images and speed**: the build writes each image's size into the page (so
+  nothing jumps while it loads) and fetches the first image of a project
+  first. App logos and `static/images/logo.png` and `contact.png` get a
+  small WebP copy for display, made by the build (`STATIC_WEBP` in
+  `scripts/build.py`); the PNG stays the picture shown when a page is
+  shared. Keep images at most about 1400 px wide: the column is 800 px.
 - **Show coloured source code**: a `code` section with an `.html` file made
   by `scripts/highlight_code.lua` (Neovim colours the file with tree-sitter,
   the way the editor shows it; the command is at the top of the script).

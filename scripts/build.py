@@ -43,6 +43,7 @@ from pathlib import Path
 import jinja2
 import markdown
 from markupsafe import Markup
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -55,6 +56,20 @@ OUT = ROOT / "site"
 # not copied to site/: read by the build. An .html in content/ is a fragment
 # included in a page (a "code" section), not a page of its own.
 DATA_SUFFIXES = {".toml", ".md", ".html"}
+
+# The stylesheets of static/css/, joined in this order into one file,
+# site/css/style.css: one download instead of three before the page can be
+# drawn. They stay separate here, to be read and edited.
+CSS_FILES = ["theme.css", "site.css", "glitch.css"]
+
+# Small WebP copies the build makes of some PNGs, for display: a WebP of the
+# size shown is 10 to 30 times lighter than the PNG. The PNG stays as is: it
+# is also the picture shown when a page is shared, which wants PNG or JPEG.
+# Width in pixels: twice the largest size the page shows it at, for sharp
+# screens. A template asks for the copy with the webp filter:
+# {{ "/images/logo.png" | webp }} -> /images/logo.webp
+STATIC_WEBP = {"/images/logo.png": 64, "/images/contact.png": 512}
+APP_LOGO_WEBP = 256  # app logos: shown at 24 (menu), 96 (home) and 128 px (app page)
 
 
 class BuildError(Exception):
@@ -100,6 +115,24 @@ class Entry:
         if not (self.folder / name).is_file():
             raise BuildError(f"{self.folder.relative_to(ROOT)}: no file {name}")
         return self.base + name
+
+    def media(self, item: dict) -> dict:
+        """One file of a "media" section, as the template shows it: an image,
+        or a video (.mp4) with its poster (a still image, its first frame,
+        shown until it plays and to visitors who ask for less motion).
+
+        width and height are the file's size in pixels: written in the page,
+        they let the browser keep its place before it arrives, so the text
+        under it doesn't jump down when it does."""
+        src = self.file_url(item["file"])
+        poster = None
+        if item["file"].endswith(".mp4"):
+            if "poster" not in item:
+                raise BuildError(f"{self.folder.relative_to(ROOT)}: {item['file']} needs a poster (see scripts/make_video.py)")
+            poster = self.file_url(item["poster"])
+        with Image.open(self.folder / (item["poster"] if poster else item["file"])) as image:
+            width, height = image.size
+        return {"src": src, "poster": poster, "width": width, "height": height}
 
     def fragment(self, name: str) -> Markup:
         """An HTML file of the folder, included as is in the page (the
@@ -513,6 +546,25 @@ def copy_files(entries: list[Entry], out: Path) -> None:
                 shutil.copy2(f, target)
 
 
+def make_webp(source: Path, target: Path, width: int, url: str, made: set[str]) -> None:
+    """A small WebP copy of an image (see STATIC_WEBP), `width` pixels wide;
+    its URL joins `made`, the copies the webp filter may give out."""
+    with Image.open(source) as image:
+        height = round(image.height * width / image.width)
+        image.resize((width, height), Image.LANCZOS).save(target, quality=85, method=6)
+    made.add(url)
+
+
+def join_css(out: Path) -> None:
+    """static/css/*.css (CSS_FILES) -> site/css/style.css, one file."""
+    parts = []
+    for name in CSS_FILES:
+        parts.append(f"/* ---------------- {name} ---------------- */\n")
+        parts.append((STATIC / "css" / name).read_text(encoding="utf-8"))
+        (out / "css" / name).unlink()  # only the joined file is published
+    (out / "css" / "style.css").write_text("\n".join(parts), encoding="utf-8")
+
+
 # ---------------------------------------------------------------- writing
 
 
@@ -549,6 +601,16 @@ def main() -> int:
         lstrip_blocks=True,
     )
     env.filters["md"] = markdown_inline
+    webp_made: set[str] = set()  # the URLs of the WebP copies (make_webp)
+
+    def webp(url: str) -> str:
+        """The URL of the small WebP copy of a PNG (STATIC_WEBP, app logos)."""
+        small = url.rsplit(".", 1)[0] + ".webp"
+        if small not in webp_made:
+            raise BuildError(f"{url}: no WebP copy is made of it (STATIC_WEBP in build.py)")
+        return small
+
+    env.filters["webp"] = webp
     env.globals.update(
         site=site,
         languages=languages,
@@ -571,6 +633,14 @@ def main() -> int:
         shutil.rmtree(out)
     shutil.copytree(STATIC, out)
     copy_files(apps + projects, out)
+    join_css(out)
+    for url, width in STATIC_WEBP.items():
+        small = url.rsplit(".", 1)[0] + ".webp"
+        make_webp(STATIC / url.lstrip("/"), out / small.lstrip("/"), width, small, webp_made)
+    for app in apps:
+        logo = app.data["logo"]
+        small = logo.rsplit(".", 1)[0] + ".webp"
+        make_webp(app.folder / logo, out / app.slug / small, APP_LOGO_WEBP, app.base + small, webp_made)
 
     def render(template: str, page: Page, **context) -> str:
         t = strings[page.lang]

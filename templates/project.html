@@ -1,7 +1,9 @@
 {#
   A project's page (/braille-snake/): content/projects/<project>/project.toml.
   data = that file with the texts in the page's language. Each [[sections]]
-  entry is drawn by its kind: media, features, terminal, code, faq, stack. Optional:
+  entry is drawn by its kind: media, features, terminal, code, faq, stack.
+  A media file is an image, or an .mp4 video with a `poster` (its first
+  frame as an image; scripts/make_video.py makes both). Optional:
   `links` (more buttons next to GitHub; primary = true for a solid one), `status = "wip"` (a badge).
 #}
 {% extends "base.html" %}
@@ -29,14 +31,27 @@
     </p>
   </section>
 
+  {% set ns = namespace(video=false) %}
   {% for section in data.sections %}
+  {% set first_section = loop.first %}
   <section class="project-section"{% if loop.first %} id="demo"{% endif %}>
     <h2 class="section-heading"><span class="prompt">$</span> {{ section.title }}</h2>
 
     {% if section.kind == 'media' %}
     {% for image in section.images %}
+    {% set m = project.media(image) %}
     <figure class="frame">
-      <img src="{{ project.file_url(image.file) }}" alt="{{ image.alt }}" loading="lazy">
+      {% if m.poster %}
+      {# a video: nothing is loaded but the poster until it is on screen,
+         then static/js/video.js plays it (never for visitors who ask for
+         less motion: they keep the poster). The alt text as its label. #}
+      {% set ns.video = true %}
+      <video src="{{ m.src }}" poster="{{ m.poster }}" width="{{ m.width }}" height="{{ m.height }}" muted loop playsinline preload="none" data-play aria-label="{{ image.alt }}"></video>
+      {% else %}
+      {# the first image of the page is on the first screen: fetched first;
+         the others when the visitor scrolls near them #}
+      <img src="{{ m.src }}" alt="{{ image.alt }}" width="{{ m.width }}" height="{{ m.height }}" {% if first_section and loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+      {% endif %}
       {% if image.caption is defined %}<figcaption>{{ image.caption | md }}</figcaption>{% endif %}
     </figure>
     {% endfor %}
@@ -94,4 +109,5 @@
     <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{{ t.open_on_github }}</a>
   </section>
 </div>
+{% if ns.video %}<script src="/js/video.js" defer></script>{% endif %}
 {% endblock %}

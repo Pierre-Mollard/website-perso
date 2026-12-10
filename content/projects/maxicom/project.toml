@@ -1,5 +1,6 @@
 # maxicom: the page /maxicom/. The images of this folder are published next
-# to it (taken from the maxicom repo, docs/guide/images/, PNG/GIF -> WebP).
+# to it (taken from the maxicom repo, docs/guide/images/, PNG -> WebP, the
+# animations -> MP4 with a poster by scripts/make_video.py).
 # Texts in `backticks` are shown as code.
 name = "maxicom"
 title = ["maxi", "com"]  # the second part is drawn in the accent colour
@@ -21,18 +22,18 @@ links = [
 kind = "media"
 title = { en = "Screenshots", fr = "Captures d'écran" }
 images = [
-  { file = "looks-dark.webp", alt = "maxicom on a board's shell in one look after another: warm, cold, pastel, phosphor and light themes, status bars with Powerline arrows, with and without borders", caption = { en = "Make it yours: each look is a few lines of `theme.toml` and `config.toml`, reloaded live with `Ctrl-a r`", fr = "À votre goût : chaque style tient en quelques lignes de `theme.toml` et `config.toml`, rechargées à chaud avec `Ctrl-a r`" } },
+  { file = "looks-dark.mp4", poster = "looks-dark-poster.webp", alt = "maxicom on a board's shell in one look after another: warm, cold, pastel, phosphor and light themes, status bars with Powerline arrows, with and without borders", caption = { en = "Make it yours: each look is a few lines of `theme.toml` and `config.toml`, reloaded live with `Ctrl-a r`", fr = "À votre goût : chaque style tient en quelques lignes de `theme.toml` et `config.toml`, rechargées à chaud avec `Ctrl-a r`" } },
   { file = "terminal-mode.webp", alt = "maxicom in terminal mode, running a full-screen process viewer on a board", caption = { en = "Terminal mode: a full terminal emulator for shells and full-screen programs", fr = "Mode terminal : un vrai émulateur de terminal pour les shells et les programmes plein écran" } },
   { file = "line-mode.webp", alt = "maxicom in line mode: a boot log with timestamps and an input box", caption = { en = "Line mode: for logs, each line timestamped, with an input box and its history", fr = "Mode ligne : pour les logs, chaque ligne horodatée, avec une zone de saisie et son historique" } },
   { file = "terminal-dump.webp", alt = "maxicom with the raw side panel: the bytes in hex next to the screen", caption = { en = "Raw side panel: select something on the screen, the bytes that drew it light up", fr = "Panneau brut : sélectionnez du texte à l'écran, les octets qui l'ont dessiné s'allument" } },
-  { file = "plots-live.webp", alt = "maxicom charting a PID loop's values live under the log", caption = { en = "Plots: the numbers the device prints (`temp=23.4`) charted live", fr = "Graphes : les nombres que la carte affiche (`temp=23.4`) tracés en direct" } },
+  { file = "plots-live.mp4", poster = "plots-live-poster.webp", alt = "maxicom charting a PID loop's values live under the log", caption = { en = "Plots: the numbers the device prints (`temp=23.4`) charted live", fr = "Graphes : les nombres que la carte affiche (`temp=23.4`) tracés en direct" } },
 ]
 
 [[sections]]
 kind = "media"
 title = { en = "AI agents", fr = "Agents IA" }
 images = [
-  { file = "mcp-demo.gif", alt = "An AI agent on the left drives maxicom on the right: it restarts a U-Boot board, reads the boot and comments the lines that matter", caption = { en = "An agent finds why a board doesn't boot, through `maxicom mcp`, while you watch (4x speed)", fr = "Un agent trouve pourquoi une carte ne démarre pas, via `maxicom mcp`, sous vos yeux (vitesse x4)" } },
+  { file = "mcp-demo.mp4", poster = "mcp-demo-poster.webp", alt = "An AI agent on the left drives maxicom on the right: it restarts a U-Boot board, reads the boot and comments the lines that matter", caption = { en = "An agent finds why a board doesn't boot, through `maxicom mcp`, while you watch (4x speed)", fr = "Un agent trouve pourquoi une carte ne démarre pas, via `maxicom mcp`, sous vos yeux (vitesse x4)" } },
 ]
 
 [[sections]]

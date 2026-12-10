@@ -582,7 +582,9 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
 
 /* an image with its caption, in a frame */
 .frame { margin: 0 0 1rem; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-code); }
-.frame img { display: block; width: 100%; }
+/* height: auto, so the width and height written on the tag only give the
+   shape (the browser keeps the place) and the column sets the size */
+.frame img, .frame video { display: block; width: 100%; height: auto; }
 .frame figcaption { padding: 0.5rem 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-faint); }
 
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }

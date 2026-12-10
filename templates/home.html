@@ -14,7 +14,7 @@
     {% for app, data in localized_apps() %}
     <li>
       <a class="app-card" href="{{ url(app.base ~ app.slug ~ '/') }}" style="--glow: {{ data.color }}">
-        <img src="{{ app.file_url(data.logo) }}" alt="" width="96" height="96">
+        <img src="{{ app.file_url(data.logo) | webp }}" alt="" width="96" height="96">
         <span class="app-card-text">
           <strong>{{ app.name }}</strong>
           <span>{{ data.summary }}</span>

@@ -6,15 +6,46 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-09
+
+Faster pages, after a performance audit (Lighthouse on phones, tablets and
+desktops): every page now scores 99 or 100 on every device, each page
+loads about 590 KB less (maxicom 2.5 MB less), and nothing jumps while a
+page loads any more.
+
+### Added
+- Videos on project pages: a media file can be an `.mp4` with a `poster`
+  (its first frame, shown at once). It loads and plays only when on screen
+  (`static/js/video.js`), and never for visitors who ask for less motion:
+  they keep the poster.
+- `scripts/make_video.py`: turns a GIF or an animated WebP into an `.mp4`
+  and its poster, keeping each frame's duration.
+
 ### Changed
-- The tree-sitter-ptuscript pages (English and French) are in
-  `scripts/frozen-urls.txt`.
+- The animations of the maxicom page (themes, plots, AI agent demo) and
+  braille-snake's tmux demo are videos: 2 to 6 times lighter than the GIFs
+  and animated WebPs they replace.
+- Images have their width and height in the page, so the text no longer
+  jumps down when they arrive; the first image of a project is fetched
+  first instead of last.
+- App logos, the header logo and the contact picture are shown as small
+  WebP copies made by the build (Pillow, new in `scripts/requirements.txt`):
+  about 615 KB less on every page, since the logos are in the menu. The
+  PNGs stay as the pictures shown when a page is shared.
+- One stylesheet (`css/style.css`, joined by the build from `theme.css`,
+  `site.css` and `glitch.css`) instead of three; `lang.js` no longer holds
+  up the pages other than the root home page.
+- The favicons keep only their 16, 32 and 48 px images (118 KB -> 4 KB),
+  at the same addresses.
+- Project cards: under the mouse, the border takes the project's own
+  accent colour (yellow for tree-sitter-ptuscript...) instead of the
+  theme's cyan.
 - tree-sitter-ptuscript title: the `-` before "ptuscript" is in the accent
   colour, like braille-snake and terminal-anim.
 - terminal-anim is marked "Work in progress": the library is not quite
   ready yet.
-- Project cards: under the mouse, the border takes the project's own accent
-  colour (yellow for tree-sitter-ptuscript...) instead of the theme's cyan.
+- The tree-sitter-ptuscript pages (English and French) are in
+  `scripts/frozen-urls.txt`.
 
 ## [2.0.3] - 2026-12-09
 

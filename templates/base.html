@@ -57,11 +57,12 @@
   {% endif %}
   <link rel="icon" href="/Website_Logo_Combined.ico" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/Website_Logo_Combined_Dark.ico" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="/css/theme.css">
-  <link rel="stylesheet" href="/css/site.css">
-  <link rel="stylesheet" href="/css/glitch.css">
-  {# not deferred: on the home page it may switch language before drawing #}
-  <script src="/js/lang.js"></script>
+  {# static/css/theme.css, site.css and glitch.css, joined by build.py #}
+  <link rel="stylesheet" href="/css/style.css">
+  {# on the root home page, not deferred: it may switch language before
+     drawing; elsewhere it only remembers a click, so it waits (defer) and
+     never holds up the page #}
+  <script src="/js/lang.js"{% if not (page.path == '/' and lang == default_lang) %} defer{% endif %}></script>
   <script src="/js/menu.js" defer></script>
   <script src="/js/glitch.js" defer></script>
 </head>
@@ -77,7 +78,7 @@
   <header class="site-header">
     <div class="header-bar">
       <a class="brand" href="{{ url('/') }}" aria-label="{{ t.nav.home }}">
-        <img src="/images/logo.png" alt="" width="32" height="32">
+        <img src="{{ '/images/logo.png' | webp }}" alt="" width="32" height="32">
       </a>
       {#
         Home, then a drop-down list per entry of `nav` (Apps, Projects; see
@@ -103,7 +104,7 @@
                   {% for item in group['items'] %}
                   <li>
                     <a href="{{ url(item.path) }}"{% if page.path.startswith(item.section) %} aria-current="true"{% endif %}>
-                      {% if item.logo is defined %}<img src="{{ item.logo }}" alt="" width="24" height="24">{% endif %}
+                      {% if item.logo is defined %}<img src="{{ item.logo | webp }}" alt="" width="24" height="24">{% endif %}
                       {{ item.label }}
                       {% if item.draft is defined and item.draft %}<span class="badge badge-draft">{{ t.projects.draft }}</span>
                       {% elif item.status is defined and item.status == 'wip' %}<span class="badge">{{ t.projects.wip }}</span>{% endif %}

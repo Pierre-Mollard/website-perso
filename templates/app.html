@@ -6,7 +6,7 @@
 {% block content %}
 {% include "_section_nav.html" %}
 <section class="app-hero">
-  <img class="app-logo" src="{{ app.file_url(data.logo) }}" alt="{{ app.name }}" width="128" height="128">
+  <img class="app-logo" src="{{ app.file_url(data.logo) | webp }}" alt="{{ app.name }}" width="128" height="128">
   <h1><span class="glitch" data-text="{{ app.name }}">{{ app.name }}</span></h1>
   <p class="app-subtitle">{{ data.subtitle }}</p>
   <p class="app-description">{{ data.description }}</p>
