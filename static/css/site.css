@@ -68,6 +68,13 @@ body.has-starfield { background: radial-gradient(ellipse at bottom, var(--bg-glo
   height: 100%;
   pointer-events: none;
 }
+/* the text right on the stars (titles, headings, the project and contact
+   text): a soft dark halo (--text-halo), inherited by all the content.
+   Not on what is filled with an accent colour (primary buttons, the
+   selected filter, selected text): there a dark glow would be a smudge. */
+body.has-starfield main { text-shadow: var(--text-halo); }
+body.has-starfield :is(.btn-primary, .chips button[aria-pressed="true"]),
+body.has-starfield main ::selection { text-shadow: none; }
 
 /* the easter egg (static/js/easter-egg.js): a mascot flying over the stars,
    under the content. Its path is set by the script. */

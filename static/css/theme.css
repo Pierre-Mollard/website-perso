@@ -94,6 +94,10 @@
 
   /* the starfield (static/js/starfield.js) */
   --star: #c0caf5;
+  /* a soft dark glow around the text of the starfield pages (site.css),
+     the page's own background colour: a star passing under a letter
+     fades out there instead of crossing it */
+  --text-halo: 0 0 1px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 12px var(--bg);
 
   /* the CV page (cv.css, static/js/cv.js and city/). The plain version
      is ink on paper; the night version is light text on panels in a dark,

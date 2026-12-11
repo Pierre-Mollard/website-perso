@@ -81,6 +81,10 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- Text over the star background is easier to read: the stars fly at half
+  the speed (about 17 s across the screen, shorter streaks), and the text
+  of the home, contact and project pages has a soft dark halo, so a star
+  passing behind a letter fades out instead of crossing it.
 - The site's JavaScript and CSS are published minified: the build leaves
   out comments and indentation (`rjsmin`, `rcssmin`, and the same for the
   shaders' GLSL), the sources in `static/` keep them. About 40% less to

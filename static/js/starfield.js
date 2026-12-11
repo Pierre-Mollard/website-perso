@@ -18,9 +18,10 @@
   const STAR_COUNT = 300;
   // Speed, as a share of the window width per second. A star starts at a
   // depth equal to the width, so this sets how long it takes to cross the
-  // screen (here about 8.5 s), the same on a phone and on a wide screen, at
-  // 60 or 120 frames per second.
-  const SPEED = 0.117;
+  // screen (here about 17 s), the same on a phone and on a wide screen, at
+  // 60 or 120 frames per second. Kept slow: faster streaks sliding under
+  // the text pulled the eye away from it.
+  const SPEED = 0.06;
   const MAX_RADIUS = 2.5;
   // Length of a star's streak: where it was this many seconds ago.
   const TRAIL = 0.06;
