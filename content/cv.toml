@@ -6,8 +6,8 @@
 # layers. A button goes back to the plain CV at any time (and remembers it);
 # printing always gives the plain CV.
 #
-# Projects are not written here: the "projects" list names folders of
-# content/apps/ and content/projects/, whose name, subtitle and tags are used.
+# The texts are those of the validated CV (in French, 2026-12-11); the
+# English is a translation of it.
 #
 # draft = true: only in the preview (serve.py), never online. Remove it
 # once the content is final (WEB-42, WEB-43) and no placeholder is left.
@@ -19,11 +19,8 @@ meta_description = { en = "CV of Pierre Mollard, embedded systems engineer: bare
 role = { en = "Embedded Systems Engineer", fr = "Ingénieur Systèmes Embarqués" }
 city = "Bordeaux, France"
 
-# a few lines about you (WEB-42: to check, see the questions)
-summary = { en = "Embedded systems engineer (ESIEE Paris), at home where software meets constrained hardware: bare metal and RTOS, drivers, secure boot and embedded cybersecurity, test benches. Five years in defence and automotive: Thales, MBDA, Bosch. On my own time I build the tools I want to use: a serial terminal, test-script highlighting, mobile apps.", fr = "Ingénieur systèmes embarqués (ESIEE Paris), à l'aise là où le logiciel rencontre un matériel contraint : bare metal et RTOS, pilotes, secure boot et cybersécurité embarquée, bancs de test. Cinq ans dans la défense et l'automobile : Thales, MBDA, Bosch. Sur mon temps libre, je construis les outils que j'aime utiliser : un terminal série, la coloration de scripts de test, des applications mobiles." }
-
-# the side projects: folders of content/projects/ or content/apps/, in this order
-projects = ["maxicom", "esp32-ledstripfx-lib", "tree-sitter-ptuscript", "braille-snake", "check-it"]
+# a few lines about you, under your name
+summary = { en = "Embedded systems engineer, as passionate about software as about electronics. Five years in defence and automotive (Thales, MBDA, Bosch), from bare metal to middleware, with secure boot and real-time operating systems along the way, plus many side projects, from a serial terminal in Rust to ESP32 projects. Curious, independent and rigorous: I love discovering and experimenting.", fr = "Ingénieur systèmes embarqués, passionné autant par le logiciel que par l'électronique. Cinq ans dans la défense et l'automobile (Thales, MBDA, Bosch), du bare metal au middleware en passant par le secure boot et les OS temps réel, et de nombreux projets personnels, d'un terminal série en Rust à des projets ESP32. Curieux, autonome et rigoureux : j'aime découvrir et expérimenter." }
 
 # the buttons of the page
 plain = { en = "Plain version", fr = "Version simple" }
@@ -40,11 +37,15 @@ pick = { en = "Pick one, the camera takes you there", fr = "Choisissez, la camé
 back = { en = "Back to the list", fr = "Retour à la liste" }
 next_entry = { en = "Next", fr = "Suivant" }
 page = { en = "Project page", fr = "Page du projet" }
+# the punctuation inside a line ("maxicom (Rust, open source) : ..."):
+# French puts a space before ":" and ";"
+colon = { en = ": ", fr = " : " }
+semicolon = { en = "; ", fr = " ; " }
 
-# PLACEHOLDERS: the entries marked `placeholder = true` (and every text
-# saying "placeholder") are invented, only to show how the page looks with a
-# full CV. Replace them with the real ones, or delete them. The build
-# refuses to publish the CV (draft = false) while one is left.
+# PLACEHOLDERS: what is marked `placeholder = true` is not validated yet:
+# my drafts, to rewrite or accept, and the "Right now" box, invented to
+# show the layout. The build refuses to publish the CV (draft = false)
+# while one is left.
 
 # the skills panel's side panel: what I'm learning now
 learning = [
@@ -89,200 +90,183 @@ skills = { en = "Skills", fr = "Compétences" }
 projects = { en = "Side projects", fr = "Projets personnels" }
 languages = { en = "Languages", fr = "Langues" }
 
-# Jobs, newest first. `points` are the lines under the job (what you did,
-# with a result, a number if possible); `stack` what you used; `summary`
-# one short line, for the list of jobs in the night look (the plain CV
-# doesn't show it). The summaries are drafts made from the points: to
-# rewrite (each job with one is marked placeholder until then).
-# (WEB-42, from the old CV: no program or product names, nor the results
-# marked not to be made public; the dates and places to check are marked
-# placeholder until confirmed)
+# Jobs, newest first. An entry is a company and my role there (role,
+# company, dates, place...), or a company where I had several roles: the
+# company (company, dates, place), then each role in an
+# [[experience.roles]] of its own, written like a job (its `company`: the
+# part after the "·", "for Thales (LMDC)"). On paper a company's roles
+# come under its line; in the night look each role has its own panel.
+#
+# A role: `points` are the lines under it, each a text or { title, dates,
+# text } ("Fighter aircraft radar (2025 – 2026): ..."); `lead` a line
+# above them; `stack` what was used; `summary` one short line, for the
+# list of jobs in the night look (the plain CV doesn't show it). The
+# summaries are my drafts, made from the points: each role with one is
+# marked placeholder until it is rewritten or accepted. The years in
+# `dates` draw the timeline ("2024 – present": up to this year).
 [[experience]]
-placeholder = true   # details and dates to come
-role = { en = "Embedded Security Software Engineer", fr = "Ingénieur logiciel embarqué sécurité" }
-summary = { en = "New drivers for the security system of a new generation of aircraft", fr = "Nouveaux pilotes du système de sécurité d'une nouvelle génération d'avions" }
-company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
+company = "Thales Services Numériques"
+dates = { en = "2022 – present", fr = "2022 – aujourd'hui" }
 place = "Bordeaux"
-dates = "2027"
-points = [
-  { en = "On the security system of a new generation of aircraft, a key feature of the program", fr = "Sur le système de sécurité d'une nouvelle génération d'avions, une fonctionnalité clé du programme" },
-  { en = "Developing its new drivers", fr = "Développement de ses nouveaux pilotes" },
-]
-stack = ["C", "Drivers", "Security"]
+
+  [[experience.roles]]
+  placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
+  role = { en = "Embedded Software Engineer", fr = "Ingénieur logiciel embarqué" }
+  company = { en = "for Thales (LMDC)", fr = "pour Thales (LMDC)" }
+  dates = { en = "2024 – present", fr = "2024 – aujourd'hui" }
+  summary = { en = "Drivers, middleware and secure boot on four programmes: defence, radars, a mission computer", fr = "Pilotes, middleware et secure boot sur quatre programmes : défense, radars, calculateur de mission" }
+  points = [
+    { title = { en = "Defence system of a next-generation aircraft", fr = "Système de défense d'un avion de nouvelle génération" }, dates = { en = "2026 – present", fr = "2026 – aujourd'hui" }, text = { en = "driver development", fr = "développement de pilotes" } },
+    { title = { en = "Fighter aircraft radar", fr = "Radar d'un avion de combat" }, dates = "2025 – 2026", text = { en = "platform, middleware and drivers of a high-throughput parallel bus, integration with the FPGA on several hardware targets", fr = "plateforme, middleware et pilotes d'un bus parallèle à fort débit, intégration avec le FPGA sur plusieurs cibles matérielles" } },
+    { title = { en = "Landing-aid radar for a drone", fr = "Radar d'aide à l'atterrissage d'un drone" }, dates = "2025", text = { en = "sole engineer on the project, with the previous developer as mentor; the platform's cybersecurity (U-Boot secure boot, ANSSI guidelines), fixing the most complex technical issues; Kanban and regular prototype deliveries with the client", fr = "seul ingénieur sur le projet, avec le développeur précédent en mentor ; cybersécurité de la plateforme (secure boot U-Boot, recommandations de l'ANSSI), correction des faits techniques les plus complexes ; Kanban et livraisons régulières de maquettes avec le client" } },
+    { title = { en = "Mission computer of a military aircraft", fr = "Calculateur de mission d'un avion militaire" }, dates = "2024 – 2025", text = { en = "embedded platform and middleware, in a team of 8 engineers and 5 client experts; control of the H.264 video encoder in C and Python, testing and fixing the modules' in-house operating system, full test coverage of the platform", fr = "plateforme embarquée et middleware, dans une équipe de 8 ingénieurs et 5 experts client ; pilotage de l'encodeur vidéo H.264 en C et Python, tests et corrections du système d'exploitation interne des modules, couverture complète des tests de la plateforme" } },
+  ]
+  stack = ["C", "Python", "Bash", { en = "Drivers", fr = "Pilotes" }, "Middleware", "U-Boot", "Secure boot", "POSIX", "FPGA", "H.264", "Jenkins", "Make", "Kanban"]
+
+  [[experience.roles]]
+  placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
+  role = { en = "Test Bench Developer, then Scrum Master", fr = "Développeur bancs de test, puis Scrum Master" }
+  company = { en = "for Thales (TSIS)", fr = "pour Thales (TSIS)" }
+  dates = "2022 – 2024"
+  summary = { en = "Python test benches for an aircraft mission computer; technical lead, then Scrum Master", fr = "Bancs de test en Python pour un calculateur de mission d'avion ; lead technique, puis Scrum Master" }
+  lead = { en = "Test sequences in Python for an aircraft mission computer, on new validation and burn-in benches, in a Scrum team of 6", fr = "Séquences de test en Python pour un calculateur de mission d'avion, sur de nouveaux bancs de validation et de déverminage, en équipe Scrum de 6" }
+  points = [
+    { en = "Technical lead of the team: architecture and implementation of the plugins and the sequencer, splitting the code between tests, functions and utilities", fr = "Lead technique de l'équipe : architecture et implémentation des plugins et du séquenceur, répartition du code entre tests, fonctions et utilitaires" },
+    { en = "Scrum Master alongside development for the second half of the assignment: sprints, backlog, coaching the team", fr = "Scrum Master en parallèle du développement sur la seconde moitié de la mission : sprints, backlog, accompagnement de l'équipe" },
+    { en = "First user of the client's new test sequencer: debugging its first version and reporting its defects", fr = "Premier utilisateur du nouveau séquenceur de test du client : débogage de sa première version et remontée des défauts" },
+    { en = "Several modules tested in parallel on the same bench, sharing the instruments (buses, video, oscilloscopes, multimeters): a first in the department", fr = "Plusieurs modules testés en parallèle sur un même banc, avec partage des instruments (bus, vidéo, oscilloscopes, multimètres) : une première dans le service" },
+    { en = "Hardware plugins (climatic chamber, UDP, interface board), messaging generated from JSON with Jinja templates, a protocol decoder feeding an Elasticsearch dashboard", fr = "Plugins matériels (étuve, UDP, carte d'interface), messagerie générée depuis du JSON avec des templates Jinja, décodeur de protocole alimentant un tableau de bord Elasticsearch" },
+    { en = "Qt tools to speed up integration, verification and validation (IV&V): module simulators, tracking the chamber's temperature against the target profile", fr = "Outils Qt pour accélérer l'intégration, vérification et validation (IVV) : simulateurs de modules, suivi de la température de l'étuve par rapport au profil cible" },
+  ]
+  stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "Scrum"]
 
 [[experience]]
-placeholder = true   # details and dates to come
-role = { en = "Embedded Platform Software Engineer", fr = "Ingénieur logiciel plateforme embarquée" }
-summary = { en = "Platform, middleware and drivers of a radar system's parallel bus, with its FPGA", fr = "Plateforme, middleware et pilotes du bus parallèle d'un système radar, avec son FPGA" }
-company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
-place = "Bordeaux"
-dates = "2026"
-points = [
-  { en = "On a radar system: platform, middleware and drivers of a complex, heavily loaded parallel bus, optimised end to end", fr = "Sur un système radar : plateforme, middleware et pilotes d'un bus parallèle complexe et très chargé, optimisés de bout en bout" },
-  { en = "Integration with the FPGA, on several hardware targets", fr = "Intégration avec le FPGA, sur plusieurs cibles matérielles" },
-]
-stack = ["C", "Drivers", "Middleware", "FPGA"]
-
-[[experience]]
-placeholder = true   # details and dates to come
-role = { en = "Embedded Systems & Cybersecurity Engineer", fr = "Ingénieur systèmes embarqués et cybersécurité" }
-summary = { en = "Sole engineer on the cybersecurity of a drone's telecom platform, secure boot included", fr = "Seul ingénieur sur la cybersécurité de la plateforme télécom d'un drone, secure boot compris" }
-company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
-place = "Bordeaux"
-dates = "2025"
-points = [
-  { en = "In the Platform Software team (everything under the application: hardware, FPGA firmware, boot, OS, middleware)", fr = "Dans l'équipe Platform Software (tout ce qui est sous l'application : matériel, firmware FPGA, boot, OS, middleware)" },
-  { en = "Sole engineer on the project: designed and developed the complete cybersecurity of a drone's telecommunications platform", fr = "Seul ingénieur du projet : conception et développement de la cybersécurité complète de la plateforme télécom d'un drone" },
-  { en = "Designed and developed its secure boot (U-Boot)", fr = "Conception et développement de son secure boot (U-Boot)" },
-  { en = "Applied the platform's cybersecurity recommendations (ANSSI)", fr = "Application des recommandations de cybersécurité de la plateforme (ANSSI)" },
-  { en = "Fixed the hardest open technical issues, added the features its security needed", fr = "Correction des faits techniques les plus complexes, ajout des fonctionnalités nécessaires à sa sécurité" },
-  { en = "Set up a lightweight agile process with the client for a one-person team: a simple Kanban and regular prototype deliveries", fr = "Mise en place avec le client d'une méthode agile adaptée à une seule personne : un Kanban simple et des livraisons de maquettes régulières" },
-]
-stack = ["C", "Bash", "U-Boot", "POSIX", "Middleware", "Make", "Kanban"]
-
-[[experience]]
-placeholder = true   # dates to confirm
-role = { en = "Embedded Software Developer", fr = "Développeur logiciel embarqué" }
-summary = { en = "The embedded platform of a military aircraft computer: its OS, its H.264 encoder, its tests", fr = "La plateforme embarquée d'un calculateur d'avion militaire : son OS, son encodeur H.264, ses tests" }
-company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
-place = "Bordeaux"
-dates = "2024 – 2025"
-points = [
-  { en = "On the embedded platform of a military aircraft computer, in a team of 8 engineers and 5 client experts", fr = "Sur la plateforme embarquée d'un calculateur d'avion militaire, dans une équipe de 8 ingénieurs et 5 experts client" },
-  { en = "Documented, tested and fixed the in-house operating system of its modules; analysed and documented their drivers", fr = "Documentation, tests et corrections du système d'exploitation interne de ses modules ; analyse et documentation de leurs pilotes" },
-  { en = "Developed the system that controls the H.264 video encoder of the graphics modules, in C and Python", fr = "Développement du système de pilotage de l'encodeur vidéo H.264 des modules graphiques, en C et Python" },
-  { en = "Brought the platform's tests to full coverage, fixed issues and delivered last-minute features for the client", fr = "Couverture complète des tests de la plateforme, corrections et fonctionnalités de dernière minute pour le client" },
-]
-stack = ["C", "Python", "Bash", "H.264", "POSIX", "Jenkins", "Make"]
-
-[[experience]]
-placeholder = true   # dates to confirm
-role = { en = "Test Bench Developer, Scrum Master", fr = "Développeur bancs de test, Scrum Master" }
-summary = { en = "Python test benches for an aircraft mission computer, and Scrum Master of the team", fr = "Bancs de test en Python pour un calculateur de mission d'avion, et Scrum Master de l'équipe" }
-company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
-place = "Bordeaux"
-dates = "2023 – 2024"
-points = [
-  { en = "Test sequences in Python for an aircraft mission computer, on new validation and burn-in benches, in a Scrum team of 6", fr = "Séquences de test en Python pour un calculateur de mission d'avion, sur de nouveaux bancs de validation et de déverminage, en équipe Scrum de 6" },
-  { en = "Scrum Master (sprints, backlog, coaching the team) and part of the software architecture", fr = "Scrum Master (sprints, backlog, accompagnement de l'équipe) et participation à l'architecture logicielle" },
-  { en = "Several modules tested at once on one bench, sharing its instruments (buses, video, oscilloscopes, multimeters): a first in the department", fr = "Plusieurs modules testés en parallèle sur un même banc, en partageant ses instruments (bus, vidéo, oscilloscopes, multimètres) : une première dans le service" },
-  { en = "Hardware plugins (climatic chamber, UDP, interface board), a message database generated from JSON and Jinja templates, a protocol decoder feeding Elasticsearch and its dashboard", fr = "Plugins matériels (étuve, UDP, carte d'interface), une messagerie générée depuis du JSON et des templates Jinja, un décodeur de protocole alimentant Elasticsearch et son tableau de bord" },
-  { en = "Qt tools to speed up integration: module simulators, the chamber's temperature against its target profile", fr = "Outils Qt pour accélérer l'IVV : simulateurs de modules, température de l'étuve comparée à son profil cible" },
-]
-stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "Scrum"]
-
-[[experience]]
-placeholder = true   # dates to confirm (it ended when TSN began: no gap)
-role = { en = "Embedded Systems Consultant", fr = "Consultant ingénieur systèmes embarqués" }
-summary = { en = "Functional tests of a radar object-detection system for trucks, in C++", fr = "Tests fonctionnels d'un système radar de détection d'objets pour camions, en C++" }
+placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
+role = { en = "Embedded Systems Engineering Consultant", fr = "Consultant ingénieur systèmes embarqués" }
 company = { en = "Capgemini, for Bosch", fr = "Capgemini, pour Bosch" }
+dates = { en = "2022 · 10 months", fr = "2022 · 10 mois" }
 place = "Toulouse"
-dates = "2021"
+summary = { en = "Functional testing of a radar object-detection system for heavy trucks", fr = "Tests fonctionnels d'un système de détection d'objets par radar pour poids lourds" }
 points = [
-  { en = "Functional testing of a radar object-detection system for trucks, in C++, in a SAFe team of about ten, in English with Bosch Germany", fr = "Tests fonctionnels d'un système de détection d'objets par radar pour camions, en C++, dans une équipe SAFe d'une dizaine de personnes, en anglais avec Bosch Allemagne" },
-  { en = "Debugged and fixed dozens of issues (Visual Studio, Bash), test campaigns measured by KPIs on Jenkins, replays with MATLAB", fr = "Analyse et correction de dizaines de tickets (Visual Studio, Bash), campagnes de test suivies par KPI sur Jenkins, rejeux avec MATLAB" },
-  { en = "The system was validated by one of the customers before I left", fr = "Le système a été validé par l'un des clients avant mon départ" },
+  { en = "Functional testing of a radar object-detection system for heavy trucks, in C++ and MATLAB", fr = "Tests fonctionnels d'un système de détection d'objets par radar pour poids lourds, en C++ et MATLAB" },
+  { en = "Agile SAFe team of about ten people, in English, working remotely with trips to Bosch in Abstatt (Germany)", fr = "Équipe agile SAFe d'une dizaine de personnes, en anglais, à distance avec des déplacements chez Bosch à Abstatt (Allemagne)" },
+  { en = "Analysed and fixed issues from test scenarios reproduced on site by the testing team", fr = "Analyse et correction d'anomalies à partir de scénarios de test reproduits sur site par l'équipe d'essais" },
+  { en = "System validated by the end customer at the end of the assignment", fr = "Système validé par le client final en fin de mission" },
 ]
-stack = ["C++", "Bash", "Jenkins", "MATLAB", "Visual Studio", "Jira"]
+stack = ["C++", "MATLAB", "Jenkins", "Visual Studio", "SAFe", "Jira"]
 
 [[experience]]
-placeholder = true   # dates to confirm
+placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
 role = { en = "End-of-studies internship", fr = "Stage de fin d'études" }
-summary = { en = "Dynamic task reconfiguration on a multicore embedded architecture, in the flight software team", fr = "Reconfiguration dynamique des tâches sur une architecture multicœur embarquée, en équipe logiciel de vol" }
 company = "MBDA"
-place = "Le Plessis-Robinson"
 dates = { en = "2021 · 6 months", fr = "2021 · 6 mois" }
+place = "Le Plessis-Robinson"
+summary = { en = "Dynamic task reconfiguration on a multicore embedded architecture, in the flight software team", fr = "Reconfiguration dynamique des tâches sur une architecture multicœur embarquée, en équipe logiciel de vol" }
+lead = { en = "Dynamic task reconfiguration on a multicore embedded architecture, in the flight software team (about twenty people, in charge of integrating the critical software into the missiles' computers)", fr = "Reconfiguration dynamique des tâches sur une architecture multicœur embarquée, au sein de l'équipe logiciel de vol (une vingtaine de personnes, chargée d'intégrer les logiciels critiques dans les calculateurs des missiles)" }
 points = [
-  { en = "Dynamic reconfiguration of tasks on a multicore embedded architecture, in the flight software team", fr = "Reconfiguration dynamique des tâches sur une architecture multicœur embarquée, au sein de l'équipe logiciel de vol" },
-  { en = "State of the art of parallel computing in embedded systems (OpenMP, OpenCL, MPI); OpenMP on a TI KeyStone II (4 DSP and 2 ARM cores), with an RTOS and bare metal", fr = "État de l'art du calcul parallèle dans l'embarqué (OpenMP, OpenCL, MPI) ; OpenMP sur TI KeyStone II (4 cœurs DSP et 2 ARM), sous RTOS et en bare metal" },
-  { en = "An embedded tracing system across 4 parallel DSPs, and a static scheduler meeting determinism and real-time constraints", fr = "Un système de traces embarqué sur 4 DSP en parallèle, et un ordonnanceur statique respectant les contraintes de déterminisme et de temps réel" },
-  { en = "Performance analysis on two real flight programs, debugging with JTAG and Lauterbach TRACE32", fr = "Analyse de performances sur deux logiciels de vol réels, débogage par JTAG et Lauterbach TRACE32" },
+  { en = "State of the art of embedded parallel computing, then an OpenMP implementation on a TI KeyStone II (4 DSP cores, 2 ARM), with an RTOS and on bare metal", fr = "État de l'art du calcul parallèle embarqué, puis mise en œuvre d'OpenMP sur TI KeyStone II (4 cœurs DSP, 2 ARM), sous RTOS et en bare metal" },
+  { en = "An embedded tracing system on 4 DSPs in parallel, and a static scheduler meeting determinism and real-time constraints", fr = "Système de traces embarqué sur 4 DSP en parallèle et ordonnanceur statique respectant les contraintes de déterminisme et de temps réel" },
+  { en = "Performance analysis on two real flight programs, JTAG debugging with Lauterbach TRACE32", fr = "Analyse de performances sur deux logiciels de vol réels, débogage JTAG avec Lauterbach TRACE32" },
+  { en = "Worked independently, with the system architect and a low-level software developer", fr = "Travail en autonomie, en lien avec l'architecte système et un développeur couches basses" },
 ]
 stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
 
 [[experience]]
-placeholder = true   # dates to confirm
-role = { en = "Research project", fr = "Projet de recherche" }
-summary = { en = "A demonstrator of a robot fleet controller (ROS): I led its embedded part", fr = "Un démonstrateur de contrôleur de flotte de robots (ROS) : responsable de sa partie embarquée" }
-company = "Mitsubishi Electric · ESIEE Paris"
-place = "Marne-la-Vallée"
-dates = { en = "2020 · 9 months", fr = "2020 · 9 mois" }
-points = [
-  { en = "A robot fleet controller demonstrator (TurtleBot3, ROS), team of 6 students: I led the embedded part and the synchronisation of the fleet's commands", fr = "Un démonstrateur de contrôleur de flotte de robots (TurtleBot3, ROS), équipe de 6 étudiants : responsable de la partie embarquée et de la synchronisation des consignes" },
-  { en = "Positioning from odometry, cameras and SLAM; trajectory tracking and obstacle avoidance in Simulink", fr = "Positionnement par odométrie, caméras et SLAM ; suivi de trajectoire et évitement d'obstacles sous Simulink" },
-  { en = "A Qt interface for the fleet's orders, a Gazebo simulation, a parcel delivery scenario; a working demo with 3 robots", fr = "Une interface Qt pour les consignes de la flotte, une simulation Gazebo, un scénario de livraison de colis ; une démo réelle à 3 robots" },
-]
-stack = ["ROS", "SLAM", "Simulink", "Qt", "Gazebo", "Raspberry Pi"]
-
-[[experience]]
-placeholder = true   # its summary line is a draft: rewrite it, then remove this
-role = { en = "Head of Studies, Project Manager", fr = "Responsable du suivi d'études, chef de projet" }
-summary = { en = "Head of all the association's studies: 6 project managers trained, €35,000 of revenue", fr = "Responsable de toutes les études de l'association : 6 chefs de projet formés, 35 000 € de CA" }
-company = "Junior ESIEE"
-place = "Marne-la-Vallée"
+placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
+role = "Junior ESIEE"
+company = { en = "ESIEE Paris Junior Enterprise", fr = "Junior-Entreprise de l'ESIEE Paris" }
 dates = "2018 – 2020"
+place = "Noisy-le-Grand"
+summary = { en = "IT officer, then Business Unit manager: €35,000 of revenue during the term", fr = "Chargé DSI, puis responsable Business Unit : 35 000 € de chiffre d'affaires pendant le mandat" }
 points = [
-  { en = "Project manager for Bouygues Énergies & Services (a web scraper), then head of all the association's studies", fr = "Chef de projet pour Bouygues Énergies & Services (un scraper web), puis responsable de toutes les études de l'association" },
-  { en = "Trained 6 project managers and my successor, wrote the quality processes, quotes, contracts and negotiation with clients", fr = "Formation de 6 chefs de projet et de mon successeur, rédaction des processus qualité, devis, conventions et négociation client" },
-  { en = "€35,000 of revenue during my term", fr = "35 000 € de chiffre d'affaires pendant mon mandat" },
+  { en = "IT officer, then Business Unit manager: oversaw all the studies carried out by the association", fr = "Chargé DSI, puis responsable Business Unit : suivi de l'ensemble des études menées par l'association" },
+  { en = "Trained and supervised the project managers; quality processes, quotes and client relations", fr = "Formation et encadrement des chefs de projet, processus qualité, devis et relation client" },
+  { en = "€35,000 of revenue during the term", fr = "35 000 € de chiffre d'affaires pendant le mandat" },
 ]
-stack = ["Project management", "KPI", "Team management"]
+stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", { en = "Client relations", fr = "Relation client" }]
 
-# Degrees and certifications, newest first
+# Side projects, in this order. Each names a folder of content/projects/
+# or content/apps/ (`slug`), whose page gives its name, its colour, its
+# tags (the chips of its panel, night) and its features; here, the CV's
+# own words for it: `tags` (in brackets after its name) and `text`. A
+# group of apps instead: its `name`, its `apps` (each a slug and its
+# line), then `text` after them, `stack` for the chips.
+[[projects]]
+slug = "maxicom"
+tags = "Rust, open source"
+text = { en = "a command-line serial terminal, in the spirit of minicom. Terminal emulation, a line mode for logs, raw bytes in hex, live plots, and an API for scripts and AI agents (MCP server).", fr = "terminal série en ligne de commande, dans l'esprit de minicom. Émulation de terminal, mode ligne pour les logs, octets bruts en hexadécimal, graphes en direct, et une API pour les scripts et les agents IA (serveur MCP)." }
+
+[[projects]]
+slug = "esp32-ledstripfx-lib"
+tags = { en = "C, ESP-IDF, FreeRTOS, in progress", fr = "C, ESP-IDF, FreeRTOS, en cours" }
+text = { en = "an ESP32 component for animated effects on WS2812 LED strips (rainbow, breathe, chase, progress bars), set from a C struct or a JSON preset.", fr = "composant ESP32 d'effets animés pour rubans LED WS2812 (arc-en-ciel, respiration, chenillard, barres de progression), configurés par une structure C ou un preset JSON." }
+
+[[projects]]
+slug = "tree-sitter-ptuscript"
+tags = "tree-sitter, open source"
+text = { en = "syntax highlighting for the PTU test scripts of IBM Rational Test RealTime (now HCL OneTest Embedded) in Vim and Neovim, with the C lines highlighted as C.", fr = "coloration syntaxique des scripts de test PTU d'IBM Rational Test RealTime (aujourd'hui HCL OneTest Embedded) pour Vim et Neovim, avec les lignes de C colorées comme du C." }
+
+[[projects]]
+placeholder = true   # not in the validated CV: my draft from its page's subtitle, to rewrite or accept
+slug = "braille-snake"
+tags = "C, terminal"
+text = { en = "a Snake game drawn entirely in Unicode Braille characters, playable in any terminal and made for the tmux status bar.", fr = "jeu Snake rendu entièrement en caractères Braille Unicode, jouable dans n'importe quel terminal et optimisé pour la barre de statut de tmux." }
+
+[[projects]]
+name = { en = "Mobile apps", fr = "Applications mobiles" }
+tags = "Android"
+apps = [
+  { slug = "check-it", text = { en = "daily goal tracking (Kotlin, Android Studio)", fr = "suivi d'objectifs quotidiens (Kotlin, Android Studio)" } },
+  { slug = "francoquiz", text = { en = "the geography of France as quizzes (Flutter)", fr = "géographie de la France en quiz (Flutter)" } },
+  { slug = "neoncuber", text = { en = "a puzzle inspired by the Rubik's Cube (C#, Unity)", fr = "puzzle inspiré du Rubik's Cube (C#, Unity)" } },
+]
+text = { en = "Published on Google Play, details on pierremollard.com.", fr = "Publiées sur Google Play, détails sur pierremollard.com." }
+stack = ["Android", "Kotlin", "Flutter", "C#", "Unity"]
+
+# Skills by group
+[[skills]]
+group = { en = "Embedded", fr = "Embarqué" }
+items = ["bare metal", "RTOS", { en = "embedded Linux", fr = "Linux embarqué" }, { en = "drivers", fr = "pilotes" }, "middleware", "U-Boot", "secure boot", "POSIX", { en = "profiling", fr = "profilage" }]
+
+[[skills]]
+group = { en = "Languages", fr = "Langages" }
+items = ["C", "C++", "Python", "Rust", "C#", "Kotlin"]
+
+[[skills]]
+group = { en = "Hardware & buses", fr = "Matériel et bus" }
+items = ["UART", "I2C", "SPI", "JTAG", "UDP", { en = "FPGA integration", fr = "intégration FPGA" }, "ESP32"]
+
+[[skills]]
+group = { en = "Frameworks", fr = "Frameworks" }
+items = ["ESP-IDF", "FreeRTOS", "Qt", "ROS", "OpenMP", "Flutter", "Unity"]
+
+[[skills]]
+group = { en = "Tools", fr = "Outils" }
+items = ["Git", "Make", "CMake", "Bash", "Jenkins", "Lauterbach TRACE32", "MATLAB / Simulink", "Elasticsearch", "TestLink", "Jira", "Neovim", { en = "AI agent integration (MCP)", fr = "intégration d'agents IA (MCP)" }]
+
+[[skills]]
+group = { en = "Methods", fr = "Méthodes" }
+items = ["Scrum (Scrum Master)", "Kanban", "SAFe", { en = "ANSSI cybersecurity guidelines", fr = "recommandations de cybersécurité ANSSI" }]
+
+# Degrees and certifications, newest first. `points`: lines under one,
+# written as a job's
 [[education]]
 degree = { en = "Engineering degree, embedded systems", fr = "Diplôme d'ingénieur, systèmes embarqués" }
 school = "ESIEE Paris (Université Gustave Eiffel)"
 dates = "2021"
-
-[[education]]
-placeholder = true   # year to confirm
-degree = { en = "Professional Scrum Master I", fr = "Professional Scrum Master I" }
-school = "Scrum.org"
-
-[[education]]
-placeholder = true   # score and year to confirm
-degree = { en = "TOEIC Listening & Reading", fr = "TOEIC Listening & Reading" }
-school = "ETS"
-
-[[education]]
-placeholder = true   # score to confirm
-degree = { en = "Certificat Voltaire (French writing)", fr = "Certificat Voltaire" }
-school = "ESIEE Paris"
-dates = "2021"
+points = [
+  { title = { en = "Research project for Mitsubishi Electric", fr = "Projet de recherche pour Mitsubishi Electric" }, dates = { en = "2020, 3 months", fr = "2020, 3 mois" }, text = { en = "a demonstrator controlling a fleet of TurtleBot3 robots with ROS, in a team of 6; in charge of the embedded part and of synchronising the commands", fr = "démonstrateur de pilotage d'une flotte de robots TurtleBot3 sous ROS, en équipe de 6 ; responsable de la partie embarquée et de la synchronisation des consignes" } },
+]
 
 [[education]]
 degree = { en = "Preparatory classes for engineering schools (PCSI / PSI)", fr = "Classes préparatoires PCSI / PSI" }
 school = "Lycée Blaise Pascal"
 dates = "2016 – 2018"
 
-# Skills by group (WEB-42: the levels of the old CV are lost; to check)
-[[skills]]
-group = { en = "Embedded & security", fr = "Embarqué et sécurité" }
-items = ["Bare metal", "RTOS", "Embedded Linux", "Device drivers", "U-Boot", "Secure boot", "POSIX", "Middleware", "Code profiling"]
-
-[[skills]]
-group = { en = "Languages", fr = "Langages" }
-items = ["C", "C++", "Python", "Rust", "C#", "Dart", "Java", "HTML / CSS"]
-
-[[skills]]
-group = { en = "Buses & protocols", fr = "Bus et protocoles" }
-items = ["UART", "I2C", "SPI", "JTAG", "UDP", "H.264"]
-
-[[skills]]
-group = { en = "Frameworks", fr = "Frameworks" }
-items = ["Qt", ".NET", "Flutter", "ROS", "OpenMP", "OpenCL"]
-
-[[skills]]
-group = { en = "Tools", fr = "Outils" }
-items = ["Git", "Make", "Bash", "Jenkins", "Lauterbach TRACE32", "MATLAB / Simulink", "Rhapsody", "Elasticsearch", "Jinja", "TestLink", "Jira", "Neovim"]
-
-[[skills]]
-group = { en = "Methods", fr = "Méthodes" }
-items = ["Scrum (Scrum Master)", "Kanban", "SAFe"]
-
-[[skills]]
-group = { en = "Also", fr = "Aussi" }
-items = ["FPGA", "Machine learning", "SLAM", "Agentic integration", "Web design"]
+# the certifications on one line: as a degree, their names as its school
+[[education]]
+degree = "Certifications"
+school = { en = "Professional Scrum Master I (Scrum.org) · TOEIC Listening & Reading · Certificat Voltaire (French writing)", fr = "Professional Scrum Master I (Scrum.org) · TOEIC Listening & Reading · Certificat Voltaire" }
 
 # meter: 1 to 5, the bar that fills in the night look
 [[languages]]
@@ -291,7 +275,6 @@ level = { en = "Native", fr = "Langue maternelle" }
 meter = 5
 
 [[languages]]
-placeholder = true   # level (TOEIC score?) to confirm
 name = { en = "English", fr = "Anglais" }
 level = { en = "Fluent", fr = "Courant" }
 meter = 4

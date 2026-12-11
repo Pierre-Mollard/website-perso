@@ -1,6 +1,8 @@
 {#
   The CV page (/cv/): content/cv.toml (cv = that file, texts in the page's
-  language; cv.projects = the apps and projects it names).
+  language), with two lists made ready by build.py (load_cv): cv.jobs,
+  every role one after the other, and cv.projects, the side projects with
+  what their own folders say (name, page, colour).
 
   Two looks for the same HTML (static/css/cv.css, static/js/cv.js):
     plain  a normal CV, ink on paper. What a visitor without JavaScript
@@ -22,9 +24,10 @@
                    (.cv-back), where it is in the list, its stack, the
                    next one (.cv-next-entry)
   On paper the jobs follow their title as a normal list (each with its
-  stack under it); the projects are a list (.cv-projects), their own
-  panels are for the night only, like the boxes made from the jobs (the
-  timeline, the most used technologies).
+  stack under it; the roles at one company under its line, .cv-employer);
+  the projects are a list (.cv-projects), their own panels are for the
+  night only, like the boxes made from the jobs (the timeline, the most
+  used technologies).
 #}
 {% extends "base.html" %}
 {% block head %}
@@ -95,13 +98,17 @@
   {% endif %}
   </section>
 
-  {# ---- 01 Experience: its title panel, then a panel per job #}
-  {% set jobs = cv.experience %}
-  {# made from the jobs: their companies, their technologies (and how many
-     jobs used each: used), the years each one names (spans; build.py years) #}
-  {% set companies = [] %}{% set techs = [] %}{% set used = {} %}{% set spans = [] %}
+  {# a line of a job or of a degree: a text, or { title, dates, text }:
+     "Fighter aircraft radar (2025 – 2026): platform, ..." #}
+  {% macro cv_line(point) %}{% if point is mapping %}<strong>{{ point.title }}</strong> <span class="cv-when">({{ point.dates }})</span>{{ cv.colon }}{{ point.text }}{% else %}{{ point }}{% endif %}{% endmacro %}
+
+  {# ---- 01 Experience: its title panel, then a panel per role (cv.jobs:
+     every role, a company's several ones too) #}
+  {% set jobs = cv.jobs %}
+  {# made from the roles: their technologies (and how many roles used
+     each: used), the years each one names (spans; build.py years) #}
+  {% set techs = [] %}{% set used = {} %}{% set spans = [] %}
   {% for job in jobs %}
-    {% if job.company not in companies %}{% set _ = companies.append(job.company) %}{% endif %}
     {% for item in job.stack | default([]) %}
       {% if item not in techs %}{% set _ = techs.append(item) %}{% endif %}
       {% set _ = used.update({item: used.get(item, 0) + 1}) %}
@@ -137,7 +144,7 @@
       <h3>{{ cv.asides.numbers }}</h3>
       <div class="cv-numbers">
         <p class="cv-big"><strong>{{ jobs | length }}</strong> {{ cv.asides.roles }}</p>
-        <p class="cv-big"><strong>{{ companies | length }}</strong> {{ cv.asides.companies }}</p>
+        <p class="cv-big"><strong>{{ cv.experience | length }}</strong> {{ cv.asides.companies }}</p>
         <p class="cv-big"><strong>{{ techs | length }}</strong> {{ cv.asides.technologies }}</p>
       </div>
       {% if dated %}
@@ -162,7 +169,13 @@
     </aside>
   </section>
   {% for job in jobs %}
-  <section class="cv-section cv-job" id="cv-exp-{{ loop.index }}" data-detour="experience">
+  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience">
+    {% if job.employer is defined %}
+    {# a role at a company where I had several: the company's line, above
+       them on paper (with the first one: they are set in under it), at
+       night on each one's panel #}
+    <p class="cv-employer{% if not job.first %} cv-street-only{% endif %}"><strong>{{ job.employer.company }}</strong> <span class="cv-meta">{{ job.employer.dates }}{% if job.employer.place is defined %} · {{ job.employer.place }}{% endif %}</span></p>
+    {% endif %}
     <div class="cv-item">
       <div class="cv-item-head">
         <h3>{{ job.role }} <span class="cv-at">· {{ job.company }}</span></h3>
@@ -170,8 +183,9 @@
       </div>
       <span class="cv-load" aria-hidden="true"></span>
       <div class="cv-more"><div>
+        {% if job.lead is defined %}<p class="cv-lead">{{ job.lead }}</p>{% endif %}
         <ul>
-          {% for point in job.points %}<li>{{ point }}</li>{% endfor %}
+          {% for point in job.points %}<li>{{ cv_line(point) }}</li>{% endfor %}
         </ul>
       </div></div>
     </div>
@@ -198,24 +212,17 @@
   {% endfor %}
 
   {# ---- 02 Side projects: their list (on paper too), then, at night only,
-     a panel per project #}
-  {% set tags = [] %}{% for entry in cv.projects %}{% for tag in (['Flutter', 'Android'] if 'store_url' in entry.data else text(entry.data).tags) %}{% if tag not in tags %}{% set _ = tags.append(tag) %}{% endif %}{% endfor %}{% endfor %}
+     a panel per project (cv.projects: build.py cv_projects). Its numbers:
+     how many projects (a group of apps counts each), their technologies
+     (the chips of their panels) #}
+  {% set tags = [] %}{% for p in cv.projects %}{% for tag in p.stack %}{% if tag not in tags %}{% set _ = tags.append(tag) %}{% endif %}{% endfor %}{% endfor %}
   <section class="cv-section cv-chapter" id="cv-projects" data-chapter="projects" data-name="{{ cv.headings.projects }}">
     <h2 class="cv-heading"><span class="cv-index">02</span>{{ cv.headings.projects }}</h2>
-    {# on paper: the list, each name a link to its page #}
+    {# on paper: a line each, "maxicom (Rust, open source): ...", the name
+       a link to its page (in a group of apps, each app's name) #}
     <ul class="cv-projects">
-      {% for entry in cv.projects %}
-      {% set data = text(entry.data) %}
-      {# an app's page is /<slug>/<slug>/, a project's /<slug>/ #}
-      {% set is_app = 'store_url' in entry.data %}
-      <li style="--k: {{ loop.index0 }}">
-        <a href="{{ url(entry.base ~ entry.slug ~ '/' if is_app else entry.base) }}">{{ entry.name }}</a>
-        <span class="cv-load" aria-hidden="true"></span>
-        <div class="cv-more"><div>
-          <span class="cv-meta">{{ data.subtitle }}</span>
-          <span class="cv-tags">{{ (['Flutter', 'Android'] if is_app else data.tags) | join(' · ') }}</span>
-        </div></div>
-      </li>
+      {% for p in cv.projects %}
+      <li>{% if p.path %}<a href="{{ url(p.path) }}">{{ p.name }}</a>{% else %}<strong>{{ p.name }}</strong>{% endif %} <span class="cv-tags">({{ p.tags }})</span>{{ cv.colon }}{% for app in p.apps %}<a href="{{ url(app.path) }}">{{ app.name }}</a>, {{ app.text }}{{ cv.semicolon if not loop.last else '. ' }}{% endfor %}{{ p.text }}</li>
       {% endfor %}
     </ul>
     {# night only: the same list as a menu, each entry flies to its panel #}
@@ -223,13 +230,13 @@
     <div class="cv-more cv-toc"><nav aria-label="{{ cv.headings.projects }}">
       <p class="cv-hint">{{ cv.pick }}</p>
       <ol>
-        {% for entry in cv.projects %}
-        {% set data = text(entry.data) %}
-        <li style="--k: {{ loop.index0 }}; --tint: {{ data.accent | default(data.color) }}"><a href="#cv-p-{{ entry.slug }}">
+        {% for p in cv.projects %}
+        <li style="--k: {{ loop.index0 }}; --tint: {{ p.tint }}"><a href="#cv-p-{{ p.id }}">
           <span class="cv-toc-n">{{ '%02d' % loop.index }}</span>
           <span class="cv-toc-text">
-            <strong>{{ entry.name }}</strong>
-            <span class="cv-toc-line">{{ data.subtitle }}</span>
+            <strong>{{ p.name }}</strong>
+            {# what it is, its first letter up (a group: its apps' names) #}
+            <span class="cv-toc-line">{% if p.apps %}{{ p.apps | map(attribute='name') | join(' · ') }}{% else %}{{ p.text[:1] | upper }}{{ p.text[1:] }}{% endif %}</span>
           </span>
           <span class="cv-toc-end"><span class="cv-toc-go" aria-hidden="true">›</span></span>
         </a></li>
@@ -240,27 +247,27 @@
       <span class="cv-load" aria-hidden="true"></span>
       <h3>{{ cv.asides.numbers }}</h3>
       <div class="cv-numbers">
-        <p class="cv-big"><strong>{{ cv.projects | length }}</strong> {{ cv.asides.projects }}</p>
+        <p class="cv-big"><strong>{{ cv.projects | sum(attribute='count') }}</strong> {{ cv.asides.projects }}</p>
         <p class="cv-big"><strong>{{ tags | length }}</strong> {{ cv.asides.technologies }}</p>
       </div>
     </aside>
   </section>
-  {% for entry in cv.projects %}
-  {% set data = text(entry.data) %}
-  {% set is_app = 'store_url' in entry.data %}
-  {% set features = data.sections | default([]) | selectattr('kind', 'equalto', 'features') | list %}
-  {# hidden: the night look only (on paper, the list above says it) #}
-  <section class="cv-section cv-proj" id="cv-p-{{ entry.slug }}" data-detour="projects" style="--tint: {{ data.accent | default(data.color) }}" hidden>
-    <h3 class="cv-proj-name">{{ entry.name }}</h3>
-    <p class="cv-meta">{{ data.subtitle }}</p>
+  {% for p in cv.projects %}
+  {# hidden: the night look only (on paper, the list above says it). Its
+     name, the CV's words for it, then its page's features (a group of
+     apps: each app, with a link to its page) #}
+  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" style="--tint: {{ p.tint }}" hidden>
+    <h3 class="cv-proj-name">{{ p.name }}</h3>
+    <p class="cv-tags">{{ p.tags }}</p>
+    <p class="cv-meta">{{ p.text[:1] | upper }}{{ p.text[1:] }}</p>
     <span class="cv-load" aria-hidden="true"></span>
     <div class="cv-more"><div>
-      {% if features %}
-      <ul>{% for item in features[0]['items'] %}<li>{{ item | md }}</li>{% endfor %}</ul>
-      {% elif data.description is defined %}
-      <p>{{ data.description }}</p>
+      {% if p.apps %}
+      <ul>{% for app in p.apps %}<li><a href="{{ url(app.path) }}">{{ app.name }}</a>, {{ app.text }}</li>{% endfor %}</ul>
+      {% elif p.features %}
+      <ul>{% for item in p.features %}<li>{{ item | md }}</li>{% endfor %}</ul>
       {% endif %}
-      <p class="cv-proj-link"><a href="{{ url(entry.base ~ entry.slug ~ '/' if is_app else entry.base) }}">{{ cv.page }} ›</a></p>
+      {% if p.path %}<p class="cv-proj-link"><a href="{{ url(p.path) }}">{{ cv.page }} ›</a></p>{% endif %}
     </div></div>
     {# beside it: back to the list, where it is in it, what it is made
        with, the next one (after the last: Skills) #}
@@ -270,9 +277,11 @@
         <a class="cv-back" href="#cv-projects">‹ {{ cv.back }}</a>
         <p class="cv-big"><strong>{{ '%02d' % loop.index }}</strong> / {{ '%02d' % (cv.projects | length) }}</p>
       </div>
+      {% if p.stack %}
       <h3>{{ cv.asides.stack }}</h3>
-      <p class="cv-chips">{% for tag in (['Flutter', 'Android'] if is_app else data.tags) %}<span>{{ tag }}</span>{% endfor %}</p>
-      <a class="cv-next-entry" href="#{{ 'cv-p-' ~ cv.projects[loop.index].slug if not loop.last else 'cv-skills' }}">
+      <p class="cv-chips">{% for tag in p.stack %}<span>{{ tag }}</span>{% endfor %}</p>
+      {% endif %}
+      <a class="cv-next-entry" href="#{{ 'cv-p-' ~ cv.projects[loop.index].id if not loop.last else 'cv-skills' }}">
         <span class="cv-next-label">{{ cv.next_entry }}</span>
         <strong>{{ cv.projects[loop.index].name if not loop.last else cv.headings.skills }}</strong>
         <span class="cv-toc-go" aria-hidden="true">›</span>
@@ -323,6 +332,7 @@
       <span class="cv-load" aria-hidden="true"></span>
       <div class="cv-more"><div>
         <p class="cv-meta"><span class="cv-at">{{ school.school }}</span>{% if school.dates is defined %} · {{ school.dates }}{% endif %}</p>
+        {% if school.points is defined %}<ul>{% for point in school.points %}<li>{{ cv_line(point) }}</li>{% endfor %}</ul>{% endif %}
       </div></div>
     </div>
     {% endfor %}

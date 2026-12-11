@@ -7,9 +7,10 @@ its section below becomes the notes of the GitHub release (see README.md).
 ## [Unreleased]
 
 ### Added
-- A CV page (`/cv/`, WEB-3), still a draft (preview only, until its
-  TODO and placeholder content is replaced in `content/cv.toml`; the build
-  refuses to publish it while placeholders are left). It opens as a plain
+- A CV page (`/cv/`, WEB-3), still a draft (preview only, until the
+  last placeholders in `content/cv.toml` are replaced; the build refuses
+  to publish it while one is left). Its texts are the validated CV, in
+  French, and their English translation. It opens as a plain
   CV on paper; then the paper fades, a 3D night city lights up behind it,
   and each section lifts off the page to hang as a panel in the city.
   Scrolling flies the camera down the main street
@@ -31,7 +32,9 @@ its section below becomes the notes of the GitHub release (see README.md).
   technologies); in the night look, the jobs' box adds a timeline of the
   jobs and Skills the technologies most used at work, both made from
   the jobs' dates and stacks. On paper the jobs follow their title as a
-  list, the projects stay a list. The panels hang some high,
+  list (the roles at one company set in under its line, which the night
+  look shows on each of their panels), the projects a line each. The
+  panels hang some high,
   some low, five of them at special places (under a footbridge between
   two towers, a building open on pillars with a little street inside, a
   night market, a megastructure, low roofs with glass terraces). Past the last
@@ -89,7 +92,9 @@ its section below becomes the notes of the GitHub release (see README.md).
   A button goes back to the plain CV (and remembers it); printing always
   gives the plain CV; without WebGL2 there is only the plain CV; visitors
   who ask for less motion get the plain CV and the night only on request.
-  Its projects come from their own folders, so their texts are written once.
+  Its projects' names, pages, colours and features come from their own
+  folders, so they are written once; the CV adds its own line for each
+  (the mobile apps share one, each app linked to its page).
   On the fronts nothing goes through anything else: signs, screens,
   balconies, iron stairs, elevators, sky streets, skybridges and
   footbridges each keep their own room (a thing that would cross another

@@ -296,22 +296,85 @@ def has_placeholder(value):
 def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | None:
     """content/cv.toml, or None while it is a draft and drafts aren't built.
 
-    Its `projects` names folders of content/projects/ and content/apps/:
-    they are replaced with those entries, so a project's name and text are
-    written once, in its own folder."""
+    Two of its lists are made ready for the page: `jobs`, every role one
+    after the other (cv_jobs), and `projects`, each with what its own
+    folder of content/projects/ or content/apps/ says (cv_projects): a
+    project's name, page and tags are written once, in its folder; the CV
+    only adds its own words for it."""
     data = load_toml(CONTENT / "cv.toml")
     if data.get("draft", False) and not drafts:
         return None
-    # invented entries, to show the layout (cv.toml PLACEHOLDERS): never online
+    # drafts and invented entries (cv.toml PLACEHOLDERS): never online
     if not data.get("draft", False) and has_placeholder(data):
         raise BuildError("content/cv.toml: placeholder entries are left (placeholder = true): replace or delete them before draft = false")
-    require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages"], "content/cv.toml")
-    entries = {e.slug: e for e in apps + projects}
-    for slug in data["projects"]:
-        if slug not in entries:
-            raise BuildError(f"content/cv.toml: project {slug!r} is not a folder of content/projects/ or content/apps/ (or it is a draft)")
-    data["projects"] = [entries[slug] for slug in data["projects"]]
+    require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages", "colon", "semicolon"], "content/cv.toml")
+    data["jobs"] = cv_jobs(data["experience"])
+    data["projects"] = cv_projects(data["projects"], {e.slug: e for e in apps + projects})
     return data
+
+
+def cv_jobs(experience: list[dict]) -> list[dict]:
+    """The roles of cv.toml's experience, in order, each as a job: an entry
+    with one role is one; a company where I had several (`roles`) gives
+    each of them, with the company as its `employer` (its line above them
+    on paper) and `first`, whether it is the first of them."""
+    jobs = []
+    for i, entry in enumerate(experience):
+        where = f"content/cv.toml experience[{i}]"
+        if "roles" not in entry:
+            require(entry, ["role", "company", "dates", "points"], where)
+            jobs.append(entry)
+            continue
+        require(entry, ["company", "dates"], where)
+        employer = {key: entry[key] for key in ("company", "dates", "place") if key in entry}
+        for k, role in enumerate(entry["roles"]):
+            require(role, ["role", "company", "dates", "points"], f"{where}.roles[{k}]")
+            jobs.append({**role, "employer": employer, "first": k == 0})
+    return jobs
+
+
+def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
+    """cv.toml's projects, each with what its folder says, all the template
+    needs: id (its panel is #cv-p-<id>), name, path (its page; None for a
+    group of apps), tint (its colour), stack (the chips of its panel),
+    features (its page's list of them, if any), apps (a group's: the name,
+    path and text of each), count (how many projects it is)."""
+
+    def folder(slug: str, where: str) -> Entry:
+        if slug not in folders:
+            raise BuildError(f"{where}: {slug!r} is not a folder of content/projects/ or content/apps/ (or it is a draft)")
+        return folders[slug]
+
+    def page(e: Entry) -> dict:
+        """Its name as its page writes it (a project's title: ["maxi",
+        "com"] is "maxicom"), its page (an app's is /<slug>/<slug>/, a
+        project's /<slug>/), its colour."""
+        if "store_url" in e.data:
+            return {"name": e.name, "path": f"{e.base}{e.slug}/", "tint": e.data["color"]}
+        return {"name": "".join(e.data["title"]), "path": e.base, "tint": e.data["accent"]}
+
+    out = []
+    for i, entry in enumerate(entries):
+        where = f"content/cv.toml projects[{i}]"
+        require(entry, ["tags", "text"], where)
+        if "apps" in entry:
+            require(entry, ["name"], where)
+            apps = []
+            for k, app in enumerate(entry["apps"]):
+                require(app, ["slug", "text"], f"{where}.apps[{k}]")
+                apps.append({**page(folder(app["slug"], where)), "text": app["text"]})
+            out.append({**entry, "id": "apps", "path": None, "tint": apps[0]["tint"], "stack": entry.get("stack", []),
+                        "features": [], "apps": apps, "count": len(apps)})
+        else:
+            require(entry, ["slug"], where)
+            e = folder(entry["slug"], where)
+            features = [s for s in e.data.get("sections", []) if s.get("kind") == "features"]
+            out.append({**entry, **page(e), "id": entry["slug"], "stack": entry.get("stack", e.data.get("tags", [])),
+                        "features": features[0]["items"] if features else [], "apps": [], "count": 1})
+    ids = [p["id"] for p in out]
+    if len(set(ids)) != len(ids):
+        raise BuildError("content/cv.toml: two projects would have the same panel (a project twice, or two groups of apps)")
+    return out
 
 
 def check_slugs(apps: list[Entry], projects: list[Entry], languages: list[str]) -> None:
@@ -355,8 +418,14 @@ def markdown_inline(text: str) -> Markup:
 
 def years(text) -> list[int]:
     """The years a text names, in order: "2024 – 2025" -> [2024, 2025],
-    "2021 · 6 months" -> [2021] (the CV's timeline of its jobs)."""
-    return [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", str(text))]
+    "2021 · 6 months" -> [2021]; a span still going on (a year, a dash,
+    then words: "2024 – present", "2024 – aujourd'hui") ends this year:
+    [2024, 2026] (the CV's timeline of its jobs)."""
+    text = str(text)
+    found = [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", text)]
+    if re.search(r"\b(?:19|20)\d\d\s*[–-]\s*[^\W\d]", text):
+        found.append(datetime.date.today().year)
+    return found
 
 
 # ---------------------------------------------------------------- pages
@@ -409,8 +478,8 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects, 
                              "url": address("/contact/", lang), "about": person})
         )
         if cv:
-            # the projects stay Entry objects (localize leaves them as they
-            # are); the template picks their texts with text()
+            # every text of it in the page's language, the projects' too
+            # (load_cv copied what the template needs from their folders)
             data = loc(cv, "content/cv.toml")
             pages.append(
                 Page("/cv/", lang, "cv.html", f"{data['title']} · {site['author']}", {"cv": data, "contact": contact},
