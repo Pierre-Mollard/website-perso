@@ -353,6 +353,12 @@ def markdown_inline(text: str) -> Markup:
     return Markup(re.sub(r"^<p>(.*)</p>$", r"\1", html, flags=re.S))
 
 
+def years(text) -> list[int]:
+    """The years a text names, in order: "2024 – 2025" -> [2024, 2025],
+    "2021 · 6 months" -> [2021] (the CV's timeline of its jobs)."""
+    return [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", str(text))]
+
+
 # ---------------------------------------------------------------- pages
 
 
@@ -688,6 +694,7 @@ def main() -> int:
         lstrip_blocks=True,
     )
     env.filters["md"] = markdown_inline
+    env.filters["years"] = years
     webp_made: set[str] = set()  # the URLs of the WebP copies (make_webp)
 
     def webp(url: str) -> str:

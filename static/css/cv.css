@@ -25,8 +25,9 @@
     project's own panel, off the main road (the button back to its list
     shows).
     In the street only: each chapter's menu (.cv-toc: its entries fly to
-    their panels), the way back from those panels (.cv-back), and the
-    projects' own panels (hidden on paper).
+    their panels), the projects' own panels (hidden on paper), the side
+    boxes' way back (.cv-nav), next entry (.cv-next-entry), timeline of
+    the jobs and most used technologies (.cv-timeline, .cv-most).
 
   Every night rule is inside @media screen: printing always gives the plain
   CV (and the print rules at the end undo what cv.js set on the elements).
@@ -209,7 +210,7 @@
 .cv-load { display: none; }
 .cv-glow, .cv-scan, .cv-flash { display: none; }
 /* the street's own parts (night, below): not on paper */
-.cv-toc, .cv-back-row { display: none; }
+.cv-toc, .cv-nav, .cv-next-entry, .cv-timeline, .cv-most, .cv-street-only { display: none; }
 
 /* a side panel: in the plain CV, a small box at the end of its section */
 .cv-aside {
@@ -231,13 +232,18 @@
 .cv-aside dd { margin: 0; }
 .cv-aside ul { margin: 0; padding-left: 1.1rem; }
 .cv-aside .cv-chips { margin: 0; }
-.cv-aside * + h3 { margin-top: 0.85rem; }
+/* a box with several parts: room under each before the next one's title */
+.cv-aside > :is(.cv-numbers, .cv-timeline, .cv-most, .cv-nav):not(:last-child) { margin-bottom: 0.85rem; }
 .cv-big { margin: 0; color: var(--ink-muted); }
 .cv-big strong { font: 700 1.6rem var(--font-mono); color: var(--ink); margin-right: 0.3rem; }
 /* the numbers side by side on paper (stacked beside a panel, night) */
 .cv-numbers { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 /* the experience's box: right under its title on paper, the jobs after it */
 .cv-aside-top { margin-top: 0; }
+/* a job's side box: on paper only its stack, under it, as a list's line
+   (the way back, the next one: the street's) */
+.cv-job .cv-aside { margin: 0.5rem 0 0; padding: 0; border-color: transparent; font-size: inherit; }
+.cv-job .cv-aside h3 { display: none; }
 
 /* the buttons, bottom right; the paper's colours in both looks, so they
    are always easy to find */
@@ -626,26 +632,86 @@
   .cv-3d .cv-toc li { opacity: 0; translate: -8px 0; transition: opacity 0.3s ease, translate 0.3s ease; }
   .cv-3d .is-open .cv-toc li { opacity: 1; translate: 0 0; transition-delay: calc(var(--k, 0) * 0.06s + 0.45s); }
 
-  /* ---- a job's or a project's own panel: back to its list, where it is in it */
-  .cv-3d .cv-back-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    margin: -0.35rem 0 0.9rem;
+  /* ---- a job's or a project's side box: back to its list (a button
+     across the box), where it is in the list, its stack, the next one
+     (a row like the menu's) */
+  .cv-3d .cv-nav, .cv-3d .cv-timeline, .cv-3d .cv-most, .cv-3d .cv-street-only { display: block; }
+  .cv-3d .cv-job .cv-aside h3 { display: block; }
+  .cv .cv-back {
+    display: block;
+    padding: 0.45rem 0.6rem;
     font: 0.72rem var(--font-mono);
     letter-spacing: 0.08em;
-  }
-  .cv .cv-back {
-    padding: 0.2rem 0.55rem;
-    color: var(--cv-pick);
-    text-decoration: none;
+    text-align: center;
     text-transform: uppercase;
-    border: 1px solid color-mix(in srgb, var(--cv-pick) 45%, transparent);
+    text-decoration: none;
+    color: var(--cv-pick);
+    border: 1px solid color-mix(in srgb, var(--cv-pick) 50%, transparent);
     border-radius: 2px;
+    background: color-mix(in srgb, var(--cv-pick) 8%, transparent);
+    transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   }
-  .cv .cv-back:hover, .cv .cv-back:focus-visible { outline: none; background: var(--cv-pick); color: var(--on-hover); }
-  .cv-pos { color: var(--ink-muted); }
+  .cv .cv-back:hover, .cv .cv-back:focus-visible {
+    outline: none;
+    background: var(--cv-pick);
+    color: var(--on-hover);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--cv-pick) 35%, transparent);
+  }
+  .cv-nav .cv-big { margin-top: 0.6rem; }
+  .cv-3d .cv .cv-next-entry {
+    --tint: var(--cv-pick);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.1rem 0.6rem;
+    margin-top: 0.85rem;
+    padding: 0.4rem 0.5rem 0.45rem 0.6rem;
+    color: inherit;
+    text-decoration: none;
+    border: 1px solid color-mix(in srgb, var(--tint) 32%, transparent);
+    border-left: 3px solid var(--tint);
+    border-radius: 2px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 13%, transparent), color-mix(in srgb, var(--tint) 2%, transparent) 75%);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .cv-3d .cv .cv-next-entry:hover, .cv-3d .cv .cv-next-entry:focus-visible {
+    outline: none;
+    border-color: var(--tint);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 45%, transparent), 0 0 24px color-mix(in srgb, var(--tint) 30%, transparent);
+  }
+  .cv-next-label { font: 0.64rem var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tint); }
+  .cv-next-entry strong { grid-column: 1; font-size: 0.85rem; font-weight: 600; }
+  .cv-next-entry .cv-toc-go { grid-column: 2; grid-row: 1 / 3; }
+  .cv-next-entry:hover .cv-toc-go, .cv-next-entry:focus-visible .cv-toc-go { background: var(--tint); color: var(--on-hover); transform: translateX(3px); }
+
+  /* ---- the jobs' timeline (Experience's box): a line of years, a bar
+     per job (--a, --b: where it starts and ends on it), the newest at
+     the top, the bars growing in as the box drops down */
+  .cv-timeline ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .cv-timeline li { display: grid; grid-template-columns: 1.3rem 1fr; align-items: center; gap: 0.4rem; font: 0.62rem/1 var(--font-mono); color: var(--ink-muted); }
+  .cv-timeline i { position: relative; height: 4px; background: var(--rule); }
+  .cv-timeline li[style*="--a"] i::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--a) * 100%);
+    width: calc((var(--b) - var(--a)) * 100%);
+    background: color-mix(in srgb, var(--cv-pick) 70%, transparent);
+    transform-origin: left;
+  }
+  .cv-timeline li:first-child i::after { background: var(--cv-pick); box-shadow: 0 0 8px var(--cv-pick); }
+  .cv-years { display: flex; justify-content: space-between; margin: 0.35rem 0 0 1.7rem; font: 0.62rem var(--font-mono); color: var(--ink-muted); }
+  .cv-3d .cv-timeline i::after { transform: scaleX(0); transition: transform 0.6s ease; }
+  .cv-3d .is-here .cv-timeline i::after { transform: none; transition-delay: calc(var(--k, 0) * 0.05s + 0.5s); }
+
+  /* ---- the most used technologies (Skills' box): a bar each, filled to
+     the share of the jobs that used it (--m), as the languages' meters */
+  .cv-most ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+  .cv-most li { display: grid; grid-template-columns: 5.2rem 1fr auto; align-items: center; gap: 0.5rem; font-size: 0.8rem; }
+  .cv-most li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cv-most i { height: 4px; background: linear-gradient(90deg, rgba(var(--lit), 0.9), #fff) 0 0 / 0 100% no-repeat, var(--rule); transition: background-size 0.9s ease 0.3s; }
+  .cv-3d .is-here .cv-most i { background-size: calc(var(--m) * 100%) 100%, auto; }
   /* a project's panel: its name in its own colour, what it does, its page */
   .cv-proj-name { margin: 0; font: 700 1.3rem var(--font-mono); color: var(--tint); }
   .cv-proj .cv-meta { margin-top: 0.3rem; font-family: var(--font-sans); font-size: 0.88rem; }
@@ -709,6 +775,8 @@
   /* less motion asked: everything open at once */
   @media (prefers-reduced-motion: reduce) {
     .cv-3d .cv-section .cv-more { grid-template-rows: 1fr; opacity: 1; transition: none; }
+    .cv-3d .cv-timeline i::after { transform: none; transition: none; }
+    .cv-3d .cv-most i { background-size: calc(var(--m) * 100%) 100%, auto; transition: none; }
     .cv-3d .cv-toc li { opacity: 1; translate: none; transition: none; }
     .cv-3d .is-here .cv-hint::after { animation: none; }
     .cv-3d .cv-aside { transform: none; opacity: 1; transition: none; }

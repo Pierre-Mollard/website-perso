@@ -20,14 +20,18 @@ its section below becomes the notes of the GitHub release (see README.md).
   mouse, a hint line with a blinking cursor): picking an entry takes the
   camera round a corner into the chapter's detour, a block of side
   streets and the avenue where each job and each project has its own
-  panel (a project's: what it does, its tags, a link to its page);
-  scrolling goes on from one to the next and, past the last, back onto
-  the main street at the next panel; "Back to the list" (on the panel,
-  the ↩ button, Esc, the browser's back) flies back to the list, and the
-  address follows the panel (`#cv-exp-3`; a link to it opens the night
-  there). Each list has its "In numbers" box (roles, companies,
-  technologies; projects, technologies); on paper the jobs follow their
-  title as a list, the projects stay a list. The panels hang some high,
+  panel (a project's: what it does, a link to its page), with a side
+  box: "Back to the list", where it is in the list, its stack, and the
+  next entry (after the last, the next chapter); scrolling goes on from
+  one to the next and, past the last, back onto the main street at the
+  next panel; "Back to the list" (in the side box, the ↩ button, Esc,
+  the browser's back) flies back to the list, and the address follows
+  the panel (`#cv-exp-3`; a link to it opens the night there). Each list
+  has its "In numbers" box (roles, companies, technologies; projects,
+  technologies); in the night look, the jobs' box adds a timeline of the
+  jobs and Skills the technologies most used at work, both made from
+  the jobs' dates and stacks. On paper the jobs follow their title as a
+  list, the projects stay a list. The panels hang some high,
   some low, five of them at special places (under a footbridge between
   two towers, a building open on pillars with a little street inside, a
   night market, a megastructure, low roofs with glass terraces). Past the last

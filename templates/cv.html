@@ -18,9 +18,13 @@
                    list, .cv-toc), Skills, Education, Languages
     the detours    one panel per job, per project (data-detour: its
                    chapter): the camera goes there only when the list's
-                   entry is picked, and comes back with .cv-back
-  On paper the jobs follow their title as a normal list; the projects
-  are a list (.cv-projects), their own panels are for the night only.
+                   entry is picked; its side box holds the way back
+                   (.cv-back), where it is in the list, its stack, the
+                   next one (.cv-next-entry)
+  On paper the jobs follow their title as a normal list (each with its
+  stack under it); the projects are a list (.cv-projects), their own
+  panels are for the night only, like the boxes made from the jobs (the
+  timeline, the most used technologies).
 #}
 {% extends "base.html" %}
 {% block head %}
@@ -93,11 +97,18 @@
 
   {# ---- 01 Experience: its title panel, then a panel per job #}
   {% set jobs = cv.experience %}
-  {% set companies = [] %}{% set techs = [] %}
+  {# made from the jobs: their companies, their technologies (and how many
+     jobs used each: used), the years each one names (spans; build.py years) #}
+  {% set companies = [] %}{% set techs = [] %}{% set used = {} %}{% set spans = [] %}
   {% for job in jobs %}
     {% if job.company not in companies %}{% set _ = companies.append(job.company) %}{% endif %}
-    {% for item in job.stack | default([]) %}{% if item not in techs %}{% set _ = techs.append(item) %}{% endif %}{% endfor %}
+    {% for item in job.stack | default([]) %}
+      {% if item not in techs %}{% set _ = techs.append(item) %}{% endif %}
+      {% set _ = used.update({item: used.get(item, 0) + 1}) %}
+    {% endfor %}
+    {% set _ = spans.append(job.dates | years) %}
   {% endfor %}
+  {% set dated = spans | select | list %}
   <section class="cv-section cv-chapter" id="cv-experience" data-chapter="experience" data-name="{{ cv.headings.experience }}">
     <h2 class="cv-heading"><span class="cv-index">01</span>{{ cv.headings.experience }}</h2>
     {# night only: the jobs as a menu, each entry flies to its panel (cv.js);
@@ -129,6 +140,21 @@
         <p class="cv-big"><strong>{{ companies | length }}</strong> {{ cv.asides.companies }}</p>
         <p class="cv-big"><strong>{{ techs | length }}</strong> {{ cv.asides.technologies }}</p>
       </div>
+      {% if dated %}
+      {# night only: when each job was, a bar per job on one line of years
+         (newest at the top, numbered as in the list); --a, --b: where its
+         bar starts and ends, 0..1 of the line (its years, whole) #}
+      {% set y0 = dated | map('first') | min %}{% set y1 = (dated | map('last') | max) + 1 %}
+      <div class="cv-timeline" aria-hidden="true">
+        <h3>{{ cv.asides.timeline }}</h3>
+        <ol>
+          {% for ys in spans %}
+          <li style="--k: {{ loop.index0 }}{% if ys %}; --a: {{ '%.3f' | format(((ys | first) - y0) / (y1 - y0)) }}; --b: {{ '%.3f' | format(((ys | last) + 1 - y0) / (y1 - y0)) }}{% endif %}"><span>{{ '%02d' % loop.index }}</span><i></i></li>
+          {% endfor %}
+        </ol>
+        <p class="cv-years"><span>{{ y0 }}</span><span>{{ y1 - 1 }}</span></p>
+      </div>
+      {% endif %}
       {% if stack %}
       <h3>{{ cv.asides.stack }}</h3>
       <p class="cv-chips">{% for item in stack %}<span>{{ item }}</span>{% endfor %}</p>
@@ -137,8 +163,6 @@
   </section>
   {% for job in jobs %}
   <section class="cv-section cv-job" id="cv-exp-{{ loop.index }}" data-detour="experience">
-    {# night only: back to the list, and where this one is in it #}
-    <p class="cv-back-row"><a class="cv-back" href="#cv-experience">‹ {{ cv.back }}</a><span class="cv-pos">{{ '%02d' % loop.index }} / {{ '%02d' % (jobs | length) }}</span></p>
     <div class="cv-item">
       <div class="cv-item-head">
         <h3>{{ job.role }} <span class="cv-at">· {{ job.company }}</span></h3>
@@ -149,9 +173,27 @@
         <ul>
           {% for point in job.points %}<li>{{ point }}</li>{% endfor %}
         </ul>
-        {% if job.stack %}<p class="cv-chips">{% for item in job.stack %}<span>{{ item }}</span>{% endfor %}</p>{% endif %}
       </div></div>
     </div>
+    {# beside it at night: back to the list, where it is in it, its stack,
+       the next one (after the last: the next chapter); on paper only its
+       stack, under it #}
+    <aside class="cv-aside">
+      <span class="cv-load" aria-hidden="true"></span>
+      <div class="cv-nav">
+        <a class="cv-back" href="#cv-experience">‹ {{ cv.back }}</a>
+        <p class="cv-big"><strong>{{ '%02d' % loop.index }}</strong> / {{ '%02d' % (jobs | length) }}</p>
+      </div>
+      {% if job.stack %}
+      <h3>{{ cv.asides.stack }}</h3>
+      <p class="cv-chips">{% for item in job.stack %}<span>{{ item }}</span>{% endfor %}</p>
+      {% endif %}
+      <a class="cv-next-entry" href="#{{ 'cv-exp-%d' % (loop.index + 1) if not loop.last else 'cv-projects' }}">
+        <span class="cv-next-label">{{ cv.next_entry }}</span>
+        <strong>{{ jobs[loop.index].role if not loop.last else cv.headings.projects }}</strong>
+        <span class="cv-toc-go" aria-hidden="true">›</span>
+      </a>
+    </aside>
   </section>
   {% endfor %}
 
@@ -209,7 +251,6 @@
   {% set features = data.sections | default([]) | selectattr('kind', 'equalto', 'features') | list %}
   {# hidden: the night look only (on paper, the list above says it) #}
   <section class="cv-section cv-proj" id="cv-p-{{ entry.slug }}" data-detour="projects" style="--tint: {{ data.accent | default(data.color) }}" hidden>
-    <p class="cv-back-row"><a class="cv-back" href="#cv-projects">‹ {{ cv.back }}</a><span class="cv-pos">{{ '%02d' % loop.index }} / {{ '%02d' % (cv.projects | length) }}</span></p>
     <h3 class="cv-proj-name">{{ entry.name }}</h3>
     <p class="cv-meta">{{ data.subtitle }}</p>
     <span class="cv-load" aria-hidden="true"></span>
@@ -219,13 +260,28 @@
       {% elif data.description is defined %}
       <p>{{ data.description }}</p>
       {% endif %}
-      <p class="cv-chips">{% for tag in (['Flutter', 'Android'] if is_app else data.tags) %}<span>{{ tag }}</span>{% endfor %}</p>
       <p class="cv-proj-link"><a href="{{ url(entry.base ~ entry.slug ~ '/' if is_app else entry.base) }}">{{ cv.page }} ›</a></p>
     </div></div>
+    {# beside it: back to the list, where it is in it, what it is made
+       with, the next one (after the last: Skills) #}
+    <aside class="cv-aside">
+      <span class="cv-load" aria-hidden="true"></span>
+      <div class="cv-nav">
+        <a class="cv-back" href="#cv-projects">‹ {{ cv.back }}</a>
+        <p class="cv-big"><strong>{{ '%02d' % loop.index }}</strong> / {{ '%02d' % (cv.projects | length) }}</p>
+      </div>
+      <h3>{{ cv.asides.stack }}</h3>
+      <p class="cv-chips">{% for tag in (['Flutter', 'Android'] if is_app else data.tags) %}<span>{{ tag }}</span>{% endfor %}</p>
+      <a class="cv-next-entry" href="#{{ 'cv-p-' ~ cv.projects[loop.index].slug if not loop.last else 'cv-skills' }}">
+        <span class="cv-next-label">{{ cv.next_entry }}</span>
+        <strong>{{ cv.projects[loop.index].name if not loop.last else cv.headings.skills }}</strong>
+        <span class="cv-toc-go" aria-hidden="true">›</span>
+      </a>
+    </aside>
   </section>
   {% endfor %}
 
-  <section class="cv-section">
+  <section class="cv-section" id="cv-skills">
     <h2 class="cv-heading"><span class="cv-index">03</span>{{ cv.headings.skills }}</h2>
     <dl class="cv-skills">
       {% for group in cv.skills %}
@@ -233,16 +289,31 @@
       <dd class="cv-more" style="--k: {{ loop.index0 }}"><div>{{ group['items'] | join(' · ') }}</div></dd>
       {% endfor %}
     </dl>
-    {% if cv.learning %}
-    <aside class="cv-aside">
+    {# night only: the technologies the most jobs used (their stacks), how
+       many of the jobs; and what I'm learning (on paper too) #}
+    {% set top = (used | dictsort(by='value', reverse=true))[:5] %}
+    {% if cv.learning or top %}
+    <aside class="cv-aside{% if not cv.learning %} cv-street-only{% endif %}">
       <span class="cv-load" aria-hidden="true"></span>
+      {% if top %}
+      <div class="cv-most">
+        <h3>{{ cv.asides.most_used }}</h3>
+        <ul>
+          {% for item, count in top %}
+          <li style="--m: {{ '%.3f' | format(count / (jobs | length)) }}"><span>{{ item }}</span><i aria-hidden="true"></i><span class="cv-meta">{{ count }}/{{ jobs | length }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% if cv.learning %}
       <h3>{{ cv.asides.learning }}</h3>
       <ul>{% for item in cv.learning %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endif %}
     </aside>
     {% endif %}
   </section>
 
-  <section class="cv-section">
+  <section class="cv-section" id="cv-education">
     <h2 class="cv-heading"><span class="cv-index">04</span>{{ cv.headings.education }}</h2>
     {% for school in cv.education %}
     <div class="cv-item" style="--k: {{ loop.index0 }}">
@@ -257,7 +328,7 @@
     {% endfor %}
   </section>
 
-  <section class="cv-section">
+  <section class="cv-section" id="cv-languages">
     <h2 class="cv-heading"><span class="cv-index">05</span>{{ cv.headings.languages }}</h2>
     <dl class="cv-skills">
       {% for l in cv.languages %}

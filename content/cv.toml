@@ -38,6 +38,7 @@ free = { en = "Free view", fr = "Vue libre" }
 # entry flies to its own panel; on those panels, the way back to the list
 pick = { en = "Pick one, the camera takes you there", fr = "Choisissez, la caméra vous y emmène" }
 back = { en = "Back to the list", fr = "Retour à la liste" }
+next_entry = { en = "Next", fr = "Suivant" }
 page = { en = "Project page", fr = "Page du projet" }
 
 # PLACEHOLDERS: the entries marked `placeholder = true` (and every text
@@ -74,6 +75,9 @@ projects = { en = "projects", fr = "projets" }
 roles = { en = "roles", fr = "postes" }
 companies = { en = "companies", fr = "entreprises" }
 technologies = { en = "technologies", fr = "technologies" }
+# night look only (made from the jobs: their dates, their stacks)
+timeline = { en = "Over the years", fr = "Au fil des ans" }
+most_used = { en = "Most used at work", fr = "Les plus utilisées au travail" }
 learning = { en = "Learning now", fr = "En apprentissage" }
 loading = { en = "loading", fr = "chargement" }
 
