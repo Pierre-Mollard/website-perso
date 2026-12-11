@@ -112,6 +112,7 @@
   --cv-night-rule: rgba(238, 238, 243, 0.2);
   --cv-panel: rgba(22, 22, 30, 0.82);     /* night: behind a panel's text (like the header, a little more see-through) */
   --cv-neon: #ffffff;                      /* night: the glow of titles */
+  --cv-pick: #2ac3de;                      /* night: what can be pressed (a chapter's menu, the way back): the site's cyan; 8.6 */
   /* the 3D city; JavaScript reads these: write them #rrggbb */
   --cv-sky: #0a0b10;                       /* the sky, overhead */
   --cv-fog: #14161d;                       /* the haze, lit by the city */

@@ -66,11 +66,12 @@ export function prepareCity(instances, count) {
   return { instances: out, cells: list, always: { start: alwaysStart, count: always.length } };
 }
 
-// The whole city, ready to draw: generated (generate.js) for the way of
-// `stops` panels (route.js), its boxes in cells, its glass sorted. In the
-// worker (worker.js), or on the page where there is none (cv.js).
-export function makeCity({ stops, palette, detail, credits }) {
-  const city = generateCity({ route: makeRoute(stops), palette, detail, credits });
+// The whole city, ready to draw: generated (generate.js) for the ways of
+// the CV's panels (route.js: plan, one entry per panel), its boxes in
+// cells, its glass sorted. In the worker (worker.js), or on the page where
+// there is none (cv.js).
+export function makeCity({ plan, palette, detail, credits }) {
+  const city = generateCity({ route: makeRoute(plan), palette, detail, credits });
   const ready = prepareCity(city.instances, city.count);
   // the glass: drawn last, the farthest first, so the nearer is over it
   const order = [...Array(city.glassCount).keys()].sort((a, b) => city.glass[a * FLOATS + 2] - city.glass[b * FLOATS + 2]);

@@ -16,15 +16,24 @@
      by a big neon sign; there the ones the camera is not at fold up. The
      signs, the lamps, the screens power on as the panels fly by them;
   3. now and then, a short glitch (cv-glitch).
-  Then scrolling flies the camera along its way from panel to panel,
-  round the corners (the arrow keys and the ‹ › buttons too, a swipe on a
-  phone); the mouse turns the camera's head to look around (a sideways
-  drag on a phone). On arrival a panel unfolds (is-open): its details open
-  one by one, its side panel drops down beside it (cv.css). One panel
-  hangs under a footbridge. Past the last panel, one more step: the
-  camera goes on to the credits, a pixel billboard on the side of a
-  building, with the page's copyright on it (in place of the footer,
-  kept for screen readers); it boots when the camera comes.
+  Then scrolling flies the camera down the main road from panel to panel
+  (the arrow keys and the ‹ › buttons too, a swipe on a phone): the
+  intro, each chapter's list, the sections after (city/route.js). A
+  chapter's list (Experience, Side projects) is a menu: picking an entry
+  takes the camera off the main road, round a corner into the chapter's
+  detour, where each job or project has its own panel; scrolling then
+  goes from one to the next, and past the last back onto the main road,
+  at the next panel; "Back to the list" (a panel's link, the ↩ button,
+  Esc, the browser's back) flies back to the list. The camera follows one
+  path at a time (the main road's places, or a detour's), and changes
+  path only where both are the same place (usePath). The mouse turns the
+  camera's head to look around (a sideways drag on a phone). On arrival a
+  panel unfolds (is-open): its details open one by one, its side panel
+  drops down beside it (cv.css). One panel hangs under a footbridge. Past
+  the last panel, one more step: the camera goes on to the credits, a
+  pixel billboard on the side of a building, with the page's copyright on
+  it (in place of the footer, kept for screen readers); it boots when the
+  camera comes.
 
   The panels are HTML over the city, so a building in front of one would
   not hide it: each frame, city/occlusion.js works out what of each panel
@@ -64,7 +73,12 @@ const restart = document.querySelector('.cv-restart');
 const header = document.querySelector('.site-header');
 const footer = document.querySelector('.site-footer');
 
-const route = makeRoute(panels.length);   // the camera's way, a stop per panel
+// what each panel is (route.js plan): a chapter's list (data-chapter), a
+// panel of its detour (data-detour), or of the main road
+const plan = panels.map((panel) => ({ chapter: panel.dataset.chapter, detour: panel.dataset.detour }));
+const route = makeRoute(plan);   // the camera's ways, a stop per panel
+// the detour a panel is on (null: the main road)
+const detourOf = (i) => route.detours.find((d) => d.panels.includes(i)) ?? null;
 const STORE = 'cv-look';               // 'plain' or 'night'
 const FOV = 50 * Math.PI / 180;        // the camera's vertical angle
 const LOOK_DOWN = 0.07;                // the camera looks down a little at the panels
@@ -137,7 +151,7 @@ function prepare() {
       // the worker's code, into the browser's cache all at once: the worker
       // then finds it there instead of asking for one file after the other
       for (const module of ['worker', 'prepare', 'generate', 'atlas', 'format', 'route', 'math']) warmCache(`./city/${module}.js`);
-      made = buildCity({ stops: panels.length, palette, detail: phone ? 0.6 : 1, credits: creditLines() });
+      made = buildCity({ plan, palette, detail: phone ? 0.6 : 1, credits: creditLines() });
       made.catch(() => {});   // (a failure is handled where it is awaited, below)
     }
     const { CityRenderer } = await import('./city/renderer.js');
@@ -150,7 +164,7 @@ function prepare() {
       cityData = await made;
       await r.load(cityData);
       await new Promise(requestAnimationFrame);
-      const start = route.at(0);
+      const start = route.roads[0].at(0);
       r.warm(pose(start.x, 3000, start.z, start.yaw, -LOOK_DOWN), FOV);
       // the quality this computer can draw smoothly (renderer.js pickLevel);
       // even the lowest far too slow (no graphics card: drawn by the
@@ -158,9 +172,10 @@ function prepare() {
       // timed at the views of the first two panels: the heaviest of the way
       // (the long main street, its signs), the first the visitor scrolls through
       // (and half way between them, where the camera passes)
-      const [s1, s2] = route.stops;
+      const [s1, s2] = route.main.map((i) => route.stops[i]);
+      const road = route.roads[0];
       const views = [[s1.s, s1.y], [(s1.s + s2.s) / 2, (s1.y + s2.y) / 2], [s2.s, s2.y]].map(([s, y]) => {
-        const base = route.at(s - 1800), ahead = route.at(s - 900);
+        const base = road.at(s - 1800), ahead = road.at(s - 900);
         return pose(base.x, y + 150, base.z, Math.atan2(-(ahead.x - base.x), -(ahead.z - base.z)), -LOOK_DOWN);
       });
       const ms = await r.pickLevel(14, 24, views);
@@ -236,8 +251,10 @@ function creditLines() {
 // ------------------------------------------------------------ the layout in the street
 
 // Sizes of the moment: the window, the lens, where each panel hangs and
-// where the camera stops in front of it. Recomputed on resize.
+// where the camera stops in front of it, the camera's paths. Recomputed
+// on resize.
 let view = null;
+let activeKey = 'main';   // the camera's path now (view.active): 'main', or a detour's
 
 function layout() {
   // the window (what .cv fills once it is the street: not the paper's size
@@ -272,7 +289,7 @@ function layout() {
   // which looks down a little, it shows wider)
   const frameAt = (groupW, groupH) => (compact ? focal * Math.max(1.06, groupW / (0.84 * W)) : fitAll(groupW, groupH));
   const stops = panels.map((panel, i) => {
-    const st = route.stops[i];
+    const st = route.stops[i];   // on its road: the main one, or its detour's
     const { w, h, aw, ah } = sizes[i];
     const side = st.side;   // the panel on this side of the way (1: to its right)
     // the side panel goes toward the street's middle (cv.css cv-aside-left)
@@ -280,8 +297,9 @@ function layout() {
     const groupW = w + aw, groupH = Math.max(h, ah);
     // far enough to fit in the free part (with room around); never nearer than 1:1
     const distance = frameAt(groupW, groupH);
-    // where along the way: `distance` ahead of the stop, or, hanging from
-    // a footbridge (route.js hang), where the bridge is, the camera
+    // where along the way: `distance` ahead of the stop (but short of the
+    // next corner: st.room; then the camera further back), or, hanging
+    // from a footbridge (route.js hang), where the bridge is, the camera
     // `distance` before it; its top under the bridge, whatever its height
     const hang = st.hang;
     if (!hang !== !panel.querySelector('.cv-hangers')) {
@@ -305,7 +323,7 @@ function layout() {
       fx.setAttribute('aria-hidden', 'true');
       panel.prepend(fx);
     }
-    const ahead = hang ? hang.ahead : distance;
+    const ahead = hang ? hang.ahead : Math.min(distance, st.room);
     const y = hang ? hang.y - HANGER - h / 2 : st.y;
     // across the street (from the way's middle, to its right): beside the
     // way, so the camera flies past it, its outer edge clear of the fronts
@@ -337,13 +355,13 @@ function layout() {
     // (compact: fully, it fills the width: no edge nearer, larger)
     const yaw = st.yaw + Math.atan2(camLat - lat, distance) * (compact ? 1 : 0.7);
     const pitch = -LOOK_DOWN * 0.7;
-    return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, s: st.s + ahead - distance, views };
+    return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, road: st.road, s: st.s + ahead - distance, views };
   });
   // the credits: the camera in front of the billboard, framing it (with
   // its frame and its lamps), a little above it like the panels
   const cr = route.credits;
   const cd = fitAll(cr.width + 160, cr.height + 300);
-  const camAt = route.at(cr.s - cd);
+  const camAt = route.roads[0].at(cr.s - cd);
   const credits = {
     s: cr.s - cd,
     cam: {
@@ -351,29 +369,64 @@ function layout() {
       y: cr.y + cd * Math.tan(LOOK_DOWN) + middle * cd / focal,
     },
   };
-  // the camera's way: its places, one per panel (more for a tall one on a
-  // phone: views), then the credits. Each knows its panel; each panel
-  // its first and last place.
-  const path = [];
-  stops.forEach((st, i) => {
-    st.first = path.length;
-    for (const cam of st.views) path.push({ s: st.s, cam, panel: i });
-    st.last = path.length - 1;
-  });
-  path.push(credits);
+  // The camera's paths: its places in order, along one road, each
+  // knowing its panel (a panel tall on a phone has several: views);
+  // `spans`: each panel's first and last place on the path.
+  //   main      the main road: its panels, then the credits
+  //   detours   the same places as the main road up to the chapter's list
+  //             (branch: its last place there), then the detour's panels,
+  //             then the first place of the panel after the list, further
+  //             along the detour's road (rejoin; rejoinMain: that place on
+  //             the main path)
+  function makePath(key, road, panelsOn) {
+    const places = [], spans = new Map();
+    for (const i of panelsOn) {
+      const first = places.length;
+      for (const cam of stops[i].views) places.push({ s: stops[i].s, cam, panel: i });
+      spans.set(i, [first, places.length - 1]);
+    }
+    return { key, road, main: road === 0, places, spans, branch: Infinity, rejoin: -1, rejoinMain: -1 };
+  }
+  const main = makePath('main', 0, route.main);
+  main.places.push(credits);
+  const paths = [main];
+  for (const d of route.detours) {
+    const path = makePath(`detour${d.road}`, d.road, [...route.main.slice(0, route.main.indexOf(d.chapter) + 1), ...d.panels]);
+    path.branch = path.spans.get(d.chapter)[1];
+    path.detour = d;
+    if (d.rejoin >= 0) {
+      path.places.push({ s: stops[d.rejoin].s + d.extra, cam: stops[d.rejoin].views[0], panel: d.rejoin });
+      path.rejoin = path.places.length - 1;
+      path.spans.set(d.rejoin, [path.rejoin, path.rejoin]);
+      path.rejoinMain = main.spans.get(d.rejoin)[0];
+    }
+    paths.push(path);
+  }
   // leaving a panel under a bridge, the camera rises only once past the bridge
-  stops.forEach((st) => {
-    const next = path[st.last + 1];
-    if (st.hang && next) path[st.last].riseFrom = Math.min(0.6, (st.distance + 700) / (next.s - st.s));
-  });
+  for (const path of paths) {
+    for (const [i, [, last]] of path.spans) {
+      const st = stops[i], next = path.places[last + 1];
+      if (st.hang && next) path.places[last].riseFrom = Math.min(0.6, (st.distance + 700) / (next.s - path.places[last].s));
+    }
+  }
+  // the rails the panels fly along at the lift-off: each road's places
+  // (the main road's, a detour's: from the start, round its block)
+  const rails = route.roads.map((road, r) => ({ road, places: paths.find((p) => p.road === r).places }));
   // the scroll: 90% of the window's height from one place to the next
   const step = 0.9 * H;
-  root.style.setProperty('--cv-scroll', `${(path.length - 1) * step + H}px`);
-  view = { W, H, focal, narrow, compact, stops, path, step };
+  const active = paths.find((p) => p.key === activeKey) ?? main;
+  view = { W, H, focal, narrow, compact, stops, paths, active, path: active.places, rails, step };
   placesChanged = true;   // the panels' shadows are redrawn (placePanels)
   cv.style.perspective = `${focal}px`;
-  // where a scroll comes to rest: on a panel, if near one (cv.css scroll-snap)
-  // (each where the page is scrolled by i steps: from the page's top)
+  fitScroll();
+}
+
+// The page as tall as the path now (a step per place), and where a scroll
+// comes to rest: on a place, if near one (cv.css scroll-snap; each mark
+// where the page is scrolled by i steps: from the page's top)
+function fitScroll() {
+  const { path, step, H } = view;
+  root.style.setProperty('--cv-scroll', `${(path.length - 1) * step + H}px`);
   const from = scroller.getBoundingClientRect().top + window.scrollY;
   scroller.replaceChildren(...path.map((_, i) => {
     const mark = document.createElement('div');
@@ -394,12 +447,17 @@ let speed = 0;         // how fast it changes (places a second)
 // slows down and stops, never jerks, whatever the scroll does. Slower on
 // a narrow screen (a phone held upright: it sees a narrow slice of the
 // city sideways, where the same turn of the camera sweeps by three times
-// as fast): up to twice as slow.
+// as fast): up to twice as slow. Slower too between two places far apart
+// (the main road past a whole detour: several blocks): up to twice.
 const GLIDE = 3.6;     // the spring's rate (1/s) on a wide screen: most of a step in ~1.1 s
+const FAR = 4500;      // a step longer than this (units along the way) is slower
 function glide(target, dt) {
   if (reduceMotion) { progress = target; speed = 0; return; }
   const narrow = Math.min(2, Math.max(1, 1.6 / (view.W / view.H)));
-  const w = GLIDE / narrow;
+  const path = view.path;
+  const j = Math.max(0, Math.min(path.length - 2, Math.floor(Math.min(progress, target))));
+  const far = path.length > 1 ? Math.min(2, Math.max(1, Math.sqrt(Math.abs(path[j + 1].s - path[j].s) / FAR))) : 1;
+  const w = GLIDE / narrow / far;
   const x = progress - target, e = Math.exp(-w * dt);
   progress = target + (x + (speed + w * x) * dt) * e;
   speed = (speed - w * (speed + w * x) * dt) * e;
@@ -447,8 +505,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const CAM_SHIFT = 1.6;
 let camShift = null;   // { lat, y, start }: what it still has to go
 
-// the camera's pose for a place along the way, with the mouse's sway
+// the camera's pose for a place along its path (p: 1.5, half way from
+// the second place to the third), with the mouse's sway
 function cameraPose(p, t) {
+  const road = route.roads[view.active.road];
   const last = view.path.length - 1;
   const i = Math.min(last, Math.max(0, Math.floor(p)));
   const j = Math.min(last, i + 1);
@@ -457,7 +517,7 @@ function cameraPose(p, t) {
   // along the way, from one stop to the next; across it, the camera moves
   // over in the middle of the move, so it passes beside the panel it leaves;
   // up or down to the next panel's height
-  const base = route.at(lerp(a.s, b.s, f));
+  const base = road.at(lerp(a.s, b.s, f));
   let lat = lerp(a.cam.lat, b.cam.lat, smoothstep(0.15, 0.85, f));
   let y = lerp(a.cam.y, b.cam.y, smoothstep(a.riseFrom ?? 0, 1, f));
   // just after the lift-off: from where it was, gliding to its place
@@ -470,7 +530,7 @@ function cameraPose(p, t) {
   let x = base.x + rx * lat, z = base.z + rz * lat;
   // it looks a little ahead along the way, so it turns into a corner
   // before reaching it, smoothly
-  const ahead = route.at(lerp(a.s, b.s, f) + 900);
+  const ahead = road.at(lerp(a.s, b.s, f) + 900);
   let yaw = Math.atan2(-(ahead.x - base.x), -(ahead.z - base.z)), pitch = -LOOK_DOWN;
   if (!reduceMotion) {
     // The mouse turns the camera's head, as one looks around: toward the
@@ -518,12 +578,13 @@ function pagePose(rect, cam) {
 }
 
 
-// The camera's rail: where the camera passes at a place s along the way
-// (across the way: lat; its height: y), the same as cameraPose between its
-// places. Flying panels follow it: it goes down the streets, round their
-// corners, under the bridges, never through a building.
-function railAt(s) {
-  const path = view.path;
+// The camera's rail along a road (view.rails): where the camera passes
+// at a place s along it (across the way: lat; its height: y), the same as
+// cameraPose between its places. Flying panels follow their own road's:
+// it goes down the streets, round their corners, under the bridges, never
+// through a building.
+function railAt(rail, s) {
+  const path = rail.places;
   let j = 0;
   while (j < path.length - 2 && path[j + 1].s < s) j++;
   const a = path[j], b = path[Math.min(j + 1, path.length - 1)];
@@ -534,18 +595,18 @@ function railAt(s) {
   };
 }
 
-// a point of the world seen from the rail at s: { along, lat, up } (and back)
-function toRail(s, p) {
-  const base = route.at(s), rail = railAt(s);
+// a point of the world seen from a rail at s: { along, lat, up } (and back)
+function toRail(rail, s, p) {
+  const base = rail.road.at(s), at = railAt(rail, s);
   const dx = p[0] - base.x, dz = p[2] - base.z;
   const c = Math.cos(base.yaw), n = Math.sin(base.yaw);
-  return { along: -n * dx - c * dz, lat: c * dx - n * dz - rail.lat, up: p[1] - rail.y };
+  return { along: -n * dx - c * dz, lat: c * dx - n * dz - at.lat, up: p[1] - at.y };
 }
-function fromRail(s, o) {
-  const base = route.at(s), rail = railAt(s);
+function fromRail(rail, s, o) {
+  const base = rail.road.at(s), at = railAt(rail, s);
   const c = Math.cos(base.yaw), n = Math.sin(base.yaw);
-  const lat = rail.lat + o.lat;
-  return { x: base.x - n * o.along + c * lat, y: rail.y + o.up, z: base.z - c * o.along - n * lat, yaw: base.yaw };
+  const lat = at.lat + o.lat;
+  return { x: base.x - n * o.along + c * lat, y: at.y + o.up, z: base.z - c * o.along - n * lat, yaw: base.yaw };
 }
 
 // A panel's flight: from where it was on the page (in front of the
@@ -555,16 +616,17 @@ function fromRail(s, o) {
 // below the page, and keeps within the street's width.
 function makeFlight(i, from, start) {
   const st = view.stops[i];
+  const rail = view.rails[st.road];
   const still = pose(st.x, st.y, st.z, st.yaw, st.pitch);
   const top = multiply(still, translation(0, st.h / 2, 0));
-  const s0 = view.path[0].s + toRail(view.path[0].s, [from.x, from.y, from.z]).along;
+  const s0 = rail.places[0].s + toRail(rail, rail.places[0].s, [from.x, from.y, from.z]).along;
   const s1 = st.s + st.distance;
-  const o0 = toRail(s0, [from.x, from.y, from.z]);
-  const o1 = toRail(s1, [top[12], top[13], top[14]]);
+  const o0 = toRail(rail, s0, [from.x, from.y, from.z]);
+  const o1 = toRail(rail, s1, [top[12], top[13], top[14]]);
   const duration = Math.min(FLIGHT_MAX, Math.max(FLIGHT_MIN, 0.6 + Math.abs(s1 - s0) / SPEED));
   return {
-    start, duration, s0, s1, o0, o1, w: st.w, arc: ARCS[i % ARCS.length] * (i < ARCS.length ? 1 : 0.5),
-    yaw0: from.yaw - route.at(s0).yaw, yaw1: st.yaw - route.at(s1).yaw,
+    rail, start, duration, s0, s1, o0, o1, w: st.w, arc: ARCS[i % ARCS.length] * (i < ARCS.length ? 1 : 0.5),
+    yaw0: from.yaw - rail.road.at(s0).yaw, yaw1: st.yaw - rail.road.at(s1).yaw,
     pitch0: from.pitch, pitch1: st.pitch,
     trail: [],   // the places it went through lately (its light trails)
   };
@@ -599,11 +661,11 @@ function panelPose(i, t) {
     up: lerp(flight.o0.up, flight.o1.up, rise) + flight.arc * 6.75 * k * (1 - k) * (1 - k),
   };
   // within the street (its fronts 1000 or more from its middle), soon after it starts
-  const rail = railAt(along);
+  const rail = railAt(flight.rail, along);
   const room = Math.max(0, 940 - flight.w / 2);
   const inside = Math.min(room, Math.max(-room, rail.lat + o.lat)) - rail.lat;
   o.lat = lerp(o.lat, inside, smoothstep(0, 0.2, k) * (1 - smoothstep(0.85, 1, k)));
-  const p = fromRail(along, o);
+  const p = fromRail(flight.rail, along, o);
   const yaw = p.yaw + lerp(flight.yaw0, flight.yaw1, turn);
   const pitch = lerp(flight.pitch0, flight.pitch1, turn);
   if (k >= 1) flights[i] = null;
@@ -656,6 +718,19 @@ function frame(now) {
   // the camera glides after the scroll (glide) and the mouse
   const target = view.step ? Math.min(view.path.length - 1, window.scrollY / view.step) : 0;
   glide(target, dt);
+  // on a detour: back on the main road's path where they are the same
+  // place again, once the camera is there and the scroll at rest
+  const way = view.active;
+  if (!way.main && aim === null) {
+    if (target <= way.branch + 0.01 && progress <= way.branch + 0.01) leaveDetour(null);
+    else if (way.rejoin >= 0 && target >= way.rejoin - 0.01 && progress >= way.rejoin - 0.01) leaveDetour([way.rejoin, way.rejoinMain]);
+  }
+  // a panel asked for further on (openPanel), once at the place to go from
+  if (pending !== null && aim === null && Math.abs(progress - target) < 0.01) {
+    const i = pending;
+    pending = null;
+    flyToPanel(i);
+  }
   mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt * 3));
   mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt * 3));
   // the city's light: comes up slowly, goes quickly (back to plain)
@@ -670,8 +745,8 @@ function frame(now) {
   }
 
   // the credits boot when the camera is nearly there (in a second and a
-  // half), and go off quickly when it leaves
-  const atEnd = progress > view.path.length - 1.35 ? 1 : 0;
+  // half), and go off quickly when it leaves (the main road's end only)
+  const atEnd = view.active.main && progress > view.path.length - 1.35 ? 1 : 0;
   finale = reduceMotion ? atEnd : Math.max(0, Math.min(1, finale + (atEnd ? dt / 1.5 : -dt / 0.3)));
   renderer.setFinale(finale);
 
@@ -713,7 +788,7 @@ function release() {
 // ?debug: what each frame costs, in a corner (renderer.js stats)
 const debug = new URLSearchParams(location.search).has('debug');
 // (and, for a look from the browser's console: cvDebug)
-if (debug) window.cvDebug = { view: () => view, flights: () => flights, camShift: () => camShift, railAt: (s) => railAt(s), progress: () => progress, pose: (i) => panelPose(i, clock()), camera: () => cameraPose(progress, clock()) };
+if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, clock()), camera: () => cameraPose(progress, clock()), open: (i) => openPanel(i) };
 let debugBox = null, debugNext = 0, debugLast = 0, debugFrames = 0;
 function showDebug(t, panelsMs) {
   debugFrames++;
@@ -777,8 +852,10 @@ function placePanels(cam, t) {
         setTimeout(() => panel.classList.remove('is-landing'), 700);
       }
       // arrived in front of it: it unfolds, its side panel drops down;
-      // left behind (or, flown in, not the one in front): it folds back
-      const off = progress < st.first ? st.first - progress : progress > st.last ? progress - st.last : 0;
+      // left behind (or, flown in, not the one in front), or not on the
+      // camera's path: it folds back
+      const span = view.active.spans.get(i);
+      const off = !span ? Infinity : progress < span[0] ? span[0] - progress : progress > span[1] ? progress - span[1] : 0;
       if (off < 0.12 && p.arrived >= 1) panel.classList.add('is-open', 'is-here');
       else {
         if (off > 0.3) panel.classList.remove('is-here');
@@ -859,17 +936,33 @@ function clip(panel, i, p, cam) {
   return !hidden;
 }
 
-// which panel is in front: "2 / 6" between the ‹ › buttons
-let shown = -1;
+// which panel is in front, between the ‹ › buttons: "2 / 6" on the main
+// road, "Experience 3/9" on a detour (cv-detour: the ↩ button shows).
+// On a detour entered from its list (openPanel), the address follows the
+// panel: #cv-exp-3 (the browser's back then goes back to the list).
+let shown = '';
 function showWhere() {
   if (!root.classList.contains('cv-3d')) return;
+  const way = view.active;
   const at = Math.min(view.path.length - 1, Math.round(progress));
   // at the credits: the button back to the start shows (cv.css cv-at-end)
-  root.classList.toggle('cv-at-end', at >= view.path.length - 1);
-  const i = view.path[at].panel ?? panels.length - 1;
-  if (i === shown) return;
-  shown = i;
-  where.textContent = `${i + 1} / ${panels.length}`;
+  root.classList.toggle('cv-at-end', way.main && at >= view.path.length - 1);
+  const i = view.path[at].panel ?? -1;   // (-1: the credits)
+  if (`${way.key} ${i}` === shown) return;
+  shown = `${way.key} ${i}`;
+  const d = i >= 0 ? detourOf(i) : null;
+  root.classList.toggle('cv-detour', !!d);
+  if (d) {
+    // (the chapter's name: not shown on a phone, cv.css, still read out)
+    const name = document.createElement('span');
+    name.className = 'cv-where-name';
+    name.textContent = `${panels[d.chapter].dataset.name} `;
+    where.replaceChildren(name, `${d.panels.indexOf(i) + 1}/${d.panels.length}`);
+    if (Number.isInteger(history.state?.cvPanel)) history.replaceState({ cvPanel: i }, '', `#${panels[i].id}`);
+  } else {
+    const m = i >= 0 ? route.main.indexOf(i) : route.main.length - 1;
+    where.textContent = `${m + 1} / ${route.main.length}`;
+  }
 }
 
 function start() {
@@ -899,6 +992,7 @@ async function goNight() {
     return;
   }
   if (look !== 'night') return;   // plain chosen meanwhile
+  activeKey = 'main';
   layout();
   progress = 0;
   speed = 0;
@@ -946,16 +1040,21 @@ async function liftOff() {
   const t = clock();
   const before = view.path[0].cam;   // where the camera is (the layout of the page)
   const rects = panels.map((panel) => panel.getBoundingClientRect());
-  // their text keeps its width (content-box: the width of the text)
+  // their text keeps its width (content-box: the width of the text); one
+  // not on the page (a project's own panel: hidden on paper) is as wide
+  // as its chapter's
   const widths = panels.map((panel) => getComputedStyle(panel).width);
   panels.forEach((panel, i) => {
-    panel.style.width = widths[i];
+    panel.style.width = rects[i].height ? widths[i] : widths[detourOf(i)?.chapter ?? 0];
     panel.classList.add('is-open');
   });
   root.classList.remove('cv-tuck');
   document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
   root.classList.add('cv-3d');
   wheelSteps(true);
+  // in the street the page's scroll is the camera's place: the browser
+  // must not put back one it kept when its back button is used (popstate)
+  history.scrollRestoration = 'manual';
   window.scrollTo({ top: 0, behavior: 'instant' });
   progress = 0;
   layout();
@@ -963,8 +1062,9 @@ async function liftOff() {
   const after = view.path[0].cam;
   camShift = reduceMotion ? null : { lat: before.lat - after.lat, y: before.y - after.y, start: t };
   const cam = cameraPose(0, t);
-  flights = panels.map((_, i) => (reduceMotion ? null : makeFlight(i, pagePose(rects[i], cam), t + i * 0.12)));
-  shown = -1;
+  // (one not on the page: in its place at once, out of sight down its detour)
+  flights = panels.map((_, i) => (reduceMotion || !rects[i].height ? null : makeFlight(i, pagePose(rects[i], cam), t + i * 0.12)));
+  shown = '';
   // the city's lights power on now, in a wave along the way, as the panels
   // fly by (generate.js powerDelay): they seem to switch it on
   renderer.powerOn(t);
@@ -972,6 +1072,10 @@ async function liftOff() {
   placePanels(cam, t);
   showWhere();
   exposureTarget = 1;
+  // an address naming a panel (#cv-exp-3: a link to it, or the page
+  // reloaded there): the camera goes there once the panels have landed
+  const named = panels.findIndex((panel) => panel.id && `#${panel.id}` === location.hash);
+  if (named > 0) later(reduceMotion ? 0 : 2400, () => flyToPanel(named));
 }
 
 function goPlain() {
@@ -988,9 +1092,14 @@ function goPlain() {
   }
   // the panels fade out, then the page comes back flat
   root.classList.add('cv-leaving');
+  pending = null;
+  mainNext = null;
+  if (Number.isInteger(history.state?.cvPanel)) history.replaceState(null, '', location.pathname + location.search);
   later(reduceMotion ? 0 : 420, () => {
     root.classList.add('cv-quick');
-    root.classList.remove('cv-3d', 'cv-night', 'cv-glitch', 'cv-leaving', 'cv-at-end');
+    root.classList.remove('cv-3d', 'cv-night', 'cv-glitch', 'cv-leaving', 'cv-at-end', 'cv-detour');
+    activeKey = 'main';
+    history.scrollRestoration = 'auto';
     wheelSteps(false);
     flights = [];
     camera.style.transform = '';
@@ -1033,12 +1142,109 @@ document.querySelector('.cv-print').addEventListener('click', () => window.print
 let aim = null;
 function step(by) {
   if (!root.classList.contains('cv-3d') || !view) return;
+  pending = null;   // (the visitor goes elsewhere: a panel asked for earlier is forgotten)
   go((aim ?? Math.round(window.scrollY / view.step)) + by);
 }
+// To place i of the camera's path now. On a detour, further than its end
+// (past its last panel): to its end, then on along the main road
+// (mainNext, leaveDetour).
+let mainNext = null;   // the main road's place to go on to, once off the detour
+let pending = null;    // a panel to fly to once the camera is where it can go from (frame)
 function go(i) {
+  const way = view.active;
+  if (!way.main && way.rejoin >= 0 && i > way.rejoin) {
+    mainNext = way.rejoinMain + (i - way.rejoin);
+    i = way.rejoin;
+  }
   aim = Math.max(0, Math.min(view.path.length - 1, i));
   window.scrollTo({ top: aim * view.step, behavior: reduceMotion ? 'instant' : 'smooth' });
 }
+
+// ---- the main road and the detours
+
+// The camera's path changes, where the two are the same place: up to a
+// chapter's list (the same place numbers on both), or at the panel after
+// it (from: [its number on the path left, on the new one]). The scroll
+// moves with it; the camera doesn't.
+function usePath(path, from = null) {
+  activeKey = path.key;
+  view.active = path;
+  view.path = path.places;
+  fitScroll();
+  if (from) {
+    progress += from[1] - from[0];
+    window.scrollTo({ top: from[1] * view.step, behavior: 'instant' });
+  }
+  shown = '';
+}
+// back on the main road (frame: the camera is where they meet)
+function leaveDetour(from) {
+  usePath(view.paths[0], from);
+  if (Number.isInteger(history.state?.cvPanel)) history.replaceState(null, '', location.pathname + location.search);
+  if (mainNext !== null) {
+    const i = mainNext;
+    mainNext = null;
+    go(i);
+  }
+}
+// To place m of the main road, from wherever the camera is: on a detour,
+// through its end (or back to its list, where it has no end), then on.
+function goMain(m) {
+  const way = view.active;
+  if (way.main || m <= way.branch) { go(m); return; }
+  mainNext = m;
+  go(way.rejoin >= 0 ? way.rejoin : way.branch);
+}
+// The camera to panel i: on the main road, or on its detour, which it
+// takes at the chapter's list (going there first if it is further on).
+function flyToPanel(i) {
+  // there already (a tall panel read in steps: wherever in it)
+  const here = view.active.spans.get(i);
+  if (here && progress >= here[0] - 0.01 && progress <= here[1] + 0.01 && pending === null) return;
+  const d = detourOf(i);
+  if (!d) { goMain(view.paths[0].spans.get(i)[0]); return; }
+  const path = view.paths.find((p) => p.detour === d);
+  const at = path.spans.get(i)[0];
+  if (view.active === path) { go(at); return; }
+  // where this detour and the camera's path are still the main road: take it there
+  if (progress <= path.branch + 0.01 && progress <= view.active.branch + 0.01) {
+    usePath(path);
+    go(at);
+    return;
+  }
+  pending = i;
+  goMain(view.paths[0].spans.get(d.chapter)[1]);
+}
+// A list's entry picked: the camera flies to its panel, and the browser's
+// history gets a step (its back, a phone's back gesture: back to the list)
+function openPanel(i) {
+  if (i < 0) return;
+  if (detourOf(i)) {
+    const state = { cvPanel: i }, address = `#${panels[i].id}`;
+    if (Number.isInteger(history.state?.cvPanel)) history.replaceState(state, '', address);
+    else history.pushState(state, '', address);
+  }
+  flyToPanel(i);
+}
+// "Back to the list": by the browser's history if the detour put a step
+// in it (popstate, below), so its back button does the same
+function goBack() {
+  if (view.active.main) return;
+  if (Number.isInteger(history.state?.cvPanel)) history.back();
+  else backToList();
+}
+function backToList() {
+  if (view.active.main) return;
+  pending = null;
+  mainNext = null;
+  go(view.active.branch);
+}
+window.addEventListener('popstate', (event) => {
+  if (!root.classList.contains('cv-3d') || !view) return;
+  const i = event.state?.cvPanel;
+  if (Number.isInteger(i)) flyToPanel(i);
+  else backToList();
+});
 // (where the browser has no scrollend event, Safari before 26.2: when no
 // scroll came for 150 ms)
 if ('onscrollend' in window) {
@@ -1093,8 +1299,9 @@ window.addEventListener('touchend', (event) => {
 
 document.querySelector('.cv-prev').addEventListener('click', () => step(-1));
 document.querySelector('.cv-next').addEventListener('click', () => step(1));
+document.querySelector('.cv-up').addEventListener('click', goBack);
 // at the end, back to the start: the camera flies back along the way
-restart.addEventListener('click', () => go(0));
+restart.addEventListener('click', () => { pending = null; go(0); });
 // Free view (cv.css cv-free-view): the mouse looks around widely, and the
 // wheel, a finger or the scroll bar move the camera freely, stopping
 // anywhere between two places (the keys and ‹ › still step). Back to
@@ -1114,8 +1321,9 @@ window.addEventListener('keydown', (event) => {
   if (!root.classList.contains('cv-3d') || !view) return;
   const by = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': event.shiftKey ? -1 : 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[event.key];
   if (by) { event.preventDefault(); step(by); }
-  else if (event.key === 'Home') { event.preventDefault(); go(0); }
-  else if (event.key === 'End') { event.preventDefault(); go(view.path.length - 1); }
+  else if (event.key === 'Home') { event.preventDefault(); pending = null; go(0); }
+  else if (event.key === 'End') { event.preventDefault(); pending = null; goMain(view.paths[0].places.length - 1); }
+  else if (event.key === 'Escape' && !view.active.main) { event.preventDefault(); goBack(); }
 });
 
 let resizeTimer;
@@ -1136,14 +1344,24 @@ window.addEventListener('resize', () => {
 });
 
 // a click on a panel (not on one of its links), or tabbing to a link in
-// it, flies to that panel
+// it, flies to that panel (a job's, a project's: by its detour)
 function flyTo(target) {
   if (!root.classList.contains('cv-3d') || !view) return;
   const i = panels.findIndex((panel) => panel.contains(target));
-  if (i >= 0) window.scrollTo({ top: view.stops[i].first * view.step });
+  if (i >= 0) flyToPanel(i);
 }
 cv.addEventListener('focusin', (event) => flyTo(event.target));
-cv.addEventListener('click', (event) => { if (!event.target.closest('a')) flyTo(event.target); });
+// In the street, the links within the page (#cv-...: a list's entries,
+// "Back to the list") fly instead of jumping: the page doesn't scroll to
+// them, the camera goes there.
+cv.addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (!link) { flyTo(event.target); return; }
+  if (!root.classList.contains('cv-3d') || !view || !link.hash.startsWith('#cv-') || link.pathname !== location.pathname) return;
+  event.preventDefault();
+  if (link.classList.contains('cv-back')) goBack();
+  else openPanel(panels.indexOf(document.getElementById(link.hash.slice(1))));
+});
 
 // ------------------------------------------------------------ start
 

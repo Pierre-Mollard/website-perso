@@ -5,7 +5,7 @@
   needed, gets the city back, ready to draw (prepare.js makeCity); its
   big arrays are handed over, not copied.
 
-  In: { stops (how many panels), palette, detail, credits }
+  In: { plan (the CV's panels: route.js makeRoute), palette, detail, credits }
   Out: the city (prepare.js makeCity), or
   { error }.
 */

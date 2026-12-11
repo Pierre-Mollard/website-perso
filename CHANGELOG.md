@@ -12,12 +12,25 @@ its section below becomes the notes of the GitHub release (see README.md).
   refuses to publish it while placeholders are left). It opens as a plain
   CV on paper; then the paper fades, a 3D night city lights up behind it,
   and each section lifts off the page to hang as a panel in the city.
-  Scrolling flies the camera along a way through the streets
-  (`static/js/city/route.js`): down the main street, round a corner into a
-  side street, down an avenue, back through another side street; the
-  panels hang some high, some low, four of them at special places (under
-  a footbridge between two towers, a building open on pillars with a
-  little street inside, a night market, a megastructure). Past the last
+  Scrolling flies the camera down the main street
+  (`static/js/city/route.js`) from panel to panel: the intro, each
+  chapter's list, Skills, Education, Languages. In the night look the
+  Experience and Side projects lists are menus (rows like a terminal
+  menu's entries, an arrow key on each, lit and glitching once under the
+  mouse, a hint line with a blinking cursor): picking an entry takes the
+  camera round a corner into the chapter's detour, a block of side
+  streets and the avenue where each job and each project has its own
+  panel (a project's: what it does, its tags, a link to its page);
+  scrolling goes on from one to the next and, past the last, back onto
+  the main street at the next panel; "Back to the list" (on the panel,
+  the ↩ button, Esc, the browser's back) flies back to the list, and the
+  address follows the panel (`#cv-exp-3`; a link to it opens the night
+  there). Each list has its "In numbers" box (roles, companies,
+  technologies; projects, technologies); on paper the jobs follow their
+  title as a list, the projects stay a list. The panels hang some high,
+  some low, five of them at special places (under a footbridge between
+  two towers, a building open on pillars with a little street inside, a
+  night market, a megastructure, low roofs with glass terraces). Past the last
   panel, one more step goes to the credits: the copyright on a pixel LED
   billboard on the side of a building, booting as the camera comes (the
   footer stays for screen readers). Buildings in front of a panel hide

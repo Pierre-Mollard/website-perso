@@ -34,6 +34,11 @@ previous = { en = "Previous section", fr = "Section précédente" }
 next = { en = "Next section", fr = "Section suivante" }
 restart = { en = "Back to the start", fr = "Retour au début" }
 free = { en = "Free view", fr = "Vue libre" }
+# night look: a chapter's list (Experience, Side projects) is a menu, each
+# entry flies to its own panel; on those panels, the way back to the list
+pick = { en = "Pick one, the camera takes you there", fr = "Choisissez, la caméra vous y emmène" }
+back = { en = "Back to the list", fr = "Retour à la liste" }
+page = { en = "Project page", fr = "Page du projet" }
 
 # PLACEHOLDERS: the entries marked `placeholder = true` (and every text
 # saying "placeholder") are invented, only to show how the page looks with a
@@ -66,6 +71,8 @@ lines = [
 stack = { en = "Stack used", fr = "Technos utilisées" }
 numbers = { en = "In numbers", fr = "En chiffres" }
 projects = { en = "projects", fr = "projets" }
+roles = { en = "roles", fr = "postes" }
+companies = { en = "companies", fr = "entreprises" }
 technologies = { en = "technologies", fr = "technologies" }
 learning = { en = "Learning now", fr = "En apprentissage" }
 loading = { en = "loading", fr = "chargement" }
@@ -79,13 +86,17 @@ projects = { en = "Side projects", fr = "Projets personnels" }
 languages = { en = "Languages", fr = "Langues" }
 
 # Jobs, newest first. `points` are the lines under the job (what you did,
-# with a result, a number if possible); `stack` what you used.
+# with a result, a number if possible); `stack` what you used; `summary`
+# one short line, for the list of jobs in the night look (the plain CV
+# doesn't show it). The summaries are drafts made from the points: to
+# rewrite (each job with one is marked placeholder until then).
 # (WEB-42, from the old CV: no program or product names, nor the results
 # marked not to be made public; the dates and places to check are marked
 # placeholder until confirmed)
 [[experience]]
 placeholder = true   # details and dates to come
 role = { en = "Embedded Security Software Engineer", fr = "Ingénieur logiciel embarqué sécurité" }
+summary = { en = "New drivers for the security system of a new generation of aircraft", fr = "Nouveaux pilotes du système de sécurité d'une nouvelle génération d'avions" }
 company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
 place = "Bordeaux"
 dates = "2027"
@@ -98,6 +109,7 @@ stack = ["C", "Drivers", "Security"]
 [[experience]]
 placeholder = true   # details and dates to come
 role = { en = "Embedded Platform Software Engineer", fr = "Ingénieur logiciel plateforme embarquée" }
+summary = { en = "Platform, middleware and drivers of a radar system's parallel bus, with its FPGA", fr = "Plateforme, middleware et pilotes du bus parallèle d'un système radar, avec son FPGA" }
 company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
 place = "Bordeaux"
 dates = "2026"
@@ -110,6 +122,7 @@ stack = ["C", "Drivers", "Middleware", "FPGA"]
 [[experience]]
 placeholder = true   # details and dates to come
 role = { en = "Embedded Systems & Cybersecurity Engineer", fr = "Ingénieur systèmes embarqués et cybersécurité" }
+summary = { en = "Sole engineer on the cybersecurity of a drone's telecom platform, secure boot included", fr = "Seul ingénieur sur la cybersécurité de la plateforme télécom d'un drone, secure boot compris" }
 company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
 place = "Bordeaux"
 dates = "2025"
@@ -126,6 +139,7 @@ stack = ["C", "Bash", "U-Boot", "POSIX", "Middleware", "Make", "Kanban"]
 [[experience]]
 placeholder = true   # dates to confirm
 role = { en = "Embedded Software Developer", fr = "Développeur logiciel embarqué" }
+summary = { en = "The embedded platform of a military aircraft computer: its OS, its H.264 encoder, its tests", fr = "La plateforme embarquée d'un calculateur d'avion militaire : son OS, son encodeur H.264, ses tests" }
 company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
 place = "Bordeaux"
 dates = "2024 – 2025"
@@ -140,6 +154,7 @@ stack = ["C", "Python", "Bash", "H.264", "POSIX", "Jenkins", "Make"]
 [[experience]]
 placeholder = true   # dates to confirm
 role = { en = "Test Bench Developer, Scrum Master", fr = "Développeur bancs de test, Scrum Master" }
+summary = { en = "Python test benches for an aircraft mission computer, and Scrum Master of the team", fr = "Bancs de test en Python pour un calculateur de mission d'avion, et Scrum Master de l'équipe" }
 company = { en = "TSN, for Thales", fr = "TSN, pour Thales" }
 place = "Bordeaux"
 dates = "2023 – 2024"
@@ -155,6 +170,7 @@ stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "S
 [[experience]]
 placeholder = true   # dates to confirm (it ended when TSN began: no gap)
 role = { en = "Embedded Systems Consultant", fr = "Consultant ingénieur systèmes embarqués" }
+summary = { en = "Functional tests of a radar object-detection system for trucks, in C++", fr = "Tests fonctionnels d'un système radar de détection d'objets pour camions, en C++" }
 company = { en = "Capgemini, for Bosch", fr = "Capgemini, pour Bosch" }
 place = "Toulouse"
 dates = "2021"
@@ -168,6 +184,7 @@ stack = ["C++", "Bash", "Jenkins", "MATLAB", "Visual Studio", "Jira"]
 [[experience]]
 placeholder = true   # dates to confirm
 role = { en = "End-of-studies internship", fr = "Stage de fin d'études" }
+summary = { en = "Dynamic task reconfiguration on a multicore embedded architecture, in the flight software team", fr = "Reconfiguration dynamique des tâches sur une architecture multicœur embarquée, en équipe logiciel de vol" }
 company = "MBDA"
 place = "Le Plessis-Robinson"
 dates = { en = "2021 · 6 months", fr = "2021 · 6 mois" }
@@ -182,6 +199,7 @@ stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
 [[experience]]
 placeholder = true   # dates to confirm
 role = { en = "Research project", fr = "Projet de recherche" }
+summary = { en = "A demonstrator of a robot fleet controller (ROS): I led its embedded part", fr = "Un démonstrateur de contrôleur de flotte de robots (ROS) : responsable de sa partie embarquée" }
 company = "Mitsubishi Electric · ESIEE Paris"
 place = "Marne-la-Vallée"
 dates = { en = "2020 · 9 months", fr = "2020 · 9 mois" }
@@ -193,7 +211,9 @@ points = [
 stack = ["ROS", "SLAM", "Simulink", "Qt", "Gazebo", "Raspberry Pi"]
 
 [[experience]]
+placeholder = true   # its summary line is a draft: rewrite it, then remove this
 role = { en = "Head of Studies, Project Manager", fr = "Responsable du suivi d'études, chef de projet" }
+summary = { en = "Head of all the association's studies: 6 project managers trained, €35,000 of revenue", fr = "Responsable de toutes les études de l'association : 6 chefs de projet formés, 35 000 € de CA" }
 company = "Junior ESIEE"
 place = "Marne-la-Vallée"
 dates = "2018 – 2020"

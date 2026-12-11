@@ -7,7 +7,8 @@
   2. Lights: of the ~150 lights of the city, the MAX_LIGHTS that matter
      most around the camera are given to the shaders.
   3. Shadows, only when the panels' places changed: the depth of the city
-     seen from the moon, and from the big sign next to each panel.
+     seen from the moon, and from the big sign next to each panel (the
+     HEROES signs nearest what the camera sees: assignSpots).
   4. The city, into an HDR image (brighter than white allowed): first its
      depth only, then its colour (so each pixel's costly colour is computed
      once), then the sky behind, then the glass over all (see-through).
@@ -43,8 +44,8 @@ import { KIND, FLOATS, STEPS } from './format.js';
 import { paintAtlas } from './atlas.js';
 import { multiply, perspective, ortho, lookAt, invertPose, transformPoint, normalize, linearColor, hash } from './math.js';
 
-const HEROES = 6;          // signs with shadows: one per panel
-const LAMP_ROWS = 8;       // rows of street lamps the shader knows (generate.js lampRow)
+const HEROES = 6;          // signs with shadows at a time: the nearest (assignSpots)
+const LAMP_ROWS = 12;      // rows of street lamps the shader knows (generate.js lampRow)
 const SPOT_COLS = 3;       // their shadow maps, side by side in one texture
 const SPOT_ROWS = 2;
 const ALL_LIGHTS = 0xffffffff;   // a light mask with every light in it (lightMask)
@@ -244,8 +245,11 @@ export class CityRenderer {
     this.states = texture(gl, 256, this.stateRows, gl.R32F, gl.RED, gl.FLOAT, gl.NEAREST);
 
     // ---- shadow maps
-    // (2048: about 22 units, a quarter of a storey, a texel over the city)
-    const moonSize = 2048;
+    // (2048: about 22 units, a quarter of a storey, a texel over a city
+    // 46 000 long; a longer one gets a bigger map on a computer, up to 4096,
+    // for the same sharpness; a phone keeps 2048)
+    const { firstZ, lastZ } = city.bounds;
+    const moonSize = this.light ? 2048 : Math.min(4096, Math.max(2048, Math.ceil(2048 * (firstZ - lastZ) / 46300 / 256) * 256));
     this.moonMap = shadowTexture(gl, moonSize, moonSize);
     this.moonFb = framebuffer(gl, null, this.moonMap);
     const tile = this.light ? 512 : 1024;
@@ -253,6 +257,10 @@ export class CityRenderer {
     this.spotFb = framebuffer(gl, null, this.spotMap);
     this.tile = tile;
     this.spotVP = new Float32Array(16 * HEROES);
+    // which sign has which tile of the spot map, and whose map is drawn in it
+    this.tileOf = new Map();                       // sign (its panel) -> tile
+    this.tileHero = new Array(HEROES).fill(-1);    // tile -> sign
+    this.spotReady = new Set();
     // the moon: low, down the street and to the right
     this.moonDir = normalize([0.38, 0.42, -1]);
     this.moonVP = this.makeMoonVP();
@@ -275,8 +283,9 @@ export class CityRenderer {
   // rather than on the first frame that shows
   warm(cameraMatrix, fovy) {
     this.setCamera(cameraMatrix, fovy);
-    // all the shadows now: the moon's, every sign's
-    this.spotQueue = this.heroes.map((_, i) => i).filter((i) => this.heroes[i] && i < HEROES);
+    // all the shadows now: the moon's, every sign's near the camera
+    this.assignSpots();
+    this.spotQueue = [...this.tileOf.keys()];
     while (this.moonDirty || this.spotQueue.length) this.renderShadows(0);
     this.render(0, { exposure: 0, adapt: false });
     this.frameTimes = [];
@@ -427,7 +436,46 @@ export class CityRenderer {
     this.panelCount = panels.length;
     // the signs' shadows (the panels in them), one sign per frame
     // (renderShadows); the moon's are the city's only, drawn once
-    this.spotQueue = this.heroes.map((_, i) => i).filter((i) => this.heroes[i] && i < HEROES);
+    this.spotQueue = [...this.tileOf.keys()];
+  }
+
+  // The shadow maps go to the HEROES signs nearest what the camera sees (a
+  // point ahead of it): a sign that comes near takes the tile of one that
+  // went away, and its map is drawn (renderShadows, one a frame); until
+  // then its light casts no shadow (spotReady), rather than another sign's.
+  // Every frame: a score per sign (twenty or so), nothing else while the
+  // nearest stay the same.
+  assignSpots() {
+    const [fx, fy, fz] = this.focus();
+    const near = [];
+    this.heroes.forEach((h, i) => {
+      const d = (h.pos[0] - fx) ** 2 + (h.pos[1] - fy) ** 2 + (h.pos[2] - fz) ** 2;
+      near.push([i, d]);
+    });
+    near.sort((a, b) => a[1] - b[1]);
+    const wanted = new Set(near.slice(0, HEROES).map(([i]) => i));
+    for (let tile = 0; tile < HEROES; tile++) {
+      const i = this.tileHero[tile];
+      if (i >= 0 && !wanted.has(i)) {
+        this.tileHero[tile] = -1;
+        this.tileOf.delete(i);
+        this.spotReady.delete(i);
+      }
+    }
+    for (const i of wanted) {
+      if (this.tileOf.has(i)) continue;
+      const tile = this.tileHero.indexOf(-1);
+      this.tileHero[tile] = i;
+      this.tileOf.set(i, tile);
+      this.spotQueue.push(i);
+    }
+  }
+
+  // a point ahead of the camera (it looks down): the middle of what it sees
+  focus() {
+    const [cx, cy, cz] = this.camPos;
+    const v = this.view;
+    return [cx - (v ? v[2] : 0) * 2500, cy - (v ? v[6] : 0) * 2500, cz - (v ? v[10] : 1) * 2500];
   }
 
   // Each panel's own light now: [{ level (0..1), pos (null: in its place),
@@ -527,12 +575,7 @@ export class CityRenderer {
   // (the street lamps aren't among them: the shader lights the street
   // with all of them, shaders.js lampLight)
   pickLights() {
-    const [cx, cy, cz] = this.camPos;
-    // a point ahead of the camera (it looks down): the middle of what it sees
-    const v = this.view;
-    const fx = cx - (v ? v[2] : 0) * 2500;
-    const fy = cy - (v ? v[6] : 0) * 2500;
-    const fz = cz - (v ? v[10] : 1) * 2500;
+    const [fx, fy, fz] = this.focus();
     // the best `n`, kept in order as the lights are scored (no list of
     // them all, no sorting: this runs every frame)
     const n = Math.max(4, Math.round(this.maxLights * this.lightShare));
@@ -561,7 +604,8 @@ export class CityRenderer {
       const level = l.state ? this.stateData[l.state] : 1;
       const p = l.power * level, o = i * 4;
       pos[o] = l.pos[0]; pos[o + 1] = l.pos[1]; pos[o + 2] = l.pos[2]; pos[o + 3] = l.range;
-      col[o] = l.color[0] * p; col[o + 1] = l.color[1] * p; col[o + 2] = l.color[2] * p; col[o + 3] = l.hero >= 0 ? l.hero : -1;
+      // (its shadow map's tile: a sign's, once drawn)
+      col[o] = l.color[0] * p; col[o + 1] = l.color[1] * p; col[o + 2] = l.color[2] * p; col[o + 3] = l.hero >= 0 && this.spotReady.has(l.hero) ? this.tileOf.get(l.hero) : -1;
       dir[o] = l.dir[0]; dir[o + 1] = l.dir[1]; dir[o + 2] = l.dir[2]; dir[o + 3] = l.cone;
     });
     return { pos, col, dir, count: best.length };
@@ -638,12 +682,13 @@ export class CityRenderer {
       this.moonDirty = false;
     }
     // one sign's shadow map a frame (its tile of the texture), so a change
-    // never costs one long frame
+    // never costs one long frame (a sign that lost its tile meanwhile: none)
     const i = this.spotQueue.shift();
-    if (i !== undefined) {
+    const tile = this.tileOf.get(i);
+    if (tile !== undefined) {
       const hero = this.heroes[i];
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.spotFb);
-      const x = (i % SPOT_COLS) * this.tile, y = Math.floor(i / SPOT_COLS) * this.tile;
+      const x = (tile % SPOT_COLS) * this.tile, y = Math.floor(tile / SPOT_COLS) * this.tile;
       gl.viewport(x, y, this.tile, this.tile);
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(x, y, this.tile, this.tile);
@@ -652,8 +697,9 @@ export class CityRenderer {
       // the sign's view: a wide lens (140°) aimed at its panel
       const target = [hero.pos[0] + hero.dir[0], hero.pos[1] + hero.dir[1], hero.pos[2] + hero.dir[2]];
       const vp = multiply(perspective(140 * Math.PI / 180, 1, 30, hero.range), lookAt(hero.pos, target));
-      this.spotVP.set(vp, i * 16);
+      this.spotVP.set(vp, tile * 16);
       this.drawCasters(vp, hero.pos);
+      this.spotReady.add(i);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
   }
@@ -671,6 +717,7 @@ export class CityRenderer {
     this.checkRest(t, resting);
     const query = this.timerStart();
     this.updateStates(t);
+    this.assignSpots();
     const lights = this.pickLights();
     if (this.moonDirty || this.spotQueue.length) this.renderShadows(t);
 

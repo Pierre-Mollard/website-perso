@@ -1,68 +1,87 @@
 /*
-  The way the camera goes through the city of the CV page, and where the
+  The ways the camera goes through the city of the CV page, and where the
   city has its streets: both cv.js (the camera, the panels) and
-  generate.js (the streets, the special places) read it, so they agree.
+  generate.js (the streets, the special places) read them, so they agree.
 
-  The way: down the main street, round a corner into a wide side street,
-  down an avenue parallel to the main street, back through another side
-  street, and on down the main street. A CV panel hangs at each stop on
-  the way, some high, some low; four stops are special places, built for
-  them by generate.js:
+  The CV's panels are of two kinds (cv.js reads them from the page, the
+  "plan" below): the main road's, and the detours'. The main road goes
+  straight down the main street, one stop per panel: the intro, the list
+  of a chapter (Experience, Side projects: their "title scene"), the
+  sections after (Skills, Education, Languages). Scrolling follows it.
+  A chapter's list is at a corner: there a detour turns off, round a
+  block (a side street out, down the avenue, a side street back), one
+  stop per panel of the chapter (a job, a project), and comes back onto
+  the main street just before the next stop of the main road. The
+  camera takes a detour only when one of the list's entries is picked
+  (cv.js). Each way is a "road": the main road (roads[0]), or the main
+  road with one detour in it (roads[1], [2]...); they are the same up to
+  the corner where the detour turns off.
+
+  Four stops of the main road are special places, built for them by
+  generate.js:
     bridge  under a footbridge between two towers: the panel hangs from it
-    hollow  inside a building open on pillars, lit by a sign in it
-    market  a night market on a square along the avenue, seen from low down
     mega    a megastructure's atrium and its giant screen
-  After the last stop, the way goes on a little to the credits: a pixel
-  billboard on the side of a building, the site's copyright on it.
+    market  a night market on a square, seen from low down
+    roofs   the buildings round it low, roof terraces seen from above
+  and one of the first detour (hollow: inside a building open on
+  pillars, lit by a sign in it). After the last stop of the main road, the
+  way goes on a little to the credits: a pixel billboard on the side of a
+  building, the site's copyright on it.
 
   Directions as in math.js: the camera looks along -z; a heading is a yaw
   (0: along -z, positive: turned to the left). Corners are rounded.
 */
 
-// the streets of the way: their middle, half the road's width, where the fronts are
+// the streets of the way: their middle, half the road's width, where the
+// fronts are. The side streets of the detours are made by makeRoute.
 export const MAIN = { name: 'main', axis: 'z', c: 0, road: 800, front: 1100 };
 export const AVENUE = { name: 'avenue', axis: 'z', c: 8200, road: 650, front: 1000 };
-export const SIDE_1 = { name: 'side1', axis: 'x', c: -5600, road: 650, front: 1000 };
-export const SIDE_2 = { name: 'side2', axis: 'x', c: -12000, road: 650, front: 1000 };
-export const STREETS = [MAIN, AVENUE, SIDE_1, SIDE_2];
+const SIDE = { axis: 'x', road: 650, front: 1000 };
 
 const RADIUS = 800;      // of the corners
 const START = 3000;      // the way starts this far behind the first stop
+const MORE = 2700;       // from one stop of the main street to the next
+// from a chapter's stop to the side street where its detour turns off
+// (room for its panel, and for its special place: a megastructure runs
+// 2700 past its stop, generate.js)
+const OUT = { bridge: 2900, mega: 4200, default: 3900 };
+const BACK = 3300;       // from the side street back to the next stop of the main street
+// a side street's straight part, between the corners at its two ends
+const SIDE_LENGTH = AVENUE.c - MAIN.c - 2 * RADIUS;
+// a detour's stops along a straight part: the first this far past the
+// corner, the last this far before the next one (room for its panel)
+const FIRST = 400, LAST = 2200, STEP = 2200;
 
-// The stops, in order: in which street, where along it (z or x), on which
-// side of the way the panel hangs (1: to the right of the way, -1: left),
-// how high (its middle), what is there. Past these, more stops down the
-// main street, every MORE. hang: the panel hangs from a footbridge, this far
-// ahead of the stop (along the way), its top this high (the bridge's
+// The stops of the main road, in order: on which side of the way the
+// panel hangs (1: to the right of the way, -1: left), how high (its
+// middle), what is there. hang: the panel hangs from a footbridge, this
+// far ahead of the stop (along the way), its top this high (the bridge's
 // underside): cv.js puts it there whatever its size, and frames it from
 // the right distance. roofs: on both sides of the street, the buildings
 // round it stop well below it: roof terraces in glass seen from above
-// (generate.js).
-const STOPS = [
-  { street: MAIN, at: 0, side: -1, y: 3000, scene: 'street' },
-  { street: MAIN, at: -2700, side: 1, y: 2200, scene: 'bridge', hang: { ahead: 1300, y: 2750 } },
-  { street: SIDE_1, at: 3900, side: -1, y: 3400, scene: 'hollow', roofs: true },
-  { street: AVENUE, at: -8800, side: 1, y: 1300, scene: 'market' },
-  { street: SIDE_2, at: 4300, side: 1, y: 2600, scene: 'street', roofs: true },
-  { street: MAIN, at: SIDE_2.c - 3300, side: -1, y: 3200, scene: 'mega' },
+// (generate.js). Past these, plain stops, on alternate sides.
+const MAIN_STOPS = [
+  { side: -1, y: 3000, scene: 'street' },
+  { side: 1, y: 2200, scene: 'bridge', hang: { ahead: 1300, y: 2750 } },
+  { side: -1, y: 3200, scene: 'mega' },
+  { side: 1, y: 1300, scene: 'market' },
+  { side: -1, y: 2600, scene: 'street', roofs: true },
+  { side: 1, y: 2300, scene: 'street' },
 ];
-const MORE = 2700;
+// the heights of a detour's panels, in turn
+const DETOUR_Y = [2600, 3200, 2300, 3400, 2500, 3000, 2200, 3300, 2700];
 // The credits: a billboard sticking out of a front on the main street,
 // AHEAD past the last stop, on the side of the way `side`; its middle y
 // high, its size. It faces the camera coming (+z).
 export const CREDITS = { ahead: 6000, side: -1, y: 2900, width: 1500, height: 640 };
 
-// the way's corners: (x, z)
-const CORNERS = [
-  [MAIN.c, START], [MAIN.c, SIDE_1.c], [AVENUE.c, SIDE_1.c], [AVENUE.c, SIDE_2.c], [MAIN.c, SIDE_2.c], [MAIN.c, SIDE_2.c - 80000],
-];
-
-// The way as pieces: straight lines, and quarter circles at the corners.
-function pieces() {
+// The way along corners (x, z) as pieces: straight lines, and quarter
+// circles at the corners.
+function pieces(corners) {
   const out = [];
-  let from = CORNERS[0];
-  for (let i = 1; i < CORNERS.length; i++) {
-    const a = CORNERS[i - 1], b = CORNERS[i], next = CORNERS[i + 1];
+  let from = corners[0];
+  for (let i = 1; i < corners.length; i++) {
+    const a = corners[i - 1], b = corners[i], next = corners[i + 1];
     const dir = unit(a, b);
     // stop RADIUS short of a corner, then turn round it
     const end = next ? [b[0] - dir[0] * RADIUS, b[1] - dir[1] * RADIUS] : b;
@@ -90,12 +109,11 @@ function unit(a, b) {
 
 const yawOf = (dx, dz) => Math.atan2(-dx, -dz);
 
-// The way for n stops: { length, at(s), stops, credits }. at(s): the point
-// s along the way: { x, z, yaw }. stops: [{ s, x, z, yaw, side, y, scene,
-// street, hang }]. credits: where the billboard is: { s (along the way, as
-// far as its face), x (its middle), y, z (its face), width, height }.
-export function makeRoute(n) {
-  const parts = pieces();
+// A road through these corners: { length, at(s), sOf(x, z) }. at(s): the
+// point s along it: { x, z, yaw }. sOf: where along it a point of one of
+// its straight parts is.
+function makeRoad(corners) {
+  const parts = pieces(corners);
   const length = parts.reduce((sum, p) => sum + p.length, 0);
 
   function at(s) {
@@ -116,7 +134,6 @@ export function makeRoute(n) {
     return null;
   }
 
-  // where along the way a point of a street is (on a straight piece)
   function sOf(x, z) {
     let s = 0;
     for (const p of parts) {
@@ -130,23 +147,116 @@ export function makeRoute(n) {
     }
     throw new Error(`route: (${x}, ${z}) is not on the way`);
   }
+  return { length, at, sOf };
+}
 
-  const stops = [];
-  for (let i = 0; i < n; i++) {
-    const def = STOPS[i] ?? {
-      street: MAIN, at: STOPS[STOPS.length - 1].at - (i - STOPS.length + 1) * MORE,
-      side: i % 2 ? 1 : -1, y: i % 2 ? 2300 : 3300, scene: 'street',
-    };
-    const street = def.street;
-    const [x, z] = street.axis === 'z' ? [street.c, def.at] : [def.at, street.c];
-    const s = sOf(x, z);
-    stops.push({ s, x, z, yaw: at(s).yaw, side: def.side, y: def.y, scene: def.scene, street, hang: def.hang ?? null, roofs: !!def.roofs });
+// Where k stops go along a straight part `length` long: evenly from
+// FIRST past its start to LAST before its end (one alone: a third of the
+// way in, its panel ahead of it)
+function spread(length, k) {
+  if (k === 1) return [Math.min(length * 0.35, length - LAST)];
+  return Array.from({ length: k }, (_, j) => FIRST + (length - LAST - FIRST) * j / (k - 1));
+}
+
+// The ways for the CV's panels. plan: one entry per panel, in the page's
+// order (cv.js reads it from the page): { chapter } for a chapter's list
+// (its detour turns off after it), { detour } for a panel of a chapter's
+// detour (its name), {} for the others. Returns:
+//   roads    [main road, then one per detour]: { length, at(s), sOf(x, z) }
+//   stops    one per panel: { road (its index in roads), s (along it), x,
+//            z, yaw, side, y, scene, street, hang, roofs, room (how far its
+//            street goes on straight ahead of it: its panel stays short of
+//            the next corner) }
+//   main     the panels of the main road, in order
+//   detours  [{ chapter (its list's panel), panels (in order), rejoin (the
+//            next panel of the main road, or -1), road, out, back (its side
+//            streets), extra (how much longer than the main road it is, past
+//            its end) }]
+//   streets  the streets of the way: the main street, the avenue, the side streets
+//   sides    the side streets
+//   credits  where the billboard is: { s (along the main road, as far as
+//            its face), x (its middle), y, z (its face), width, height }
+export function makeRoute(plan) {
+  const stops = plan.map(() => null);
+  const main = plan.map((p, i) => (p.detour ? -1 : i)).filter((i) => i >= 0);
+  const detours = [];
+  const sides = [];
+
+  // the main road's stops, and the side streets of the detours between them
+  let z = 0;
+  main.forEach((i, k) => {
+    const def = MAIN_STOPS[k] ?? { side: k % 2 ? 1 : -1, y: k % 2 ? 2300 : 3300, scene: 'street' };
+    stops[i] = { ...def, x: MAIN.c, z, street: MAIN, hang: def.hang ?? null, roofs: !!def.roofs, room: Infinity };
+    const name = plan[i].chapter;
+    const panels = name ? plan.map((p, j) => (p.detour === name ? j : -1)).filter((j) => j >= 0) : [];
+    if (!panels.length) { z -= MORE; return; }
+    // its detour: how many stops on the side street out, on the avenue,
+    // on the side street back; the avenue as long as its stops need
+    const n = panels.length;
+    const outN = Math.min(3, Math.ceil(n / 3));
+    const backN = Math.min(3, Math.ceil((n - outN) / 2));
+    const aveN = n - outN - backN;
+    const aveLength = Math.max(4800, LAST + FIRST + (aveN - 1) * STEP);
+    const out = { ...SIDE, name: `side${sides.length + 1}`, c: z - (OUT[def.scene] ?? OUT.default) };
+    const back = { ...SIDE, name: `side${sides.length + 2}`, c: out.c - aveLength - 2 * RADIUS };
+    sides.push(out, back);
+    // its panel's room, before the side street
+    stops[i].room = z - (out.c + out.front) - 400;
+    detours.push({ chapter: i, panels, out, back, counts: [outN, aveN, backN] });
+    z = back.c - BACK;
+  });
+
+  // the roads: the main one straight down the main street, each detour round its block
+  const end = z - 80000;
+  const roads = [makeRoad([[MAIN.c, START], [MAIN.c, end]])];
+  for (const d of detours) {
+    d.road = roads.length;
+    roads.push(makeRoad([[MAIN.c, START], [MAIN.c, d.out.c], [AVENUE.c, d.out.c], [AVENUE.c, d.back.c], [MAIN.c, d.back.c], [MAIN.c, end]]));
+    d.rejoin = main[main.indexOf(d.chapter) + 1] ?? -1;
+    d.extra = roads[d.road].sOf(MAIN.c, end) - roads[0].sOf(MAIN.c, end);
   }
-  // the billboard: from the front's line into the street (on the main
-  // street, the way's last straight line, along -z)
-  const last = stops[stops.length - 1];
+  for (const i of main) {
+    const st = stops[i];
+    st.road = 0;
+    st.s = roads[0].sOf(st.x, st.z);
+    st.yaw = roads[0].at(st.s).yaw;
+  }
+
+  // each detour's stops: along the side street out (eastward), the avenue
+  // (down it), the side street back (westward), spread along each
+  detours.forEach((d, k) => {
+    const road = roads[d.road];
+    const [outN, aveN, backN] = d.counts;
+    const aveLength = d.out.c - d.back.c - 2 * RADIUS;
+    const places = [
+      ...spread(SIDE_LENGTH, outN).map((a) => ({ street: d.out, x: MAIN.c + RADIUS + a, z: d.out.c, room: SIDE_LENGTH - a - 400 })),
+      ...spread(aveLength, aveN).map((a) => ({ street: AVENUE, x: AVENUE.c, z: d.out.c - RADIUS - a, room: aveLength - a - 400 })),
+      ...spread(SIDE_LENGTH, backN).map((a) => ({ street: d.back, x: AVENUE.c - RADIUS - a, z: d.back.c, room: SIDE_LENGTH - a - 400 })),
+    ];
+    d.panels.forEach((i, j) => {
+      const p = places[j];
+      const s = road.sOf(p.x, p.z);
+      stops[i] = {
+        ...p, road: d.road, s, yaw: road.at(s).yaw,
+        side: j % 2 ? 1 : -1, y: DETOUR_Y[j % DETOUR_Y.length], scene: 'street', hang: null, roofs: false,
+      };
+    });
+    // the first detour's special places: in the middle of its side
+    // streets, a building open on pillars (out), low roofs round it (back)
+    if (k === 0) {
+      const mid = (from, count) => (count > 1 ? d.panels[from + Math.floor(count / 2)] : -1);
+      const hollow = mid(0, outN), roofs = mid(outN + aveN, backN);
+      if (hollow >= 0) Object.assign(stops[hollow], { scene: 'hollow', y: 3400 });
+      if (roofs >= 0) stops[roofs].roofs = true;
+    }
+    delete d.counts;
+  });
+
+  // the billboard: from the front's line into the street, past the last
+  // stop of the main road (along -z)
+  const last = stops[main[main.length - 1]];
   const cz = last.z - CREDITS.ahead;
   const cx = MAIN.c + CREDITS.side * (MAIN.front - 60 - CREDITS.width / 2);
-  const credits = { s: sOf(MAIN.c, cz), x: cx, y: CREDITS.y, z: cz, width: CREDITS.width, height: CREDITS.height, side: CREDITS.side };
-  return { length, at, stops, credits };
+  const credits = { s: roads[0].sOf(MAIN.c, cz), x: cx, y: CREDITS.y, z: cz, width: CREDITS.width, height: CREDITS.height, side: CREDITS.side };
+  return { roads, stops, main, detours, streets: [MAIN, AVENUE, ...sides], sides, credits };
 }

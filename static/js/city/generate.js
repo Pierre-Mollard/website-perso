@@ -1,12 +1,12 @@
 /*
   The city of the CV page, generated from a seed: the same city at every
-  visit, nothing to download. It is built round the camera's way (route.js):
-  the main street, an avenue parallel to it, the two wide side streets
-  between them, each lined with fronts full of signs, screens and shops;
-  four special places at four stops (a footbridge between two towers, a
-  building open on pillars, a night market, a megastructure), and past the
-  last one the credits, a pixel billboard with the copyright; footbridges
-  across the streets ahead too. Around them: more side streets, blocks of
+  visit, nothing to download. It is built round the camera's ways
+  (route.js): the main street, an avenue parallel to it, and for each
+  detour two wide side streets between them, each lined with fronts full
+  of signs, screens and shops; special places at some stops (a footbridge
+  between two towers, a building open on pillars, a night market, a
+  megastructure, low roofs), and past the last one the credits, a pixel
+  billboard with the copyright; footbridges across the streets ahead too. Around them: more side streets, blocks of
   buildings out to the horizon with avenues between them, rare spires far
   above; a city made to be walked in, high up too: sky streets along the
   fronts, balconies, terraces and roof gardens, sky lobbies cut through
@@ -36,7 +36,7 @@
 
 import { seeded, linearColor } from './math.js';
 import { layoutAtlas, wordAspect as aspect } from './atlas.js';
-import { MAIN, AVENUE, SIDE_1, SIDE_2, STREETS } from './route.js';
+import { MAIN, AVENUE } from './route.js';
 
 import { KIND, FLOATS } from './format.js';
 export { KIND, FLOATS };   // (format.js: shared with the renderer)
@@ -78,7 +78,7 @@ const WARM = [1, 0.78, 0.5];
 const CANDIDATES = [600, 1000, 1400, 1800, 2200, 2600, 3000, 3400, 3800, 4200, 4600, 5000, 5400, 5800, 6200];
 
 // palette: colours from theme.css (--cv-*), read by cv.js: { neon: [hex...], lamp };
-// route: the camera's way (route.js makeRoute)
+// route: the camera's ways (route.js makeRoute)
 export function generateCity({ route, palette, seed = 1983, detail = 1, credits: creditLines = ['EOF', ''] }) {
   const rand = seeded(seed);
   const between = (a, b) => a + rand() * (b - a);
@@ -208,19 +208,24 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   const neon = palette.neon.map(linearColor);
   const lampColor = linearColor(palette.lamp);
   const stops = route.stops;
+  // the streets of the ways: the main street, the avenue, the detours' side streets
+  const STREETS = route.streets, SIDES = route.sides;
   const firstZ = 5000;
-  const deepest = Math.min(SIDE_2.c, ...stops.map((s) => s.z));
+  const deepest = Math.min(...SIDES.map((s) => s.c), ...stops.map((s) => s.z));
   const lastZ = deepest - 20000 * detail - 6000;     // the end of the street's city
   const endZ = lastZ - EXTRA * detail;               // the end of the plainer city beyond
   const midZ = (firstZ + lastZ) / 2;
   const plainAt = (z) => z < lastZ;
   // When a thing powers on (s after the panels leave the page, renderer.js
-  // powerOn): as the flying panels reach it along the way (cv.js: they fly
-  // the way at about LIGHT_SPEED), as if they switched the city on as they
-  // pass; what is off the way a little later, the farther the later.
+  // powerOn): as the flying panels reach it along the ways (cv.js: they fly
+  // them at about LIGHT_SPEED), as if they switched the city on as they
+  // pass; what is off the ways a little later, the farther the later.
+  // (Where the ways are the same, the main road's place counts: the first.)
   const LIGHT_SPEED = 7000;
   const samples = [];
-  for (let s = 0; s <= route.length; s += 250) { const p = route.at(s); samples.push([s, p.x, p.z]); }
+  for (const road of route.roads) {
+    for (let s = 0; s <= road.length; s += 250) { const p = road.at(s); samples.push([s, p.x, p.z]); }
+  }
   const startS = stops[0].s + 800;   // about where the panels leave the page
   const powerDelay = (z, x = 0) => {
     let best = Infinity, along = 0;
@@ -327,16 +332,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const at = zAxis ? st.z + fz * st.hang.ahead : st.x + fx * st.hang.ahead;
     addBridge(st.street, at, st.hang.y, 520, -Math.sign(zAxis ? fz : fx), 0, st);
   }
-  // ahead on the main street, past the last stop and the credits; one on
-  // the avenue, one past its end (within the heights the streets keep
-  // clear for their panels: no flying lane there)
-  const finalStop = stops[stops.length - 1];
+  // ahead on the main street, past the last stop and the credits; on the
+  // avenue past the end of each detour, seen ahead as the camera turns
+  // back (within the heights the streets keep clear for their panels: no
+  // flying lane there; where the camera never goes)
+  const finalStop = stops[route.main[route.main.length - 1]];
   const theCredits = route.credits;
   for (const [at, y, style] of [[finalStop.z - 3000, 1500, 0], [theCredits.z - 3500, 2000, 1], [theCredits.z - 9000, 3300, 2], [theCredits.z - 15000, 1200, 0]]) {
     if (at > lastZ + 1500) addBridge(MAIN, at, y, between(380, 560), 1, style);
   }
-  addBridge(AVENUE, SIDE_1.c - 1500, 2900, 440, 1, 1);
-  addBridge(AVENUE, SIDE_2.c - 2600, 900, 500, 1, 2);
+  for (const d of route.detours) addBridge(AVENUE, d.back.c - 2600, 900, 500, 1, 2);
   // the credits' building
   anchors.push({ ...anchorRect(MAIN, theCredits.side, theCredits.z - 500, theCredits.z + 500), need: theCredits.y + theCredits.height / 2 + 1500, met: false, board: true });
   // round a stop with `roofs`: on both sides of the street, the buildings
@@ -357,9 +362,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
 
   // ------------------------------------------------------------ side streets
 
-  // where side streets cross the main street and the avenue: the way's two
+  // where side streets cross the main street and the avenue: the detours'
   // (wide, lined with fronts), and more, narrower, now and then
-  const crossings = [SIDE_1, SIDE_2].map((s) => ({ z: s.c, half: s.front, road: s.road, street: s }));
+  const crossings = SIDES.map((s) => ({ z: s.c, half: s.front, road: s.road, street: s }));
   for (let z = firstZ - 2000; z > endZ; z -= between(2400, 4000)) {
     if (crossings.some((c) => Math.abs(c.z - z) < c.half + CROSS + 1400)) continue;
     // not where a panel's sign is, nor across the market or the megastructure
@@ -1464,7 +1469,13 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         }
         const length = between(500, 1500);
         const crossing = crossingAhead(length);
-        const lotEnd = crossing !== undefined ? crossing.z + crossing.half : z - length;
+        let lotEnd = crossing !== undefined ? crossing.z + crossing.half : z - length;
+        // a market or a megastructure at a stop ahead: the lot ends where it
+        // starts (above: its sign 1300 or 1400 ahead, within the 1500
+        // heroAt looks ahead), so no lot steps over it
+        const place = heroes.find((h) => h.street === street && h.worldSide === side && (h.st.scene === 'market' || h.st.scene === 'mega'));
+        const placeAt = place ? place.along + (place.st.scene === 'market' ? 1300 : 1400) : -Infinity;
+        if (placeAt < z - 1 && placeAt > lotEnd) lotEnd = placeAt;
         const len = z - lotEnd;
         if (len < 250) { z = lotEnd; continue; }
         let depth = between(800, 1500);
@@ -1639,18 +1650,22 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       ax += bw + gap;
     }
   }
-  // footbridges across the way's two side streets, ahead of the camera
-  // where it turns: between the two blocks of a column, one each side
-  // (within the heights the street keeps clear for its panels)
+  // footbridges across each detour's two side streets, ahead of the
+  // camera where it turns: between the two blocks of a column, one each
+  // side (within the heights the street keeps clear for its panels):
+  // beyond the avenue for the street out, beyond the main street for the
+  // street back
   {
     const beyond = columns[1].filter((c) => c.ax > avenueZone[1]);
     const near = columns[-1];
     const bridgeOn = (street, col, side, y, style, toward) =>
       addBridge(street, side * (col.ax + col.bw / 2), y, Math.min(520, col.bw * 0.55), toward, style);
-    if (beyond[0]) bridgeOn(SIDE_1, beyond[0], 1, 2700, 0, -1);
-    if (beyond[2]) bridgeOn(SIDE_1, beyond[2], 1, 3500, 1, -1);
-    if (near[0]) bridgeOn(SIDE_2, near[0], -1, 1900, 2, 1);
-    if (near[2]) bridgeOn(SIDE_2, near[2], -1, 2800, 0, 1);
+    for (const d of route.detours) {
+      if (beyond[0]) bridgeOn(d.out, beyond[0], 1, 2700, 0, -1);
+      if (beyond[2]) bridgeOn(d.out, beyond[2], 1, 3500, 1, -1);
+      if (near[0]) bridgeOn(d.back, near[0], -1, 1900, 2, 1);
+      if (near[2]) bridgeOn(d.back, near[2], -1, 2800, 0, 1);
+    }
   }
   const onMega = (side, x0, x1, z0, z1) => megas.some((m) => m.side === side && x0 < m.x1 + 100 && z0 < m.z1 + 100 && z1 > m.z0 - 100);
   const bands = [{ z: firstZ, half: 0 }, ...crossings, { z: endZ, half: 0 }];
@@ -1948,7 +1963,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   for (const st of [MAIN, AVENUE]) {
     for (const side of [-1, 1]) lampRow(0, st.c + side * (st.road - 100), firstZ - 300, endZ, side, (z) => inCrossing(z, 120));
   }
-  for (const st of [SIDE_1, SIDE_2]) {
+  for (const st of SIDES) {
     const inStreet = (x) => Math.abs(x - MAIN.c) < MAIN.front + 120 || Math.abs(x - AVENUE.c) < AVENUE.front + 120;
     for (const side of [-1, 1]) lampRow(1, st.c + side * (st.road - 100), MAIN.c - 9000, AVENUE.c + 9000, side, inStreet);
   }
