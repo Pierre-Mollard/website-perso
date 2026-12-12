@@ -709,8 +709,9 @@ export class CityRenderer {
 
   // t: seconds; exposure: 0 (black) .. 1; glitch: 0 .. 1; resting: the
   // camera rests at a panel (its own level, restLevel); adapt: this frame
-  // counts for the moving level's governor (adapt)
-  render(t, { exposure = 1, glitch = 0, adapt = true, resting = false } = {}) {
+  // counts for the moving level's governor (adapt); reading: 0 .. 1, how
+  // much the visitor reads a panel (cv.js): the city loses some colour
+  render(t, { exposure = 1, glitch = 0, reading = 0, adapt = true, resting = false } = {}) {
     if (this.lost || !this.viewProj || !this.city) return;
     const gl = this.gl;
     const cpuStart = performance.now();
@@ -897,6 +898,7 @@ export class CityRenderer {
     gl.uniform1f(cu.uDecode, 1 / this.encode);
     gl.uniform1f(cu.uTime, t);
     gl.uniform1f(cu.uGlitch, glitch);
+    gl.uniform1f(cu.uDesaturate, 0.45 * reading);   // at most: 45 % toward grey
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }

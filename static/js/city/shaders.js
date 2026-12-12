@@ -1055,7 +1055,8 @@ void main() {
 
 // HDR -> screen: exposure, bloom, a filmic curve (ACES: bright colours burn
 // toward white, as on film), a grade that keeps the dark parts close to
-// black and white, a vignette, a little film grain, and the rare glitch.
+// black and white, a vignette, a little film grain, the rare glitch, and less colour
+// while a panel is read.
 export const COMPOSITE_FS = `
 ${COMMON}
 in vec2 vUv;
@@ -1073,6 +1074,7 @@ uniform float uBloomStrength;
 uniform float uDecode;
 uniform float uTime;
 uniform float uGlitch;
+uniform float uDesaturate;   // 0 .. 1: how far toward grey (a panel being read)
 out vec4 outColor;
 
 vec3 hdr(vec2 uv) {
@@ -1099,6 +1101,8 @@ void main() {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, 0.5 + 0.5 * smoothstep(0.04, 0.7, l));
   c = aces(c);
+  // toward grey of the same brightness (after the curve: what the eye sees)
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), uDesaturate);
   c *= 1.0 - 0.4 * pow(length(fromCentre) * 1.3, 2.4);
   c = pow(c, vec3(1.0 / 2.2));
   c += (hash21(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * 0.03;

@@ -755,6 +755,12 @@ function setStyle(panel, name, value) {
 let exposure = 0, exposureTarget = 0;
 let placesChanged = true;   // the panels' resting places changed since their shadows were drawn
 let finale = 0;   // how much the credits are on
+// Reading: the camera at rest at a panel. The city behind loses some of its
+// colour (renderer.js render's `reading`) so the panel stands out; it fades
+// out slowly when the camera stops there, and back in quickly when it moves
+let reading = 0;
+const READ_FADE_IN = 0.8;    // s, time constant of the fade to grey
+const READ_FADE_OUT = 0.2;   // s, ... and of the colour coming back
 let nextGlitch = 0;
 const startTime = performance.now() / 1000;
 const clock = () => performance.now() / 1000 - startTime;
@@ -817,6 +823,12 @@ function frame(now) {
   finale = reduceMotion ? atEnd : Math.max(0, Math.min(1, finale + (atEnd ? dt / 1.5 : -dt / 0.3)));
   renderer.setFinale(finale);
 
+  // reading: at rest, on a place that has a panel (not between two, not the credits)
+  const place = view.path[Math.round(progress)];
+  const atPanel = resting && Math.abs(progress - Math.round(progress)) < 0.01 && place && place.panel != null;
+  if (reduceMotion) reading = atPanel ? 1 : 0;
+  else reading += ((atPanel ? 1 : 0) - reading) * (1 - Math.exp(-dt / (atPanel ? READ_FADE_IN : READ_FADE_OUT)));
+
   const cam = cameraPose(progress, t);
   renderer.setCamera(cam.matrix, FOV);
   placePanels(cam, t);
@@ -824,7 +836,7 @@ function frame(now) {
 
   const panelsMs = performance.now() - work;
   // (the moving quality is judged on moving frames only; resting has its own)
-  renderer.render(t, { exposure, glitch, resting, adapt: !resting });
+  renderer.render(t, { exposure, glitch, reading, resting, adapt: !resting });
   if (debug) showDebug(t, panelsMs);
   // the graphics card gave up: plain, and no button (it would fail again)
   if (renderer.lost) { goPlain(); stop(); toggle.hidden = true; return; }

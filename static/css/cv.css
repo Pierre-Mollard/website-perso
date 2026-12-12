@@ -403,6 +403,58 @@
   /* a role of a company with several: a panel of its own, not set in */
   .cv-night .cv-of > .cv-item { padding-left: 0; border-left: 0; }
   .cv-night .cv-controls button { border-color: var(--cv-night-ink); }
+  /* the buttons over the city (a computer; a phone has its own bar, cv-sheet
+     below): the panels' dark glass, light text, the site's cyan for what
+     they do. ‹ 2 / 6 › and free view: one bar with a neon top edge, as on
+     a phone; the others: glass buttons, a thinner cyan edge. Hover: the
+     edge and the text turn cyan, a soft glow (no animation) */
+  .cv-night:not(.cv-sheet) .cv-controls button {
+    background: var(--cv-sheet);
+    color: var(--cv-night-ink);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-top: 1px solid color-mix(in srgb, var(--cv-pick) 70%, transparent);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .cv-night:not(.cv-sheet) .cv-controls button:hover {
+    color: var(--cv-pick);
+    border-color: color-mix(in srgb, var(--cv-pick) 70%, transparent);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 16px -4px var(--cv-pick);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--cv-pick) 60%, transparent);
+  }
+  .cv-night:not(.cv-sheet) .cv-controls button:active { background: color-mix(in srgb, var(--cv-pick) 22%, var(--cv-sheet)); }
+  .cv-night:not(.cv-sheet) .cv-steps {
+    gap: 0;
+    background: var(--cv-sheet);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top: 2px solid color-mix(in srgb, var(--cv-pick) 80%, transparent);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 -8px 22px -14px var(--cv-pick);
+  }
+  /* in the bar: no box of their own, the arrows cyan */
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps button {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--cv-pick);
+  }
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps button:hover { background: color-mix(in srgb, var(--cv-pick) 12%, transparent); box-shadow: none; }
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps button:active { background: color-mix(in srgb, var(--cv-pick) 22%, transparent); }
+  /* free view: set apart by a line; on: lit cyan */
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-freeview,
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-up {
+    margin-left: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--cv-night-ink);
+  }
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-freeview[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--cv-pick) 22%, transparent);
+    color: var(--cv-pick);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--cv-pick) 60%, transparent);
+  }
+  .cv-night:not(.cv-sheet) .cv-where { color: var(--cv-night-muted); padding: 0 0.15rem; }
 
   /* the 3D street. .cv becomes the window onto it (fixed, the whole
      screen; "perspective" is the lens, set by cv.js), .cv-camera the
