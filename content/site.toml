@@ -12,8 +12,9 @@ languages = ["en", "fr"]
 locales = { en = "en_US", fr = "fr_FR" }
 
 # The latest thing on the site, shown on the right of the header on every
-# page ("New: maxicom"): the folder name of a project or an app.
-latest = "maxicom"
+# page ("New: maxicom"): the folder name of a project or an app. Left out:
+# nothing shown there.
+# latest = "maxicom"
 
 # The picture shown when a page without its own (an app logo) is shared.
 share_image = "/images/contact.png"

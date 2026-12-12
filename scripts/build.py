@@ -309,6 +309,7 @@ def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | No
         raise BuildError("content/cv.toml: placeholder entries are left (placeholder = true): replace or delete them before draft = false")
     require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages", "colon", "semicolon"], "content/cv.toml")
     data["jobs"] = cv_jobs(data["experience"])
+    data["stations"] = cv_stations(data["jobs"])
     data["projects"] = cv_projects(data["projects"], {e.slug: e for e in apps + projects})
     return data
 
@@ -331,6 +332,29 @@ def cv_jobs(experience: list[dict]) -> list[dict]:
             require(role, ["role", "company", "dates", "points"], f"{where}.roles[{k}]")
             jobs.append({**role, "employer": employer, "first": k == 0})
     return jobs
+
+
+def cv_stations(jobs: list[dict]) -> list[dict]:
+    """The places of the jobs, as the stations of a metro line (the night
+    look's Experience box), newest first: each { place, jobs (the numbers
+    of its jobs in the list, from 1), trips (the places its jobs went to
+    from there: a job's `trips`), current (a job there goes on: its dates
+    end in words, "2024 – present") }. A role of a company with several
+    is at the company's place."""
+    stations = []
+    for n, job in enumerate(jobs, 1):
+        place = job.get("place", job.get("employer", {}).get("place"))
+        if place is None:
+            continue
+        station = next((st for st in stations if st["place"] == place), None)
+        if station is None:
+            station = {"place": place, "jobs": [], "trips": [], "current": False}
+            stations.append(station)
+        station["jobs"].append(n)
+        station["trips"] += [t for t in job.get("trips", []) if t not in station["trips"]]
+        dates = job["dates"]["en"] if isinstance(job["dates"], dict) else job["dates"]
+        station["current"] = station["current"] or bool(ONGOING.search(dates))
+    return stations
 
 
 def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
@@ -416,16 +440,9 @@ def markdown_inline(text: str) -> Markup:
     return Markup(re.sub(r"^<p>(.*)</p>$", r"\1", html, flags=re.S))
 
 
-def years(text) -> list[int]:
-    """The years a text names, in order: "2024 – 2025" -> [2024, 2025],
-    "2021 · 6 months" -> [2021]; a span still going on (a year, a dash,
-    then words: "2024 – present", "2024 – aujourd'hui") ends this year:
-    [2024, 2026] (the CV's timeline of its jobs)."""
-    text = str(text)
-    found = [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", text)]
-    if re.search(r"\b(?:19|20)\d\d\s*[–-]\s*[^\W\d]", text):
-        found.append(datetime.date.today().year)
-    return found
+# a span still going on: a year, a dash, then words ("2024 – present",
+# "2024 – aujourd'hui"): the CV's current job
+ONGOING = re.compile(r"\b(?:19|20)\d\d\s*[–-]\s*[^\W\d]")
 
 
 # ---------------------------------------------------------------- pages
@@ -763,7 +780,6 @@ def main() -> int:
         lstrip_blocks=True,
     )
     env.filters["md"] = markdown_inline
-    env.filters["years"] = years
     webp_made: set[str] = set()  # the URLs of the WebP copies (make_webp)
 
     def webp(url: str) -> str:

@@ -666,6 +666,7 @@ export class CityRenderer {
     gl.useProgram(this.depth);
     gl.uniform1i(this.depth.u.uShadowPass, 1);
     gl.uniform1f(this.depth.u.uTime, t);
+    gl.uniform1f(this.depth.u.uPixel, 0);   // (the lights cast no shadow: nothing grown)
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
@@ -747,9 +748,15 @@ export class CityRenderer {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
 
+    // a pixel's size at one unit in front of the camera, at this frame's
+    // resolution: the small lights are grown by half of one (shaders.js
+    // SCENE_VS), the same in both passes
+    const pixel = 2 * Math.tan(this.fovy / 2) / h;
+
     // depth first...
     gl.useProgram(this.depth);
     gl.uniform1i(this.depth.u.uShadowPass, 0);
+    gl.uniform1f(this.depth.u.uPixel, pixel);
     gl.uniform1f(this.depth.u.uTime, t);
     gl.uniformMatrix4fv(this.depth.u.uViewProj, false, this.viewProj);
     gl.colorMask(false, false, false, false);
@@ -769,6 +776,7 @@ export class CityRenderer {
     gl.uniformMatrix4fv(u.uViewProj, false, this.viewProj);
     gl.uniform1f(u.uTime, t);
     gl.uniform1i(u.uShadowPass, 0);
+    gl.uniform1f(u.uPixel, pixel);
     this.lightUniforms(s, lights);
     gl.uniformMatrix4fv(u.uSpotVP, false, this.spotVP);
     gl.uniform2f(u.uSpotTiles, SPOT_COLS, SPOT_ROWS);

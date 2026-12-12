@@ -18,16 +18,16 @@
     cv-leaving: on the way back to plain, the panels fade out first.
     On a section, is-open (cv.js): its details (.cv-more) are unfolded
     (all of them as they lift off, as on the page; then only the one the
-    camera is at); is-here: the camera is in front of it: a loading line
-    sweeps (.cv-load), its side panel (.cv-aside) drops down beside it
+    camera is at; a chapter's menu is always open); is-here: the camera is in front of
+    it: a loading line sweeps (.cv-load), its side panel (.cv-aside) drops down beside it
     (cv-aside-left: on its left). cv-measure: everything open at once,
     for cv.js to measure. cv-detour: the camera is at a job's or a
     project's own panel, off the main road (the button back to its list
     shows).
     In the street only: each chapter's menu (.cv-toc: its entries fly to
     their panels), the projects' own panels (hidden on paper), the side
-    boxes' way back (.cv-nav), next entry (.cv-next-entry), timeline of
-    the jobs and most used technologies (.cv-timeline, .cv-most).
+    boxes' way back (.cv-nav), next entry (.cv-next-entry), the jobs'
+    places as a metro line and most used technologies (.cv-line, .cv-most).
 
   Every night rule is inside @media screen: printing always gives the plain
   CV (and the print rules at the end undo what cv.js set on the elements).
@@ -214,7 +214,7 @@
 .cv-load { display: none; }
 .cv-glow, .cv-scan, .cv-flash { display: none; }
 /* the street's own parts (night, below): not on paper */
-.cv-toc, .cv-nav, .cv-next-entry, .cv-timeline, .cv-most, .cv-street-only { display: none; }
+.cv-toc, .cv-nav, .cv-next-entry, .cv-line, .cv-most, .cv-street-only { display: none; }
 
 /* a side panel: in the plain CV, a small box at the end of its section */
 .cv-aside {
@@ -237,7 +237,7 @@
 .cv-aside ul { margin: 0; padding-left: 1.1rem; }
 .cv-aside .cv-chips { margin: 0; }
 /* a box with several parts: room under each before the next one's title */
-.cv-aside > :is(.cv-numbers, .cv-timeline, .cv-most, .cv-nav):not(:last-child) { margin-bottom: 0.85rem; }
+.cv-aside > :is(.cv-numbers, .cv-line, .cv-most, .cv-nav):not(:last-child) { margin-bottom: 0.85rem; }
 .cv-big { margin: 0; color: var(--ink-muted); }
 .cv-big strong { font: 700 1.6rem var(--font-mono); color: var(--ink); margin-right: 0.3rem; }
 /* the numbers side by side on paper (stacked beside a panel, night) */
@@ -603,7 +603,7 @@
   .cv-toc li { --tint: var(--cv-pick); }
   .cv .cv-toc a {
     display: grid;
-    grid-template-columns: 1.9em 1fr auto;
+    grid-template-columns: min-content 1fr auto;   /* the number (as wide on every row: "01".."09"), the text, the date and arrow */
     align-items: center;
     gap: 0 0.75rem;
     padding: 0.45rem 0.6rem 0.5rem 0.7rem;
@@ -621,7 +621,11 @@
     background-color: color-mix(in srgb, var(--tint) 12%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 45%, transparent), 0 0 24px color-mix(in srgb, var(--tint) 30%, transparent);
   }
-  .cv-toc-n { font: 0.78rem var(--font-mono); color: var(--tint); }
+  .cv-toc-n { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font: 600 1.2rem/1 var(--font-mono); color: var(--tint); }
+  /* a job done while a student: a mortarboard under its number (not
+     beside it: every number stays in the same place), drawn in lines like
+     the contact icons */
+  .cv-school { order: 1; width: 0.95em; height: 0.95em; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
   .cv-toc-text { min-width: 0; }
   .cv-toc strong { font-weight: 600; }
   .cv-toc-line {
@@ -646,13 +650,16 @@
     transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
   }
   .cv-toc a:hover .cv-toc-go, .cv-toc a:focus-visible .cv-toc-go { background: var(--tint); color: var(--on-hover); transform: translateX(3px); }
-  .cv-3d .cv-toc li { opacity: 0; translate: -8px 0; transition: opacity 0.3s ease, translate 0.3s ease; }
-  .cv-3d .is-open .cv-toc li { opacity: 1; translate: 0 0; transition-delay: calc(var(--k, 0) * 0.06s + 0.45s); }
+  /* The menu is always open, seen from afar too (it doesn't unfold on
+     arrival like the other panels' details): a row clicked on a panel down
+     the street flies straight to its entry (cv.js openPanel). */
+  .cv-3d .cv-section .cv-more.cv-toc { grid-template-rows: 1fr; opacity: 1; transition: none; }
+  .cv-3d .cv-chapter > .cv-load { display: none; }   /* nothing unfolds there */
 
   /* ---- a job's or a project's side box: back to its list (a button
      across the box), where it is in the list, its stack, the next one
      (a row like the menu's) */
-  .cv-3d .cv-nav, .cv-3d .cv-timeline, .cv-3d .cv-most, .cv-3d .cv-street-only { display: block; }
+  .cv-3d .cv-nav, .cv-3d .cv-line, .cv-3d .cv-most, .cv-3d .cv-street-only { display: block; }
   .cv-3d .cv-job .cv-aside h3 { display: block; }
   /* a role's company, when it had several (on each of their panels): a
      label above the role */
@@ -712,26 +719,62 @@
   .cv-next-entry .cv-toc-go { grid-column: 2; grid-row: 1 / 3; }
   .cv-next-entry:hover .cv-toc-go, .cv-next-entry:focus-visible .cv-toc-go { background: var(--tint); color: var(--on-hover); transform: translateX(3px); }
 
-  /* ---- the jobs' timeline (Experience's box): a line of years, a bar
-     per job (--a, --b: where it starts and ends on it), the newest at
-     the top, the bars growing in as the box drops down */
-  .cv-timeline ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-  .cv-timeline li { display: grid; grid-template-columns: 1.3rem 1fr; align-items: center; gap: 0.4rem; font: 0.62rem/1 var(--font-mono); color: var(--ink-muted); }
-  .cv-timeline i { position: relative; height: 4px; background: var(--rule); }
-  .cv-timeline li[style*="--a"] i::after {
+  /* ---- where the jobs were (Experience's box): a metro line, a station
+     per place, newest at the top. The rail runs down the left (each
+     station's ::before, from under its dot to the next), the dot is ::after;
+     the current station's dot is lit. Its jobs' numbers are small
+     buttons (they fly to them), a branch (dashed) to the places its jobs
+     went to. The stations come in one after the other (--k). */
+  .cv-line ol { list-style: none; margin: 0; padding: 0; }
+  .cv-line li {
+    --rail: color-mix(in srgb, var(--cv-pick) 55%, transparent);
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.15rem 0.5rem;
+    padding: 0 0 0.75rem 1.35rem;
+  }
+  .cv-line li:last-child { padding-bottom: 0; }
+  .cv-line li::before {
     content: "";
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--a) * 100%);
-    width: calc((var(--b) - var(--a)) * 100%);
-    background: color-mix(in srgb, var(--cv-pick) 70%, transparent);
-    transform-origin: left;
+    left: calc(0.3rem - 1px);
+    top: 0.95rem;                        /* from under its dot to the next one's top */
+    bottom: -0.35rem;
+    width: 2px;
+    background: var(--rail);
   }
-  .cv-timeline li:first-child i::after { background: var(--cv-pick); box-shadow: 0 0 8px var(--cv-pick); }
-  .cv-years { display: flex; justify-content: space-between; margin: 0.35rem 0 0 1.7rem; font: 0.62rem var(--font-mono); color: var(--ink-muted); }
-  .cv-3d .cv-timeline i::after { transform: scaleX(0); transition: transform 0.6s ease; }
-  .cv-3d .is-here .cv-timeline i::after { transform: none; transition-delay: calc(var(--k, 0) * 0.05s + 0.5s); }
+  .cv-line li:last-child::before { display: none; }
+  .cv-line li::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.35rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    box-sizing: border-box;
+    border: 2px solid var(--cv-pick);
+    border-radius: 50%;
+  }
+  .cv-line li.is-now::after { background: var(--cv-pick); box-shadow: 0 0 8px var(--cv-pick); }
+  .cv-line-place { min-width: 0; font-size: 0.82rem; color: var(--ink-muted); }
+  .cv-line .is-now .cv-line-place { color: var(--ink); font-weight: 600; }
+  .cv-line-jobs { display: flex; gap: 0.25rem; }
+  .cv .cv-line-jobs a {
+    padding: 0.05rem 0.25rem;
+    font: 0.66rem/1.3 var(--font-mono);
+    color: var(--cv-pick);
+    text-decoration: none;
+    border: 1px solid color-mix(in srgb, var(--cv-pick) 50%, transparent);
+    border-radius: 2px;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  .cv .cv-line-jobs a:hover, .cv .cv-line-jobs a:focus-visible { outline: none; background: var(--cv-pick); color: var(--on-hover); }
+  .cv-line-trip { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.35rem; font: 0.66rem var(--font-mono); color: var(--ink-muted); }
+  .cv-line-trip::before { content: ""; width: 0.9rem; border-top: 1px dashed var(--rail); }
+  .cv-3d .cv-line li { opacity: 0; translate: -6px 0; transition: opacity 0.3s ease, translate 0.3s ease; }
+  .cv-3d .is-here .cv-line li { opacity: 1; translate: 0 0; transition-delay: calc(var(--k, 0) * 0.08s + 0.5s); }
 
   /* ---- the most used technologies (Skills' box): a bar each, filled to
      the share of the jobs that used it (--m), as the languages' meters */
@@ -805,9 +848,8 @@
   /* less motion asked: everything open at once */
   @media (prefers-reduced-motion: reduce) {
     .cv-3d .cv-section .cv-more { grid-template-rows: 1fr; opacity: 1; transition: none; }
-    .cv-3d .cv-timeline i::after { transform: none; transition: none; }
+    .cv-3d .cv-line li { opacity: 1; translate: none; transition: none; }
     .cv-3d .cv-most i { background-size: calc(var(--m) * 100%) 100%, auto; transition: none; }
-    .cv-3d .cv-toc li { opacity: 1; translate: none; transition: none; }
     .cv-3d .is-here .cv-hint::after { animation: none; }
     .cv-3d .cv-aside { transform: none; opacity: 1; transition: none; }
     .cv-3d .cv-load { display: none; }
@@ -885,9 +927,8 @@
   .cv-3d.cv-sheet .cv-camera { transform-style: flat; }
   .cv-3d.cv-compact .cv-aside { position: static; width: auto; margin-top: 1rem; transform: none; opacity: 1; transition: none; backdrop-filter: none; background: var(--cv-sheet); }
   .cv-3d.cv-compact .cv-section .cv-more { grid-template-rows: 1fr; opacity: 1; transition: none; }
-  .cv-3d.cv-compact .cv-toc li { opacity: 1; translate: none; transition: none; }
   .cv-3d.cv-compact .cv-load, .cv-3d.cv-compact .cv-hangers { display: none; }
-  .cv-3d.cv-compact .cv-timeline i::after { transform: none; transition: none; }
+  .cv-3d.cv-compact .cv-line li { opacity: 1; translate: none; transition: none; }
   .cv-3d.cv-compact .cv-most i, .cv-3d.cv-compact .cv-meter { background-size: calc(var(--m) * 100%) 100%, auto; transition: none; }
   /* the twins of the panels, in the street (cv.js previews): a layer like
      the camera's, each placed as a panel is on a computer, open, still */
@@ -904,7 +945,7 @@
   }
   .cv-3d .cv-preview { pointer-events: none; cursor: auto; transition: none; }   /* (its opacity follows the camera each frame, cv.js) */
   .cv-3d .cv-preview .cv-load { display: none; }
-  .cv-3d .cv-preview .cv-more, .cv-3d .cv-preview .cv-toc li { transition: none; }
+  .cv-3d .cv-preview .cv-more { transition: none; }
   .cv-3d .cv-preview .cv-aside { transform: none; opacity: 1; transition: none; }
   /* ---- a phone's bar (cv-sheet): one glass bar the sheet's width, its
      neon edge too: ‹, what is in front ("Skills"; in a chapter, where in
@@ -991,8 +1032,7 @@
   }
   .cv-3d.cv-sheet.cv-moved .cv-swipe { display: none; }
   /* a phone held upright: a list's rows without their dates, the room
-     for their titles (the dates are on each one's panel, and in the
-     timeline) */
+     for their titles (the dates are on each one's panel) */
   @media (max-width: 30rem) {
     .cv-3d.cv-sheet .cv-toc-end .cv-meta { display: none; }
   }

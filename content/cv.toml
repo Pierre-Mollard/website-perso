@@ -62,6 +62,10 @@ learning = [
 # the jobs (each job lists its own)
 highlights = ["C", "C++", "Python", "Rust", "Bare metal", "RTOS", "Embedded Linux", "U-Boot", "Secure boot", "POSIX", "H.264", "OpenMP", "Qt", "ROS", "JTAG", "TRACE32", "Jenkins"]
 
+# night look: the words of the neon signs round the Experience list, the
+# first on its big sign (without them: words of the street, like "KiCad")
+experience_neon = ["EMBEDDED SYSTEMS", "FIRMWARE", "BARE METAL", "RTOS", "C / C++"]
+
 # Night look: the side panels that drop down next to some sections on
 # arrival. In the plain CV they are small boxes at the end of the section.
 [now]
@@ -80,8 +84,8 @@ projects = { en = "projects", fr = "projets" }
 roles = { en = "roles", fr = "postes" }
 companies = { en = "companies", fr = "entreprises" }
 technologies = { en = "technologies", fr = "technologies" }
-# night look only (made from the jobs: their dates, their stacks)
-timeline = { en = "Over the years", fr = "Au fil des ans" }
+# night look only (made from the jobs: their places, their stacks)
+line = { en = "Where I worked", fr = "Où j'ai travaillé" }
 most_used = { en = "Most used at work", fr = "Les plus utilisées au travail" }
 learning = { en = "Learning now", fr = "En apprentissage" }
 loading = { en = "loading", fr = "chargement" }
@@ -106,8 +110,10 @@ languages = { en = "Languages", fr = "Langues" }
 # above them; `stack` what was used; `summary` one short line, for the
 # list of jobs in the night look (the plain CV doesn't show it). The
 # summaries are my drafts, made from the points: each role with one is
-# marked placeholder until it is rewritten or accepted. The years in
-# `dates` draw the timeline ("2024 – present": up to this year).
+# marked placeholder until it is rewritten or accepted. `place` (or its
+# company's) makes a station of the metro line in the Experience box at
+# night, `trips` (optional) the places it went to from there, a branch of
+# the line; "– present" in `dates` lights the station as the current one.
 # `neon`: the words of the neon signs round its panel in the night look,
 # the first on its big sign (without it: its stack).
 [[experience]]
@@ -117,7 +123,7 @@ place = "Bordeaux"
 
   [[experience.roles]]
   placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
-  role = { en = "Embedded Software Engineer", fr = "Ingénieur logiciel embarqué" }
+  role = { en = "Embedded Systems Engineer", fr = "Ingénieur systèmes embarqués" }
   company = { en = "for Thales (LMDC)", fr = "pour Thales (LMDC)" }
   dates = { en = "2024 – present", fr = "2024 – aujourd'hui" }
   summary = { en = "Drivers, middleware and secure boot on four programmes: defence, radars, a mission computer", fr = "Pilotes, middleware et secure boot sur quatre programmes : défense, radars, calculateur de mission" }
@@ -132,10 +138,10 @@ place = "Bordeaux"
 
   [[experience.roles]]
   placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
-  role = { en = "Test Bench Developer, then Scrum Master", fr = "Développeur bancs de test, puis Scrum Master" }
+  role = { en = "Test Bench Developer and Scrum Master", fr = "Développeur bancs de test et Scrum Master" }
   company = { en = "for Thales (TSIS)", fr = "pour Thales (TSIS)" }
   dates = "2022 – 2024"
-  summary = { en = "Python test benches for an aircraft mission computer; technical lead, then Scrum Master", fr = "Bancs de test en Python pour un calculateur de mission d'avion ; lead technique, puis Scrum Master" }
+  summary = { en = "Python test benches for an aircraft mission computer; technical lead and Scrum Master", fr = "Bancs de test en Python pour un calculateur de mission d'avion ; lead technique et Scrum Master" }
   lead = { en = "Test sequences in Python for an aircraft mission computer, on new validation and burn-in benches, in a Scrum team of 6", fr = "Séquences de test en Python pour un calculateur de mission d'avion, sur de nouveaux bancs de validation et de déverminage, en équipe Scrum de 6" }
   points = [
     { en = "Technical lead of the team: architecture and implementation of the plugins and the sequencer, splitting the code between tests, functions and utilities", fr = "Lead technique de l'équipe : architecture et implémentation des plugins et du séquenceur, répartition du code entre tests, fonctions et utilitaires" },
@@ -150,10 +156,11 @@ place = "Bordeaux"
 
 [[experience]]
 placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
-role = { en = "Embedded Systems Engineering Consultant", fr = "Consultant ingénieur systèmes embarqués" }
+role = { en = "Software and Validation Engineering Consultant", fr = "Consultant ingénieur logiciel et validation" }
 company = { en = "Capgemini, for Bosch", fr = "Capgemini, pour Bosch" }
 dates = { en = "2022 · 10 months", fr = "2022 · 10 mois" }
 place = "Toulouse"
+trips = [{ en = "Abstatt, Germany", fr = "Abstatt, Allemagne" }]
 summary = { en = "Functional testing of a radar object-detection system for heavy trucks", fr = "Tests fonctionnels d'un système de détection d'objets par radar pour poids lourds" }
 points = [
   { en = "Functional testing of a radar object-detection system for heavy trucks, in C++ and MATLAB", fr = "Tests fonctionnels d'un système de détection d'objets par radar pour poids lourds, en C++ et MATLAB" },
@@ -167,6 +174,7 @@ stack = ["C++", "MATLAB", "Jenkins", "Visual Studio", "SAFe", "Jira"]
 [[experience]]
 placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
 role = { en = "End-of-studies internship", fr = "Stage de fin d'études" }
+school = true   # done while a student: a school sign before it in the list of jobs
 company = "MBDA"
 dates = { en = "2021 · 6 months", fr = "2021 · 6 mois" }
 place = "Le Plessis-Robinson"
@@ -184,6 +192,7 @@ stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
 [[experience]]
 placeholder = true   # its summary is a draft: rewrite or accept it, then remove this line
 role = "Junior ESIEE"
+school = true
 company = { en = "ESIEE Paris Junior Enterprise", fr = "Junior-Entreprise de l'ESIEE Paris" }
 dates = "2018 – 2020"
 place = "Noisy-le-Grand"

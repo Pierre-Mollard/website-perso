@@ -12,7 +12,9 @@
            panel; scrolling flies through the streets from one to the next.
            On arrival a panel unfolds: its details (.cv-more) open one by
            one after a loading line (.cv-load, --k: their order), and its
-           side panel (.cv-aside), if any, drops down beside it.
+           side panel (.cv-aside), if any, drops down beside it. A
+           chapter's menu (.cv-toc) is always open, from afar too: a row
+           clicked down the street flies to its entry.
            The button goes back to plain.
 
   The panels (.cv-section), in the night look (city/route.js):
@@ -26,8 +28,8 @@
   On paper the jobs follow their title as a normal list (each with its
   stack under it; the roles at one company under its line, .cv-employer);
   the projects are a list (.cv-projects), their own panels are for the
-  night only, like the boxes made from the jobs (the timeline, the most
-  used technologies).
+  night only, like the boxes made from the jobs (their places as a metro
+  line, the most used technologies).
 #}
 {% extends "base.html" %}
 {% block head %}
@@ -106,17 +108,15 @@
      every role, a company's several ones too) #}
   {% set jobs = cv.jobs %}
   {# made from the roles: their technologies (and how many roles used
-     each: used), the years each one names (spans; build.py years) #}
-  {% set techs = [] %}{% set used = {} %}{% set spans = [] %}
+     each: used) #}
+  {% set techs = [] %}{% set used = {} %}
   {% for job in jobs %}
     {% for item in job.stack | default([]) %}
       {% if item not in techs %}{% set _ = techs.append(item) %}{% endif %}
       {% set _ = used.update({item: used.get(item, 0) + 1}) %}
     {% endfor %}
-    {% set _ = spans.append(job.dates | years) %}
   {% endfor %}
-  {% set dated = spans | select | list %}
-  <section class="cv-section cv-chapter" id="cv-experience" data-chapter="experience" data-name="{{ cv.headings.experience }}">
+  <section class="cv-section cv-chapter" id="cv-experience" data-chapter="experience" data-name="{{ cv.headings.experience }}"{% if cv.experience_neon is defined %} data-neon="{{ cv.experience_neon | join('|') }}"{% endif %}>
     <h2 class="cv-heading"><span class="cv-index">01</span>{{ cv.headings.experience }}</h2>
     {# night only: the jobs as a menu, each entry flies to its panel (cv.js);
        on paper the jobs follow in full #}
@@ -126,7 +126,8 @@
       <ol>
         {% for job in jobs %}
         <li style="--k: {{ loop.index0 }}"><a href="#cv-exp-{{ loop.index }}">
-          <span class="cv-toc-n">{{ '%02d' % loop.index }}</span>
+          {# a job done while a student (school): a mortarboard with its number #}
+          <span class="cv-toc-n">{% if job.school is defined and job.school %}<svg class="cv-school" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 2 9.5 12 14l10-4.5z"/><path d="M6.5 11.6v4.2c1.4 1.5 3.3 2.2 5.5 2.2s4.1-.7 5.5-2.2v-4.2M21 10v5"/></svg>{% endif %}{{ '%02d' % loop.index }}</span>
           <span class="cv-toc-text">
             <strong>{{ job.role }}</strong> <span class="cv-at">· {{ job.company }}</span>
             {% if job.summary is defined %}<span class="cv-toc-line">{{ job.summary }}</span>{% endif %}
@@ -147,19 +148,22 @@
         <p class="cv-big"><strong>{{ cv.experience | length }}</strong> {{ cv.asides.companies }}</p>
         <p class="cv-big"><strong>{{ techs | length }}</strong> {{ cv.asides.technologies }}</p>
       </div>
-      {% if dated %}
-      {# night only: when each job was, a bar per job on one line of years
-         (newest at the top, numbered as in the list); --a, --b: where its
-         bar starts and ends, 0..1 of the line (its years, whole) #}
-      {% set y0 = dated | map('first') | min %}{% set y1 = (dated | map('last') | max) + 1 %}
-      <div class="cv-timeline" aria-hidden="true">
-        <h3>{{ cv.asides.timeline }}</h3>
+      {% if cv.stations %}
+      {# night only: where the jobs were, as a metro line, newest at the
+         top (build.py cv_stations): a station per place, its jobs' numbers
+         (they fly to them, as the list does), a branch to the places they
+         went to from there; the current one lit #}
+      <div class="cv-line">
+        <h3>{{ cv.asides.line }}</h3>
         <ol>
-          {% for ys in spans %}
-          <li style="--k: {{ loop.index0 }}{% if ys %}; --a: {{ '%.3f' | format(((ys | first) - y0) / (y1 - y0)) }}; --b: {{ '%.3f' | format(((ys | last) + 1 - y0) / (y1 - y0)) }}{% endif %}"><span>{{ '%02d' % loop.index }}</span><i></i></li>
+          {% for st in cv.stations %}
+          <li{% if st.current %} class="is-now"{% endif %} style="--k: {{ loop.index0 }}">
+            <span class="cv-line-place">{{ st.place }}</span>
+            <span class="cv-line-jobs">{% for n in st.jobs %}<a href="#cv-exp-{{ n }}">{{ '%02d' % n }}</a>{% endfor %}</span>
+            {% for trip in st.trips %}<span class="cv-line-trip">{{ trip }}</span>{% endfor %}
+          </li>
           {% endfor %}
         </ol>
-        <p class="cv-years"><span>{{ y0 }}</span><span>{{ y1 - 1 }}</span></p>
       </div>
       {% endif %}
       {% if stack %}

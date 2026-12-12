@@ -96,6 +96,15 @@ vec3 applyFog(vec3 color, vec3 p) {
 // Each box of the city (generate.js): stretched and moved by its instance
 // data. Also used for the shadow maps (uShadowPass: what doesn't cast a
 // shadow is moved out of view) and for the depth pre-pass.
+//
+// The small lights (a glow: a lamp, a neon strip, a light trail; a car's
+// lights) are grown by half a pixel on each side: far away they are
+// thinner than a pixel, and drawn as they are a pixel either caught one
+// (lit in full) or missed it, so they blinked and broke into pieces as
+// the camera moved. Grown, every pixel they touch is drawn, and lit by the
+// share of it the true box covers (SCENE_FS lightCover): the same light
+// in all, spread smoothly. (Up close half a pixel changes nothing: it is
+// their edge, smoothed.)
 export const SCENE_VS = `
 ${COMMON}
 layout(location = 0) in vec3 aLocal;
@@ -107,6 +116,7 @@ layout(location = 5) in vec4 iD;
 uniform mat4 uViewProj;
 uniform float uTime;
 uniform bool uShadowPass;
+uniform float uPixel;   // a pixel's size at one unit in front of the camera (renderer.js render; 0: nothing grown)
 out vec3 vWorld;
 out vec3 vLocal;
 flat out vec3 vNormal;
@@ -114,6 +124,7 @@ flat out vec4 vA;
 flat out vec4 vB;
 flat out vec4 vC;
 flat out vec4 vD;
+flat out vec3 vMid;     // a small light's middle (its true size: vB.xyz)
 
 void main() {
   float kind = iA.w;
@@ -124,18 +135,28 @@ void main() {
     vec3 q = aLocal * iB.xyz;
     float c = cos(iD.x), s = sin(iD.x);
     p = iA.xyz + vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z);
+    vMid = iA.xyz;
   } else {
-    p = iA.xyz + aLocal * iB.xyz;
+    vec3 base = iA.xyz;
     if (kind == 5.0) {
       // a car: moves along x (iD.x = 0) or z (1), back to start at the end
       // of its run; an elevator's cab (2): up then down its shaft
       if (iD.x > 1.5) {
-        p.y += abs(mod(uTime * iD.y + iD.w, 2.0 * iD.z) - iD.z);
+        base.y += abs(mod(uTime * iD.y + iD.w, 2.0 * iD.z) - iD.z);
       } else {
         float off = mod(uTime * iD.y + iD.w, iD.z) - iD.z * 0.5;
-        if (iD.x < 0.5) p.x += off; else p.z += off;
+        if (iD.x < 0.5) base.x += off; else base.z += off;
       }
     }
+    vec3 size = iB.xyz;
+    vMid = base + vec3(0.0, size.y * 0.5, 0.0);
+    // a small light (a glow; a car's lights, not its body): half a pixel
+    // more on each side, a pixel at its distance (clip w: its depth)
+    if (kind == 2.0 || (kind == 5.0 && iC.w >= 0.0)) {
+      size += uPixel * max((uViewProj * vec4(vMid, 1.0)).w, 1.0);
+      base.y = vMid.y - size.y * 0.5;
+    }
+    p = base + aLocal * size;
   }
   vWorld = p;
   vLocal = aLocal;
@@ -165,6 +186,7 @@ flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vC;
 flat in vec4 vD;
+flat in vec3 vMid;
 uniform float uTime;
 uniform mat4 uSpotVP[HEROES];
 uniform sampler2DShadow uSpotShadow;
@@ -348,6 +370,25 @@ vec3 room(vec2 f, vec3 rd, vec2 size, float depth, vec3 light, float rnd) {
 
 // ---- the kinds of boxes (generate.js KIND)
 
+// How much of a pixel (w wide, at x) lies between lo and hi: a step up at
+// lo and down at hi, smoothed over one pixel (step() is all or nothing:
+// its edges crawl when the camera moves)
+float band(float x, float lo, float hi, float w) {
+  return clamp((min(x + 0.5 * w, hi) - max(x - 0.5 * w, lo)) / max(w, 1e-5), 0.0, 1.0);
+}
+
+// How much of the pixel at p a small light covers (its box grown by half a
+// pixel, SCENE_VS): along each way on its face, the share of the pixel's
+// width (half of it: h, from the change of p to the next pixel) inside the
+// true box (vMid, vB.xyz). Summed over its pixels, the light of the true
+// box, whatever falls where.
+float lightCover(vec3 p, vec3 n, vec3 h) {
+  vec3 d = p - vMid, s = vB.xyz * 0.5;
+  vec3 c = clamp((min(d + h, s) - max(d - h, -s)) / (2.0 * h), 0.0, 1.0);
+  // (across the face: no share, it is the face)
+  return (abs(n.x) > 0.5 ? 1.0 : c.x) * (abs(n.y) > 0.5 ? 1.0 : c.y) * (abs(n.z) > 0.5 ? 1.0 : c.z);
+}
+
 vec3 building(vec3 p, vec3 n, vec3 v) {
   vec3 albedo = vC.rgb;
   float style = mod(vC.w, 8.0);   // generate.js facade(): 0 grid .. 6 glass tower
@@ -374,19 +415,22 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
     albedo *= 0.7 + 0.6 * noise2(vec2(u / 260.0 + seed, p.y / 1400.0));
 
     bool tower = style > 5.5;
+    // a pixel's size here, in windows (across, up): the windows' edges
+    // smoothed over it (band)
+    vec2 fw = fwidth(g);
     float glass;
     vec2 key = cell;  // what is lit together
-    if (style < 0.5 || (style > 3.5 && style < 4.5)) glass = step(0.17, f.x) * step(f.x, 0.83) * step(0.24, f.y) * step(f.y, 0.86);
-    else if (style < 1.5) glass = step(0.1, f.y) * step(f.y, 0.94);          // bands of glass
-    else if (style < 2.5) glass = step(0.44, f.x) * step(f.x, 0.56) * step(0.18, f.y) * step(f.y, 0.82);  // slits
+    if (style < 0.5 || (style > 3.5 && style < 4.5)) glass = band(f.x, 0.17, 0.83, fw.x) * band(f.y, 0.24, 0.86, fw.y);
+    else if (style < 1.5) glass = band(f.y, 0.1, 0.94, fw.y);          // bands of glass
+    else if (style < 2.5) glass = band(f.x, 0.44, 0.56, fw.x) * band(f.y, 0.18, 0.82, fw.y);  // slits
     else if (style < 3.5) {
       // strips of light up the front, lit in runs of a dozen floors
-      glass = step(0.42, f.x) * step(f.x, 0.58);
+      glass = band(f.x, 0.42, 0.58, fw.x);
       key = vec2(cell.x, floor(cell.y / 12.0));
     }
-    else if (style < 5.5) glass = step(0.25, f.x) * step(f.x, 0.75) * step(0.32, f.y) * step(f.y, 0.8);  // small, dense
-    else glass = step(0.035, f.x) * step(0.05, f.y);  // a glass tower: all glass, thin mullions
-    glass *= step(220.0, p.y);  // no windows at street level (doors, walls)
+    else if (style < 5.5) glass = band(f.x, 0.25, 0.75, fw.x) * band(f.y, 0.32, 0.8, fw.y);  // small, dense
+    else glass = band(f.x, 0.035, 1.035, fw.x) * band(f.y, 0.05, 1.05, fw.y);  // a glass tower: all glass, thin mullions (the next cell's, past 1)
+    glass *= band(p.y, 220.0, 1e9, fwidth(p.y));  // no windows at street level (doors, walls)
 
     // which windows are lit: some at random, and whole floors (offices)
     float rc = hash21(key + seed);
@@ -402,16 +446,15 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
       inside = mix(neonTint, inside, 0.3 + 0.3 * tone);
     }
     float bright = mix(0.2, 0.9, hash21(cell + seed + 3.0));
-    float blind = step(hash21(cell + seed + 11.0), 0.3) * step(f.y, mix(0.35, 0.7, tone));
+    float blind = step(hash21(cell + seed + 11.0), 0.3) * band(f.y, -1.0, mix(0.35, 0.7, tone), fw.y);
     vec3 window = inside * bright * (0.65 + 0.55 * f.y) * (1.0 - 0.8 * blind);
 
     // far away a window is smaller than a pixel: draw the average instead,
     // or the front would shimmer when the camera moves
-    vec2 fw = fwidth(g);
     float detail = 1.0 - smoothstep(0.3, 0.75, max(fw.x, fw.y));
     // near enough, a lit window shows the room behind it (not the slits
     // and strips: no room behind those)
-    if (detail > 0.01 && isLit * glass > 0.5 && (style < 1.5 || style > 3.5)) {
+    if (detail > 0.01 && isLit * glass > 0.01 && (style < 1.5 || style > 3.5)) {
       vec3 tangent = abs(n.x) > 0.5 ? vec3(0.0, 0.0, sign(n.x)) : vec3(-sign(n.z), 0.0, 0.0);
       vec3 rd = vec3(-dot(v, tangent), -v.y, dot(v, n));
       window = room(f, rd, vec2(colW, floorH), colW * 1.4, inside * bright, rc) * (1.0 - 0.8 * blind);
@@ -444,11 +487,11 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
     // shop windows on the ground floor of its face on a street
     bool shopFace = shopCode < 0.5 ? false : shopCode < 1.5 ? n.x < -0.5 : shopCode < 2.5 ? n.x > 0.5 : shopCode < 3.5 ? n.z < -0.5 : n.z > 0.5;
     if (shopFace && p.y < 250.0) {
-      float shop = step(25.0, p.y) * step(p.y, 235.0);
+      float shop = band(p.y, 25.0, 235.0, fwidth(p.y));
       float alongShops = abs(n.x) > 0.5 ? p.z : p.x;
       float unit = floor(alongShops / 430.0);
       float fz = fract(alongShops / 430.0);
-      float frame = step(0.04, fz) * step(fz, 0.96);
+      float frame = band(fz, 0.04, 0.96, fwidth(alongShops / 430.0));
       float open = step(hash21(vec2(unit, seed)), 0.62);
       vec3 shopLight = mix(uWindowWarm, uWindowCool, hash21(vec2(unit, seed + 5.0))) * 2.2;
       emit = shop * frame * open * shopLight * (0.55 + 0.45 * smoothstep(25.0, 235.0, p.y));
@@ -863,6 +906,9 @@ void main() {
   vec3 p = vWorld;
   vec3 n = vNormal;
   vec3 v = normalize(uCamPos - p);
+  // half a pixel's size here, along x, y, z (lightCover; outside any
+  // branch: the graphics card needs the neighbouring pixels for it)
+  vec3 halfPixel = max(fwidth(p) * 0.5, vec3(1e-3));
   if (kind == 8.0) {
     // glass, over what is behind: what fog lies before it dims it
     vec4 g = glassColor(p, n, v);
@@ -875,12 +921,12 @@ void main() {
   vec3 color;
   if (kind == 0.0) color = building(p, n, v);
   else if (kind == 1.0) color = shade(p, n, v, vC.rgb, 0.04 + vC.w * 0.5, 16.0 + vC.w * 120.0, 0.0);
-  else if (kind == 2.0) color = vC.rgb * vC.w * stateOf(vB.w);
+  else if (kind == 2.0) color = vC.rgb * vC.w * stateOf(vB.w) * lightCover(p, n, halfPixel);
   else if (kind == 3.0) color = signColor(p, n, v);
   else if (kind == 4.0) color = groundColor(p, n, v);
   else if (kind == 7.0) color = screenColor(p, n, v);
   else if (vC.w < 0.0) color = shade(p, n, v, vC.rgb, 0.6, 90.0, 0.0);  // a car's body
-  else color = vC.rgb * vC.w;  // a car's lights
+  else color = vC.rgb * vC.w * lightCover(p, n, halfPixel);  // a car's lights
   outColor = vec4(applyFog(color, p) * uEncode, 1.0);
 }
 `;

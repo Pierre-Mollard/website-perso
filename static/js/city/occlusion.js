@@ -10,9 +10,12 @@
   camera: a convex polygon there. Then, column by column across the
   panel, the shadows that reach its bottom edge hide it from there up
   (a building in front of it), those that reach its top edge hide it from
-  there down (an overhang above); between the two, it is seen. A shadow
-  floating in the middle, touching neither, is left out (the polygon
-  would need a hole); that is rare: buildings stand on the ground.
+  there down (an overhang above); between the two, it is seen: the
+  outline. A shadow floating in the middle, touching neither (a bridge
+  across the street in front of it), is a hole in the outline: between
+  two columns, a band from one's hidden part to the next one's. The
+  outline and the holes make one CSS path, its holes cut out (evenodd:
+  they never overlap, each column's hidden parts merged first).
 */
 
 const COLUMNS = 40;   // columns across a panel (plus one at each edge of each shadow)
@@ -61,13 +64,15 @@ function across(poly, u) {
 // solids: [{ x0, x1, z0, z1, y0, top }]. Returns visible(camera, panel):
 //   camera: its position [x, y, z]
 //   panel: { origin (the middle of its top edge), right, up, normal (unit
-//     vectors, the normal toward its front), width (its element's), and
+//     vectors, the normal toward its front), width (its element's), index
+//     (its number: a block whose `panel` it is, its own bridge, is not in
+//     front of it), and
 //     the region to work out, in its pixels from its top-left corner
 //     (u0, u1 across, v0, v1 down) }
-// and gives null (all seen), 'hidden' (none), or a CSS polygon().
+// and gives null (all seen), 'hidden' (none), or a CSS polygon() or path().
 export function makeOcclusion(solids) {
   return function visible(camera, panel) {
-    const { origin: O, right: R, up: U, normal: N, width, u0, u1, v0, v1 } = panel;
+    const { origin: O, right: R, up: U, normal: N, width, index = -1, u0, u1, v0, v1 } = panel;
     const C = camera;
     let sC = dot(N, [C[0] - O[0], C[1] - O[1], C[2] - O[2]]);
     if (Math.abs(sC) < 1) return null;
@@ -84,6 +89,7 @@ export function makeOcclusion(solids) {
     for (const f of solids) {
       // only blocks in the space between the camera and the region
       if (f.x0 > hi[0] || f.x1 < lo[0] || f.y0 > hi[1] || f.top < lo[1] || f.z0 > hi[2] || f.z1 < lo[2]) continue;
+      if (f.panel !== undefined && f.panel === index) continue;
       const P = [];
       const s = [];
       for (let i = 0; i < 8; i++) {
@@ -127,8 +133,9 @@ export function makeOcclusion(solids) {
       for (const u of [sh.minU - 0.5, sh.minU + 0.5, sh.maxU - 0.5, sh.maxU + 0.5]) if (u > u0 && u < u1) xs.push(u);
     }
     xs.sort((a, b) => a - b);
-    let open = 0, shut = 0;
+    let open = 0, shut = 0, floating = 0;
     const tops = [], bottoms = [];
+    const bands = [];   // per column: its floating hidden parts, [lo, hi], merged, in order
     for (const u of xs) {
       const spans = [];
       for (const sh of shadows) {
@@ -145,8 +152,20 @@ export function makeOcclusion(solids) {
           if (hi2 >= b - 0.5 && lo2 < b) { b = lo2; grew = true; }
         }
       }
+      // the floating ones: what is left of the others between a and b
+      const band = [];
+      if (a < b) {
+        const inside = spans.map(([l, h]) => [Math.max(l, a), Math.min(h, b)]).filter(([l, h]) => h > l).sort((p, q) => p[0] - q[0]);
+        for (const [l, h] of inside) {
+          const last = band[band.length - 1];
+          if (last && l <= last[1] + 0.5) last[1] = Math.max(last[1], h);
+          else band.push([l, h]);
+        }
+      }
+      if (band.length) floating++;
+      bands.push(band);
       if (a >= b) { a = b = Math.min(Math.max((a + b) / 2, v0), v1); shut++; }
-      else if (a <= v0 && b >= v1) open++;
+      else if (a <= v0 && b >= v1 && !band.length) open++;
       tops.push([u, Math.max(a, v0)]);
       bottoms.push([u, Math.min(b, v1)]);
     }
@@ -158,6 +177,37 @@ export function makeOcclusion(solids) {
       const a = all[(i + all.length - 1) % all.length], b = all[(i + 1) % all.length];
       return !(a[1] === q[1] && b[1] === q[1]) && !(a[0] === q[0] && b[0] === q[0]);
     });
-    return `polygon(${points.map(([u, v]) => `${u}px ${v}px`).join(',')})`;
+    if (!floating) return `polygon(${points.map(([u, v]) => `${u}px ${v}px`).join(',')})`;
+    // the holes: along a run of columns with as many floating parts (a
+    // shadow's edge between two runs has a column on each side, half a
+    // pixel off: no hole there), the j-th part of each joined to the
+    // next's: its top edge along, its bottom edge back
+    const r = (x) => Math.round(x * 10) / 10;
+    const ring = (pts) => {
+      // (without the points in the middle of a straight edge, flat or upright)
+      const kept = pts.filter((q, i) => {
+        const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+        return !(a[1] === q[1] && b[1] === q[1]) && !(a[0] === q[0] && b[0] === q[0]);
+      });
+      return `M${kept.map(([u, v]) => `${u} ${v}`).join('L')}Z`;
+    };
+    let d = ring(points);
+    for (let k = 0; k < xs.length;) {
+      const n = bands[k].length;
+      let m = k;
+      while (m + 1 < xs.length && bands[m + 1].length === n) m++;
+      if (n && m > k) {
+        for (let j = 0; j < n; j++) {
+          const top = [], bottom = [];
+          for (let c = k; c <= m; c++) {
+            top.push([r(xs[c]), r(bands[c][j][0])]);
+            bottom.push([r(xs[c]), r(bands[c][j][1])]);
+          }
+          d += ring(top.concat(bottom.reverse()));
+        }
+      }
+      k = m + 1;
+    }
+    return `path(evenodd, "${d}")`;
   };
 }

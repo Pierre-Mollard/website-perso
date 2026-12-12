@@ -90,6 +90,8 @@ const detourOf = (i) => route.detours.find((d) => d.panels.includes(i)) ?? null;
 const STORE = 'cv-look';               // 'plain' or 'night'
 const FOV = 50 * Math.PI / 180;        // the camera's vertical angle
 const LOOK_DOWN = 0.07;                // the camera looks down a little at the panels
+const FAR_DIM = 0.3;                   // the least opacity of a panel down the street
+const FAR_MENU = 0.8;                  // the same for a chapter's menu (Experience, Side projects)
 const ASIDE_GAP = 18;                  // between a panel and its side panel (cv.css)
 const HANGER = 34;                     // a panel under a footbridge hangs this far under it (cv.css cv-hangers)
 // How much the mouse turns the head (yaw: left and right, pitch: up and
@@ -900,8 +902,10 @@ function placePanels(cam, t) {
       // camera, or about to be passed, or hidden by the buildings: none.
       // (Hidden by its opacity only: a screen reader still reads it, the
       // Tab key still reaches it, and that flies the camera to it.)
+      // (a chapter's menu less so: its rows can be picked from afar, a
+      // click flies straight to the entry)
       const own = st.distance;  // its distance at its stop
-      const far = Math.max(0.3, Math.min(1, 1 - (-depth - own - 600) / 3500));
+      const far = Math.max(plan[i].chapter ? FAR_MENU : FAR_DIM, Math.min(1, 1 - (-depth - own - 600) / 3500));
       // (flying: never; it leaves the page nearer than its place, and must
       // not fade for that)
       // (its nearest part counts: its edges, its side panel's outer edge,
@@ -1042,7 +1046,7 @@ function clip(panel, i, p, cam) {
     const left = s.side > 0 && s.aw ? s.aw : 0, right = s.side <= 0 ? s.aw : 0;
     value = visible([c[12], c[13], c[14]], {
       origin: [m[12], m[13], m[14]], right: [m[0], m[1], m[2]], up: [m[4], m[5], m[6]], normal: [m[8], m[9], m[10]],
-      width: s.w, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
+      width: s.w, index: i, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
     }) ?? '';
   }
   const hidden = value === 'hidden';

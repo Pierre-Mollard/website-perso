@@ -18,7 +18,9 @@ its section below becomes the notes of the GitHub release (see README.md).
   chapter's list, Skills, Education, Languages. In the night look the
   Experience and Side projects lists are menus (rows like a terminal
   menu's entries, an arrow key on each, lit and glitching once under the
-  mouse, a hint line with a blinking cursor): picking an entry takes the
+  mouse, a hint line with a blinking cursor; always open, seen from
+  afar too, and a row clicked on a panel down the street flies straight
+  to its entry): picking an entry takes the
   camera round a corner into the chapter's detour, a block of side
   streets and the avenue where each job and each project has its own
   panel (a project's: what it does, a link to its page), with a side
@@ -29,9 +31,12 @@ its section below becomes the notes of the GitHub release (see README.md).
   the browser's back) flies back to the list, and the address follows
   the panel (`#cv-exp-3`; a link to it opens the night there). Each list
   has its "In numbers" box (roles, companies, technologies; projects,
-  technologies); in the night look, the jobs' box adds a timeline of the
-  jobs and Skills the technologies most used at work, both made from
-  the jobs' dates and stacks. On paper the jobs follow their title as a
+  technologies); in the night look, the jobs' box adds where they were,
+  as a metro line (a station per place, newest at the top, the current
+  one lit, its jobs' numbers flying to them, a dashed branch to the
+  places a job went to), and Skills the technologies most used at work,
+  made from the jobs' stacks. In the Experience menu, the jobs done
+  while a student have a mortarboard before their number. On paper the jobs follow their title as a
   list (the roles at one company set in under its line, which the night
   look shows on each of their panels), the projects a line each. The
   panels hang some high,
@@ -41,7 +46,10 @@ its section below becomes the notes of the GitHub release (see README.md).
   panel, one more step goes to the credits: the copyright on a pixel LED
   billboard on the side of a building, booting as the camera comes (the
   footer stays for screen readers). Buildings in front of a panel hide
-  it (each panel is clipped to what the camera sees of it). The night
+  it (each panel is clipped to what the camera sees of it), and so do
+  the footbridges and skybridges across the street, their glass too (a
+  panel never shows through a bridge, nor over one in the middle of it).
+  The night
   comes in without a jump: the city is made in the background (a Web
   Worker, shaders compiled on the side, a hidden first frame), in small
   steps so the plain CV never freezes, scrolls freely and is not slowed
@@ -66,7 +74,12 @@ its section below becomes the notes of the GitHub release (see README.md).
   no hitch when it changes; while the camera rests at a panel, the city
   has the best quality the device holds at 30 frames a second, and the
   resolution is lowered only while it moves. Only the parts of the city in
-  view are drawn, each with only the lights that reach it; a device far
+  view are drawn, each with only the lights that reach it. Far lights
+  don't shimmer: a lamp, a neon strip, a car's lights or a light trail
+  thinner than a pixel is spread over the pixels it touches, each lit by
+  the share it covers (the same light in all, no blinking dots or broken
+  lines as the camera moves), and the edges of lit windows and shop
+  fronts are smoothed over a pixel; a device far
   too slow (no graphics card) keeps the plain CV. At most 60 frames a
   second, on 120 Hz screens too, 30 once settled; back to plain, it frees
   the graphics card's memory. `?debug` shows what each frame costs. On a slow connection the
@@ -84,7 +97,9 @@ its section below becomes the notes of the GitHub release (see README.md).
   key moves one panel (Home and End too); at the end, a button goes back
   to the start. A "CV" link in the header.
   The city (`static/js/city/`, WebGL2, no library) is generated from a seed
-  round that way: streets lined with fronts full of neon signs, LED
+  round that way: streets lined with fronts full of neon signs (the
+  blade signs sticking out of the fronts keep some space between them,
+  never packed side by side), LED
   screens of all sizes playing 16 little animated ads (some wrapping round
   corners) and shops; side streets; buildings of many shapes (setbacks,
   crosses, L shapes, twin towers joined by bridges, stacked blocks) and a
@@ -105,7 +120,8 @@ its section below becomes the notes of the GitHub release (see README.md).
   (the mobile apps share one, each app linked to its page).
   Round each job's and project's panel the city speaks of it: the big
   neon sign by the panel shows its keyword (a job's, from `neon` in
-  `content/cv.toml` or its stack) or its name (a project's), the signs
+  `content/cv.toml` or its stack) or its name (a project's), the
+  Experience list's says EMBEDDED SYSTEMS (`experience_neon`), the signs
   nearby take their words from it, and a project's screens play its
   own pixel animation (the serial console for maxicom, the LED strip,
   the snake, a turning cube for the mobile apps, highlighted code
@@ -121,6 +137,8 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- The "New: maxicom" link is gone from the header (`latest` left out of
+  `site.toml`; set it again to show the latest thing there).
 - Text over the star background is easier to read: the stars fly at half
   the speed (about 17 s across the screen, shorter streaks), and the text
   of the home, contact and project pages has a soft dark halo, so a star

@@ -92,6 +92,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   const words = [];       // { offset of its instance, word }: the atlas fills their rectangle
   const megas = [];       // where the megastructures are: { side, z, x0, x1, z0, z1 }
   const footprints = [];  // every block of building: { x0, x1, z0, z1, y0, top } (where lanes may cross; what hides the panels: cv.js)
+  const occluders = [];   // other blocks that hide the panels (footbridges' decks): the same, and `panel`: the one hanging under it (not hidden by it)
   const lampRows = [];    // the rows of street lamps, for the shader (below)
   let hollows = 0;        // buildings open on pillars, so far
 
@@ -162,6 +163,21 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // room), ... }], or null. (Moving a thing a little rather than leaving
   // it out: chosen without random numbers, so nothing else changes.)
   const firstFree = (spots) => spots.find((spot) => isFree(spot.r)) ?? null;
+  // Blade signs keep their distance from each other (packed side by side
+  // they read as clutter): each also has an elbow room, wider than the
+  // blade along its front and above and below it (bladeOn), that no other
+  // blade's elbow room may cross. Only blades look at these, so the rest
+  // of the city is placed as before.
+  const BLADE_GAP = 450;           // half the space kept between two blades along a front
+  const BLADE_GAP_Y = 250;         // half the space kept between two blades one over the other
+  const elbows = new Map();        // "gx,gz" -> [elbow room]
+  const elbowFree = (r) => gridKeys(r).every((k) => !(elbows.get(k) || []).some((t) => through(r, t, 0)));
+  function takeElbow(r) {
+    for (const k of gridKeys(r)) {
+      if (!elbows.has(k)) elbows.set(k, []);
+      elbows.get(k).push(r);
+    }
+  }
   // Places along a front, near `at`: at itself, then a step each way, then
   // two... within [lo, hi]
   function slides(at, lo, hi, step, n = 4) {
@@ -172,7 +188,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // Put something off until the rest of the street is on its fronts
   // (putLater, below); its random numbers are drawn now, as before.
   //   'blade' (a blade sign): at the first free place among spots (its
-  //     room, and draw(spot)), or left out; it gives way to the screens;
+  //     room free, its elbow room clear of other blades', and
+  //     draw(spot)), or left out; it gives way to the screens;
   //   'balcony': left out if its room is taken;
   //   'fin': cut round what crosses it.
   const laterOn = (kind, entry) => later.push({ kind, ...entry });
@@ -181,8 +198,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       for (const e of later) {
         if (e.kind !== kind) continue;
         if (kind === 'blade') {
-          const spot = firstFree(e.spots);
-          if (spot) { take(spot.r); e.draw(spot); }
+          const spot = e.spots.find((s) => isFree(s.r) && elbowFree(s.elbow));
+          if (spot) { take(spot.r); takeElbow(spot.elbow); e.draw(spot); }
         } else if (kind === 'balcony') {
           if (isFree(e.r)) { take(e.r); e.draw(); }
         } else {
@@ -1057,11 +1074,15 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const color = pick(neon);
     const strength = chance(0.75) ? between(5, 11) : -between(3, 6);
     const st = signState(z0, x0);
-    // (its room: from the wall to its outer edge, its bracket's width)
+    // (its room: from the wall to its outer edge, its bracket's width; its
+    // elbow room: BLADE_GAP each way along the front, BLADE_GAP_Y above
+    // and below)
     const heights = [y, y + height + 100, y - height - 100].filter((b) => b >= yMin && b <= yMax - height);
     const spots = slides(along, lo, hi, 140).flatMap((a) => heights.map((b) => {
       const [rx, rz] = onFace(face, a, (out + 10) / 2), [rsx, rsz] = sizeOn(face, out + 10, 60);
-      return { a, b, r: roomOf(rx, b, rz, rsx, height + 10, rsz) };
+      const [esx, esz] = sizeOn(face, out + 10, 60 + 2 * BLADE_GAP);
+      return { a, b, r: roomOf(rx, b, rz, rsx, height + 10, rsz),
+        elbow: roomOf(rx, b - BLADE_GAP_Y, rz, esx, height + 10 + 2 * BLADE_GAP_Y, esz) };
     }));
     laterOn('blade', { spots, draw: ({ a, b }) => {
       const [x, z] = onFace(face, a, out / 2 + 10);
@@ -1625,6 +1646,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       const st = power(z, S.c);
       const c = chance(0.6) ? [0.85, 0.92, 1] : pick(neon);
       const r = rand(), span = S.front * 2;
+      // (what of the panels behind it it hides, glass too, as a footbridge;
+      // one of building is a building's block, mass)
+      if (!quiet && (r < 0.4 || r >= 0.75)) occluders.push({ x0: S.c - span / 2, x1: S.c + span / 2, z0: z - d / 2, z1: z + d / 2, y0: y, top: y + (r < 0.4 ? h : 78) });
       if (r < 0.4) {
         box(KIND.SOLID, S.c, y, z, span, 16, d, 0, 0.05, 0.05, 0.055, 0.4);
         box(KIND.GLOW, S.c, y + h - 14, z, span - 40, 4, d * 0.3, st, ...c, 2.5);
@@ -1843,6 +1867,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const top = y + 60;                        // the walk
     // the deck, its lit edges, the girders, the strips under it
     part(KIND.SOLID, 0, y, b0, span, 60, d, 0, ...steel, 0.4);
+    // (what of the panels behind it it hides: from its girders up to the
+    // roof of its walk, its glass too: a panel is drawn over the city, it
+    // can't be seen dimmed through glass, it would look in front of it;
+    // an open truss is seen through above the balustrades; the panel
+    // hanging under it is not behind it, cv.js leaves it out)
+    const hides = (a, sa, roof) => {
+      const [x, z] = put(a, b0), [sx, sz] = size(sa, d);
+      occluders.push({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, y0: y - (stop ? 22 : 90), top: y + 60 + roof, panel: stop ? stops.indexOf(stop) : -1 });
+    };
+    if (style !== 0) hides(0, span, style === 1 ? 320 : 116);
     for (const k of [-1, 1]) {
       part(KIND.GLOW, 0, y + 6, b0 + k * (d / 2 + 2), span - 40, 5, 4, st, ...c, 3);
       const shallow = stop && k > 0;   // in front of the panel: no deeper than the rail
@@ -1868,6 +1902,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       for (let i = 0; i < n; i++) {
         const a = -reach + (i + 0.5) * w;
         const h = 330 + 240 * Math.sin(Math.PI * (i + 0.5) / n);
+        hides(a, w + 2, h + 14);
         pane(a, top + h, b0, w + 2, 10, d - 30, GLASS_COOL, 0.22, 120, 4, 0.06);
         for (const k of [-1, 1]) {
           part(KIND.GLOW, a, top + h + 10, b0 + k * (d / 2 - 15), w + 2, 4, 6, st, ...c, 3);
@@ -2127,7 +2162,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     atlas: { height: atlas.height, places: atlas.places },
     bounds: { firstZ, lastZ, endZ, x0: -9000, x1: AVENUE.c + 9000 },
     megas,
-    // the blocks of the buildings (cv.js hides what of a panel is behind them)
-    solids: footprints,
+    // the blocks of the buildings and of the footbridges (cv.js hides what
+    // of a panel is behind them)
+    solids: footprints.concat(occluders),
   };
 }
