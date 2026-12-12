@@ -50,8 +50,16 @@ its section below becomes the notes of the GitHub release (see README.md).
   streets (never through a building), some rising over the street,
   some diving into it, glitching like holograms in transit, light trails
   behind them; the city's signs, lamps and screens power on as they pass.
-  On a phone each panel fills the width, centred; a tall one is read in
-  steps, the camera going down it. Quality follows the device: measured
+  On a phone (or a narrow window) the panels are not in the street: the
+  one in front is a flat glass sheet over the lower part of the screen
+  (on the right, the phone held sideways), above the buttons, with a
+  neon edge; its text scrolls with a finger (or the wheel), a swipe
+  sideways (or ‹ ›) goes to the next place: the sheet fades out, the
+  camera flies, the next panel is seen hanging in the street ahead and
+  comes forward as the sheet once there. Its bar is simple: ‹, the name
+  of what is in front ("Experience · 3/5" in a chapter), ›, and a ⋯ menu
+  (plain version, print); "◂ swipe ▸" shows until the first move.
+  Turning the phone keeps the camera where it was. Quality follows the device: measured
   before the night shows, then adjusted both ways, the resolution first
   and the lights only on slow devices (the rooms behind the windows, soft
   shadows, the whole glow and the far details stay at every level), with
@@ -95,6 +103,16 @@ its section below becomes the notes of the GitHub release (see README.md).
   Its projects' names, pages, colours and features come from their own
   folders, so they are written once; the CV adds its own line for each
   (the mobile apps share one, each app linked to its page).
+  Round each job's and project's panel the city speaks of it: the big
+  neon sign by the panel shows its keyword (a job's, from `neon` in
+  `content/cv.toml` or its stack) or its name (a project's), the signs
+  nearby take their words from it, and a project's screens play its
+  own pixel animation (the serial console for maxicom, the LED strip,
+  the snake, a turning cube for the mobile apps, highlighted code
+  scrolling for tree-sitter-ptuscript) captioned with its name. The
+  projects' streets are an alley of screens, the jobs' are thick with
+  their keyword signs. A panel the camera leaves fades by its nearest
+  edge (its side box too), so passing close by it never fills the screen.
   On the fronts nothing goes through anything else: signs, screens,
   balconies, iron stairs, elevators, sky streets, skybridges and
   footbridges each keep their own room (a thing that would cross another

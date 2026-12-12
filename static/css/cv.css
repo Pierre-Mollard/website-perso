@@ -314,6 +314,8 @@
 /* night, at the end (cv.js cv-at-end): back to the start */
 .cv-restart { display: none; }
 .cv-3d.cv-at-end .cv-restart { display: inline-block; }
+/* a phone's night only (cv-sheet, below): the ⋯ menu, the swipe hint */
+.cv-menu-button, .cv-menu, .cv-swipe { display: none; }
 /* night, at a job's or a project's own panel (cv.js cv-detour): back to its list */
 .cv-up { display: none; }
 .cv-3d.cv-detour .cv-up { display: inline-block; }
@@ -334,6 +336,11 @@
      screen readers), and no free view (room for ↩; on the main road it is back) */
   .cv-where-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cv-3d.cv-detour .cv-freeview { display: none; }
+}
+/* a very narrow phone (320 px): in the night, no "Print / PDF" in the bar
+   (it would not fit; printing gives the plain CV, its button is there) */
+@media (max-width: 22.5rem) {
+  .cv-3d .cv-print { display: none; }
 }
 
 /* ---------------------------------------------------------------- night */
@@ -805,6 +812,189 @@
     .cv-3d .cv-aside { transform: none; opacity: 1; transition: none; }
     .cv-3d .cv-load { display: none; }
     .cv-3d .cv-meter { background-size: calc(var(--m) * 100%) 100%, auto; transition: none; }
+    .cv-3d .cv-swipe { animation: none; }
+  }
+  /* ---- a phone, or a narrow window (cv.js cv-sheet): the panels are
+     not in the street, where they were too small to read and could only
+     be read in camera steps. The one in front is a flat sheet from under
+     the header (--cv-sheet-top) down to the buttons (--cv-bar: their
+     height), the same margin all round, whatever its text; a phone held sideways: on the right
+     (--cv-sheet-left). The city is seen through its glass. Going to another place, it fades out first, the camera
+     flies, the next one fades in there (cv.js go, placePanels). Its text
+     scrolls with a finger inside it; a swipe sideways (or ‹ ›) goes to
+     the next place. The panel's glass,
+     its corner marks, a neon edge along its top. */
+  .cv-3d.cv-sheet .cv-camera > .cv-section {
+    top: var(--cv-sheet-top, 30%);
+    left: var(--cv-sheet-left, 12px);   /* (a phone held sideways: the right part) */
+    right: 12px;
+    bottom: calc(1rem + var(--cv-bar, 46px) + 12px);   /* above the buttons (.cv-controls: 1rem from the bottom) */
+    height: auto;                   /* the whole space between, whatever its text */
+    margin: 0;
+    width: auto !important;
+    box-sizing: border-box;
+    padding: 1.15rem 1.1rem 1.4rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;   /* its scroll stops at its ends: the page doesn't move */
+    touch-action: pan-y;            /* a finger scrolls it up and down */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--cv-pick) 60%, transparent) transparent;
+    clip-path: none;
+    cursor: auto;
+    will-change: opacity;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-top: 2px solid color-mix(in srgb, var(--cv-pick) 80%, transparent);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 -10px 28px -14px var(--cv-pick);
+    /* (out: fading, gone before the camera sets off, cv.js SHEET_OUT; in:
+       at once, exactly over its twin in the street, cv.js placePanels) */
+    transition: opacity 0.2s ease;
+  }
+  .cv-3d.cv-sheet .cv-camera .cv-hangers, .cv-3d.cv-sheet .cv-camera .cv-scan, .cv-3d.cv-sheet .cv-camera .cv-flash { display: none; }
+  /* its side panel inside it, at its end (as on a narrow screen) */
+  .cv-3d.cv-sheet .cv-camera .cv-aside { position: static; width: auto; margin-top: 1rem; }
+  .cv-3d.cv-sheet .cv-camera .is-open .cv-aside { transform: none; opacity: 1; }
+  /* a phone (cv.js cv-compact): every panel the sheet's size, its padding,
+     its neon edge (--cv-sheet-w, --cv-sheet-h), its details open, still,
+     its side panel inside it: in the street (its twin) it looks the same
+     as its sheet, which takes its place without a jump */
+  .cv-3d.cv-compact .cv-section {
+    box-sizing: border-box;
+    width: var(--cv-sheet-w) !important;
+    height: var(--cv-sheet-h);
+    overflow: hidden;
+    padding: 1.15rem 1.1rem 1.4rem;
+    border-top: 2px solid color-mix(in srgb, var(--cv-pick) 80%, transparent);
+    /* No blur of the city behind it: over a city redrawn every frame, a
+       blur the size of the screen is made again every frame, heavy for a
+       phone's graphics chip, and it flickers while its text scrolls. A
+       little more opaque instead. Its corner marks in its background:
+       they stay at its corners while its text scrolls (as ::before and
+       ::after they would scroll with the text). */
+    backdrop-filter: none;
+    background:
+      linear-gradient(var(--cv-mark), var(--cv-mark)) left top / 14px 2px no-repeat,
+      linear-gradient(var(--cv-mark), var(--cv-mark)) left top / 2px 14px no-repeat,
+      linear-gradient(var(--cv-mark), var(--cv-mark)) right bottom / 14px 2px no-repeat,
+      linear-gradient(var(--cv-mark), var(--cv-mark)) right bottom / 2px 14px no-repeat,
+      var(--cv-sheet);
+  }
+  .cv-3d.cv-compact .cv-section::before, .cv-3d.cv-compact .cv-section::after, .cv-3d.cv-compact .cv-glow { display: none; }
+  /* the sheets flat, not in a 3D scene: scrolled by the browser on its
+     own (the camera's layer is plain on a phone, cv.js) */
+  .cv-3d.cv-sheet .cv-camera { transform-style: flat; }
+  .cv-3d.cv-compact .cv-aside { position: static; width: auto; margin-top: 1rem; transform: none; opacity: 1; transition: none; backdrop-filter: none; background: var(--cv-sheet); }
+  .cv-3d.cv-compact .cv-section .cv-more { grid-template-rows: 1fr; opacity: 1; transition: none; }
+  .cv-3d.cv-compact .cv-toc li { opacity: 1; translate: none; transition: none; }
+  .cv-3d.cv-compact .cv-load, .cv-3d.cv-compact .cv-hangers { display: none; }
+  .cv-3d.cv-compact .cv-timeline i::after { transform: none; transition: none; }
+  .cv-3d.cv-compact .cv-most i, .cv-3d.cv-compact .cv-meter { background-size: calc(var(--m) * 100%) 100%, auto; transition: none; }
+  /* the twins of the panels, in the street (cv.js previews): a layer like
+     the camera's, each placed as a panel is on a computer, open, still */
+  .cv-previews { display: none; }
+  .cv-3d.cv-sheet .cv-previews {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    pointer-events: none;
+  }
+  .cv-3d .cv-preview { pointer-events: none; cursor: auto; transition: none; }   /* (its opacity follows the camera each frame, cv.js) */
+  .cv-3d .cv-preview .cv-load { display: none; }
+  .cv-3d .cv-preview .cv-more, .cv-3d .cv-preview .cv-toc li { transition: none; }
+  .cv-3d .cv-preview .cv-aside { transform: none; opacity: 1; transition: none; }
+  /* ---- a phone's bar (cv-sheet): one glass bar the sheet's width, its
+     neon edge too: ‹, what is in front ("Skills"; in a chapter, where in
+     it: "Experience · 3/5"), › ; beside it ⋯, a menu with the plain look and
+     print (cv.js). Back to a chapter's list: the button in the sheet (and
+     the phone's own back). Each thing to tap 44 px at least. */
+  .cv-3d.cv-sheet .cv-controls { left: 12px; right: 12px; gap: 8px; align-items: stretch; }
+  /* (no free view either: a finger swipes from place to place, the
+     sheet's text scrolls) */
+  .cv-3d.cv-sheet .cv-toggle, .cv-3d.cv-sheet .cv-print, .cv-3d.cv-sheet .cv-up, .cv-3d.cv-sheet .cv-freeview { display: none; }
+  .cv-3d.cv-sheet .cv-steps, .cv-3d.cv-sheet .cv-menu-button, .cv-3d.cv-sheet .cv-menu:not([hidden]) {
+    background: var(--cv-sheet);   /* (no blur, as the sheets: the city behind changes every frame) */
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top: 2px solid color-mix(in srgb, var(--cv-pick) 80%, transparent);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 -8px 22px -14px var(--cv-pick);
+  }
+  .cv-3d.cv-sheet .cv-steps { flex: 1; min-width: 0; margin: 0; gap: 0; }
+  .cv-3d.cv-sheet .cv-controls .cv-steps button, .cv-3d.cv-sheet .cv-controls .cv-menu-button {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 0 0.6rem;
+    border: 0;
+    background: transparent;
+    color: var(--cv-pick);
+    font-size: 1.2rem;
+  }
+  .cv-3d.cv-sheet .cv-controls .cv-menu-button { display: block; border-top: 2px solid color-mix(in srgb, var(--cv-pick) 80%, transparent); }
+  /* at the end: › leads nowhere, dimmed; ↺ back to the start, a button of the bar too */
+  .cv-3d.cv-sheet.cv-at-end .cv-controls .cv-next { opacity: 0.3; }
+  .cv-3d.cv-sheet.cv-at-end .cv-controls .cv-restart {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 0 0.6rem;
+    font-size: 1.2rem;
+    color: var(--cv-pick);
+    background: var(--cv-sheet);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top: 2px solid color-mix(in srgb, var(--cv-pick) 80%, transparent);
+    border-radius: 3px;
+  }
+  .cv-3d.cv-sheet .cv-controls .cv-steps button:hover, .cv-3d.cv-sheet .cv-controls .cv-menu-button:hover { background: transparent; color: var(--cv-pick); }
+  .cv-3d.cv-sheet .cv-controls .cv-steps button:active, .cv-3d.cv-sheet .cv-controls .cv-menu-button:active { background: color-mix(in srgb, var(--cv-pick) 22%, transparent); }
+  .cv-3d.cv-sheet .cv-where {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    align-self: center;
+  }
+  .cv-3d.cv-sheet .cv-where-name { position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--cv-night-muted); }
+  /* the menu: above the ⋯, its two choices as rows */
+  .cv-3d.cv-sheet .cv-menu:not([hidden]) {
+    display: grid;
+    gap: 4px;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    min-width: 12rem;
+    padding: 6px;
+  }
+  .cv-3d.cv-sheet .cv-controls .cv-menu button {
+    min-height: 44px;
+    text-align: left;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--cv-night-ink);
+  }
+  .cv-3d.cv-sheet .cv-controls .cv-menu button:active { background: color-mix(in srgb, var(--cv-pick) 22%, transparent); }
+  /* how to move: over the bar's middle, until the first move (cv.js) */
+  .cv-3d.cv-sheet .cv-swipe {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 1px);
+    translate: -50% 0;
+    font: 0.62rem/1 var(--font-mono);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--cv-pick);
+    pointer-events: none;
+    animation: cv-swipe-hint 2.4s ease-in-out infinite;
+  }
+  .cv-3d.cv-sheet.cv-moved .cv-swipe { display: none; }
+  /* a phone held upright: a list's rows without their dates, the room
+     for their titles (the dates are on each one's panel, and in the
+     timeline) */
+  @media (max-width: 30rem) {
+    .cv-3d.cv-sheet .cv-toc-end .cv-meta { display: none; }
   }
   .cv-leaving .cv-section { opacity: 0 !important; }
   .cv-leaving .cv-scene { opacity: 0; transition-duration: 0.45s; }
@@ -867,6 +1057,8 @@
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+/* the swipe hint: breathing slowly */
+@keyframes cv-swipe-hint { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 /* a terminal's cursor: on half the time */
 @keyframes cv-caret {
   0%  { opacity: 1; }

@@ -111,6 +111,8 @@
   --cv-night-muted: #a9a9b6;               /* night: dates, places; 7.9 */
   --cv-night-rule: rgba(238, 238, 243, 0.2);
   --cv-panel: rgba(22, 22, 30, 0.82);     /* night: behind a panel's text (like the header, a little more see-through) */
+  --cv-sheet: rgba(22, 22, 30, 0.9);      /* night on a phone: a panel as a sheet (no blur behind it: a little more opaque) */
+  --cv-mark: rgba(255, 255, 255, 0.75);   /* night: a panel's corner marks */
   --cv-neon: #ffffff;                      /* night: the glow of titles */
   --cv-pick: #2ac3de;                      /* night: what can be pressed (a chapter's menu, the way back): the site's cyan; 8.6 */
   /* the 3D city; JavaScript reads these: write them #rrggbb */

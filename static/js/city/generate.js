@@ -52,7 +52,7 @@ const LAMP_Y = 520;
 
 // the pixel ads of the screens (shaders.js screenColor): their caption
 export const SCREEN_CAPTIONS = ['SCOPE 1GS/s', '/dev/ttyUSB0', 'WS2812', 'braille-snake', 'make flash', 'UART 8N1', 'ESP32', 'HEXDUMP',
-  'FFT 1024', 'RADAR', 'HEX RAIN', 'TUNNEL', 'NOODLES', 'SALE -50%', 'CUBE.EXE', 'ECG 72 BPM'];
+  'FFT 1024', 'RADAR', 'HEX RAIN', 'TUNNEL', 'NOODLES', 'SALE -50%', 'CUBE.EXE', 'ECG 72 BPM', 'SYNTAX'];
 
 // past the CV's last stop: the street's city for this long, then a
 // plainer city for EXTRA more, into the haze; out to FAR_X on both sides
@@ -261,7 +261,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);   // the way's direction
     const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);    // to its right
     const street = st.street;
-    const word = i === stops.length - 1 ? 'EOF' : HERO[i % (HERO.length - 1)];
+    // its panel's first word (a job's keyword, a project's name), or one
+    // of the street's
+    const word = st.words[0] ?? (i === stops.length - 1 ? 'EOF' : HERO[i % (HERO.length - 1)]);
     const top = st.y - 260 + 950 * aspect(word, false);
     if (street.axis === 'z') {
       const across = -Math.sign(rx * st.side);   // the side of the street the sign is on
@@ -273,6 +275,28 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // a sign of the way's stops on this side of this z street, near z?
   const heroAt = (street, side, zHigh, zLow, margin) =>
     heroes.find((h) => h.street === street && h.worldSide === side && h.along < zHigh + margin && h.along > zLow - margin);
+
+  // The stop whose panel has something to say about the place (x, z): the
+  // nearest within NEAR that has words or a screen, or null. Round it the
+  // signs take their words from it (wordNear), the screens play its ad
+  // (screenOn): a job's street shows its keywords, a project's its screen.
+  const NEAR = 2800;
+  const telling = stops.filter((st) => st.words.length || st.screen);
+  function stopNear(x, z) {
+    let best = null, bestD = NEAR;
+    for (const st of telling) {
+      const d = Math.hypot(st.x - x, st.z - z);
+      if (d < bestD) { best = st; bestD = d; }
+    }
+    return best;
+  }
+  // a word for a sign at (x, z): most of the time one of the panel's near
+  // there (vertical signs: only short ones fit), else one of `list`
+  function wordNear(x, z, list, vertical) {
+    const st = stopNear(x, z);
+    const own = st ? st.words.filter((w) => !vertical || [...w].length <= 7) : [];
+    return own.length && chance(0.75) ? pick(own) : pick(list);
+  }
 
   // ------------------------------------------------------------ footbridges (where)
 
@@ -1022,7 +1046,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // (put off until the screens of its street are up: it gives way to them,
   // sliding along its front, between lo and hi, to a free place)
   function bladeOn(face, along, yMin, yMax, lo = along, hi = along) {
-    const word = pick(VERTICAL);
+    const word = wordNear(...onFace(face, along, 0), VERTICAL, true);
     let out = between(150, 240);
     let height = out * aspect(word, true);
     if (height > 1600) { out *= 1600 / height; height = 1600; }
@@ -1079,7 +1103,12 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // A screen on a face: its tint (the ads mix their own colours with it),
   // its program (which ad), its caption in the atlas, its frame.
   function screenOn(face, along, y0, width, height, limits = null) {
-    const program = Math.floor(rand() * SCREEN_CAPTIONS.length);
+    // near a project's panel, its own ad (its animation), its name as the
+    // caption; elsewhere any ad, with its own caption
+    const near = stopNear(...onFace(face, along, 0));
+    const own = near?.screen ? SCREEN_CAPTIONS.indexOf(near.screen) : -1;
+    const program = own >= 0 ? own : Math.floor(rand() * SCREEN_CAPTIONS.length);
+    const caption = own >= 0 ? near.caption ?? near.screen : SCREEN_CAPTIONS[program];
     const tint = chance(0.5) ? [0.85, 0.95, 1] : pick(neon);
     // (its room: its frame, from the wall to the screen's face; a free one
     // near, within limits)
@@ -1093,7 +1122,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     onFront(spot.r, () => {
       const st = power(z, x);
       const offset = box(KIND.SCREEN, x, y, z, sx, height, sz, st, ...tint, program);
-      if (offset >= 0) words.push({ offset, word: { text: SCREEN_CAPTIONS[program], vertical: false } });
+      if (offset >= 0) words.push({ offset, word: { text: caption, vertical: false } });
       const [fx, fz] = onFace(face, along, 4), [fsx, fsz] = sizeOn(face, 20, width + 60);
       box(KIND.SOLID, fx, y - 30, fz, fsx, height + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
       const [lx, lz] = onFace(face, along, 300);
@@ -1107,30 +1136,34 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   function dressFace(face, a0, a1, top) {
     const len = a1 - a0, mid = (a0 + a1) / 2;
     if (len < 250) return;
+    // round a project's panel, an alley of screens (they play its ad,
+    // screenOn); round a job's, more signs (with its words, wordNear)
+    const near = stopNear(...onFace(face, mid, 0));
+    const screens = near?.screen ? 1.7 : 1, signs = near && !near.screen ? 1.6 : 1;
     if (chance(0.45)) {  // an awning over the shop
       const [x, z] = onFace(face, mid, 70), [sx, sz] = sizeOn(face, 140, len * between(0.4, 0.8));
       onFront(roomOf(x, 250, z, sx, 12, sz), () => box(KIND.SOLID, x, 250, z, sx, 12, sz, 0, 0.04, 0.04, 0.045, 0.35));
     }
-    const blades = Math.floor(between(0.3, 3) * detail);
+    const blades = Math.floor(between(0.3, 3) * detail * signs);
     for (let i = 0; i < blades; i++) bladeOn(face, between(a0 + 0.15 * len, a1 - 0.15 * len), 280, Math.min(4200, top - 150), a0 + 60, a1 - 60);
     // (a thing w wide can move along this front within the lot, its base between y0 and y1)
     const within = (w, y0, y1) => ({ lo: a0 + w / 2 + 40, hi: a1 - w / 2 - 40, y0, y1 });
     // the screens: a big one high up, a tall banner, a small one lower down
-    if (top > 2600 && chance(0.6) && len > 600) {
+    if (top > 2600 && chance(Math.min(0.95, 0.6 * screens)) && len > 600) {
       const sw = Math.min(len * 0.8, between(700, 1700));
       const sh = sw * between(0.5, 0.75);
       if (top - sh - 300 > 900) screenOn(face, mid, between(900, top - sh - 300), sw, sh, within(sw, 900, top - sh - 300));
-    } else if (chance(0.35) && len > 700) {
+    } else if (chance(Math.min(0.9, 0.35 * signs)) && len > 700) {
       const width = Math.min(len * 0.7, between(500, 1100));
-      const word = pick(HORIZONTAL);
+      const word = wordNear(...onFace(face, mid, 0), HORIZONTAL, false);
       const high = Math.min(3600, top - 300) - width * aspect(word, false);
       if (high > 400) flatOn(face, mid, between(400, high), width, word, pick(neon), between(4, 9), undefined, within(width, 400, high));
     }
-    if (top > 2200 && chance(0.45)) {
+    if (top > 2200 && chance(Math.min(0.9, 0.45 * screens))) {
       const sw = between(260, 480), sh = sw * between(1.8, 3.2);
       if (top - sh - 200 > 500) screenOn(face, mid + between(-0.3, 0.3) * len, between(500, top - sh - 200), sw, sh, within(sw, 500, top - sh - 200));
     }
-    if (chance(0.5) && len > 500) {
+    if (chance(Math.min(0.9, 0.5 * screens)) && len > 500) {
       const sw = between(240, 520), sh = sw * between(0.55, 1.1);
       const high = Math.min(2000, top - 200) - sh;
       if (high > 380) screenOn(face, mid + between(-0.3, 0.3) * len, between(380, high), sw, sh, within(sw, 380, high));
@@ -1863,7 +1896,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     }
     // a sign on its face toward the camera (the panel's: on the other side
     // of the street from the panel)
-    const word = pick(HORIZONTAL);
+    const word = stop?.words.length ? pick(stop.words) : pick(HORIZONTAL);
     const sh = 120, sw = Math.min(reach * 0.6, sh / aspect(word, false));
     let a = between(-0.35, 0.35) * reach;
     if (stop) {

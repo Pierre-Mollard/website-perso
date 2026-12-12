@@ -169,7 +169,9 @@
     </aside>
   </section>
   {% for job in jobs %}
-  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience">
+  {# data-neon: the words of the neon signs round its panel (cv.js plan,
+     city/generate.js), the first on its big sign: its `neon`, or its stack #}
+  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience" data-neon="{{ (job.neon if job.neon is defined else job.stack | default([])) | join('|') }}">
     {% if job.employer is defined %}
     {# a role at a company where I had several: the company's line, above
        them on paper (with the first one: they are set in under it), at
@@ -256,7 +258,9 @@
   {# hidden: the night look only (on paper, the list above says it). Its
      name, the CV's words for it, then its page's features (a group of
      apps: each app, with a link to its page) #}
-  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" style="--tint: {{ p.tint }}" hidden>
+  {# round its panel: its name on the big sign, its tags on the others;
+     its screens play its ad (data-screen), named after it #}
+  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %} style="--tint: {{ p.tint }}" hidden>
     <h3 class="cv-proj-name">{{ p.name }}</h3>
     <p class="cv-tags">{{ p.tags }}</p>
     <p class="cv-meta">{{ p.text[:1] | upper }}{{ p.text[1:] }}</p>
@@ -372,5 +376,14 @@
   <button type="button" class="cv-restart" aria-label="{{ cv.restart }}">↺<span> {{ cv.restart }}</span></button>
   <button type="button" class="cv-toggle" data-plain="{{ cv.plain }}" data-night="{{ cv.night }}">{{ cv.plain }}</button>
   <button type="button" class="cv-print">{{ cv.print }}</button>
+  {# a phone's night (cv.css cv-sheet): the bar is only ‹ where › and this
+     menu, with the two buttons above in it (cv.js) #}
+  <button type="button" class="cv-menu-button" aria-expanded="false" aria-controls="cv-menu" aria-label="{{ cv.more }}">⋯</button>
+  <div class="cv-menu" id="cv-menu" hidden>
+    <button type="button" data-do="plain">{{ cv.plain }}</button>
+    <button type="button" data-do="print">{{ cv.print }}</button>
+  </div>
+  {# a phone's night: how to move, until the first move (cv.js) #}
+  <span class="cv-swipe" aria-hidden="true">◂ {{ cv.swipe }} ▸</span>
 </div>
 {% endblock %}

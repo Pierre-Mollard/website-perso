@@ -703,7 +703,7 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
       lines = max(lines, step(length(pa - ba * h), 2.6 * 1.6 / res.y));
     }
     c = hue(fract(t * 0.07 + 0.5)) * lines * 1.4;
-  } else {
+  } else if (program < 15.5) {
     // a heart monitor: a trace running, its beats, the rate in blocks
     float x = fract(uv.x - t * 0.35);
     float beat = fract(x * 3.0);
@@ -712,6 +712,21 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     float fade = smoothstep(0.0, 0.8, fract(uv.x - t * 0.35 + 0.02));
     float digits = textAt(px, floor(t * 0.5), seed) * step(0.8, uv.y) * step(uv.x, 0.4);
     c = vec3(0.3, 1.0, 0.55) * trace * (0.3 + 0.7 * fade) + vec3(1.0, 0.3, 0.35) * digits;
+  } else {
+    // highlighted code (a test script, tree-sitter-ptuscript): lines
+    // scrolling up, indented, each word in its colour (keywords purple,
+    // types blue, strings green, numbers orange), a comment line in grey
+    // now and then, some lines empty
+    float scroll = floor(t * 1.2);
+    float row = floor(px.y / 6.0) - scroll;
+    float k = floor(px.x / 4.0) - floor(hash11(row * 3.1 + seed) * 3.0) * 2.0;   // the cell in the line, past its indent
+    float len = 6.0 + floor(hash11(row * 5.7 + seed) * 20.0);
+    float inLine = step(0.0, k) * step(k, len) * step(hash11(row * 2.3 + seed + 5.0), 0.88);
+    float space = step(3.5, mod(k, 5.0));   // words of 4 letters, a space after each
+    float h = hash21(vec2(row, floor(k / 5.0)) + seed);
+    vec3 ink = h < 0.25 ? vec3(0.73, 0.6, 1.0) : h < 0.45 ? vec3(0.48, 0.64, 0.97) : h < 0.6 ? vec3(0.62, 0.81, 0.42) : h < 0.7 ? vec3(1.0, 0.62, 0.39) : vec3(0.75, 0.79, 0.96);
+    if (hash11(row * 7.7 + seed) > 0.85) ink = vec3(0.4, 0.45, 0.6);
+    c = ink * textAt(px, scroll, seed) * inLine * (1.0 - space) * 1.2;
   }
   return c;
 }

@@ -74,8 +74,16 @@ const header = document.querySelector('.site-header');
 const footer = document.querySelector('.site-footer');
 
 // what each panel is (route.js plan): a chapter's list (data-chapter), a
-// panel of its detour (data-detour), or of the main road
-const plan = panels.map((panel) => ({ chapter: panel.dataset.chapter, detour: panel.dataset.detour }));
+// panel of its detour (data-detour), or of the main road; and what the city
+// round it says about it (data-neon: its words, "|" between them;
+// data-screen: the pixel ad of its screens, data-caption: their name)
+const plan = panels.map((panel) => ({
+  chapter: panel.dataset.chapter,
+  detour: panel.dataset.detour,
+  words: panel.dataset.neon ? panel.dataset.neon.split('|') : [],
+  screen: panel.dataset.screen ?? null,
+  caption: panel.dataset.caption ?? null,
+}));
 const route = makeRoute(plan);   // the camera's ways, a stop per panel
 // the detour a panel is on (null: the main road)
 const detourOf = (i) => route.detours.find((d) => d.panels.includes(i)) ?? null;
@@ -267,18 +275,35 @@ function layout() {
   // the width, centred; one taller than the screen is read in steps, the
   // camera going down it (below)
   const compact = narrow || phone;
+  // (compact and wider than tall, a phone held sideways: the sheet on the
+  // right, the whole height; the city, the panel's place, on the left)
+  const sideways = compact && W > 1.2 * H;
   // the part of the window free for a panel: under the site's header,
   // above the buttons; a panel shows in its middle
   const top = (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) + 12;
   const bottom = (controls.hidden ? H : Math.min(H, controls.getBoundingClientRect().top)) - 12;
   const room = Math.max(0.5 * H, bottom - top);
+  // (compact: in the band above the sheet, cv-sheet: the panel's place,
+  // its big sign, there)
   const middle = (top + bottom) / 2 - H / 2;  // px under the window's middle
+  // compact: the sheet's place on the screen (cv.css cv-sheet), from under
+  // the header to above the buttons, 12 px from the sides (a phone held
+  // sideways: the right part). Every panel is that size there (cv-compact:
+  // the sheet, and its twin in the street the same), so at its place the
+  // camera sees its twin exactly where its sheet then comes
+  const sheetL = sideways ? Math.round(0.42 * W) : 12, sheetR = W - 12;
+  const sheetW = sheetR - sheetL, sheetH = bottom - top;
+  root.classList.toggle('cv-compact', compact);
+  root.style.setProperty('--cv-sheet-w', `${sheetW}px`);
+  root.style.setProperty('--cv-sheet-h', `${Math.round(sheetH)}px`);
   // the sizes of the panels unfolded, with their side panels (cv-measure:
   // all open at once, nothing moving), to frame them as they will be
+  // (as panels in the street, not sheets: cv-sheet put back below)
+  root.classList.remove('cv-sheet');
   root.classList.add('cv-measure');
   const sizes = panels.map((panel) => {
     const aside = panel.querySelector('.cv-aside');
-    const beside = aside && !narrow;   // on a phone it is inside the panel, at its end
+    const beside = aside && !narrow && !compact;   // on a phone it is inside the panel, at its end
     return { w: panel.offsetWidth, h: panel.offsetHeight, aw: beside ? aside.offsetWidth + ASIDE_GAP : 0, ah: beside ? aside.offsetHeight : 0 };
   });
   root.classList.remove('cv-measure');
@@ -287,7 +312,9 @@ function layout() {
   const fitAll = (groupW, groupH) => focal * Math.max(1.06, groupH / (0.92 * room), groupW / ((narrow ? 0.94 : 0.7) * W));
   // (compact: 84% of the width, for its lower edge: nearer the camera,
   // which looks down a little, it shows wider)
-  const frameAt = (groupW, groupH) => (compact ? focal * Math.max(1.06, groupW / (0.84 * W)) : fitAll(groupW, groupH));
+  // (compact: further back, so the band above the sheet shows its street)
+  // (compact: as far as makes it the sheet's width on the screen)
+  const frameAt = (groupW, groupH) => (compact ? focal * groupW / sheetW : fitAll(groupW, groupH));
   const stops = panels.map((panel, i) => {
     const st = route.stops[i];   // on its road: the main one, or its detour's
     const { w, h, aw, ah } = sizes[i];
@@ -296,7 +323,19 @@ function layout() {
     panel.classList.toggle('cv-aside-left', side > 0);
     const groupW = w + aw, groupH = Math.max(h, ah);
     // far enough to fit in the free part (with room around); never nearer than 1:1
-    const distance = frameAt(groupW, groupH);
+    // compact: the camera exactly where it sees the panel as its sheet:
+    // the panel square to its line of sight (which looks down LOOK_DOWN),
+    // at the depth D (along that line) that makes it the sheet's width,
+    // its middle `toSheet` px right of the window's middle and `toTop` px
+    // below it (its top edge at the sheet's top). In the camera's frame
+    // the panel's middle is at (X, Y, D): back in the street, the camera
+    // is `distance` before it along the way, camY high, camLat across.
+    const cosL = Math.cos(LOOK_DOWN), sinL = Math.sin(LOOK_DOWN);
+    const D = compact ? focal * groupW / sheetW : 0;
+    const toSheet = (sheetL + sheetR) / 2 - W / 2;
+    const toTop = top + h * focal / Math.max(1, D) / 2 - H / 2;
+    const X = toSheet * D / focal, Y = -toTop * D / focal;
+    const distance = compact ? sinL * Y + cosL * D : frameAt(groupW, groupH);
     // where along the way: `distance` ahead of the stop (but short of the
     // next corner: st.room; then the camera further back), or, hanging
     // from a footbridge (route.js hang), where the bridge is, the camera
@@ -338,23 +377,28 @@ function layout() {
     // turned toward the camera: its near edge shows larger)
     const onScreen = groupW * focal / distance;
     const shift = compact ? 0 : Math.max(0, Math.min(0.17 * W, W / 2 - onScreen / 2 - 0.07 * W));
-    const camLat = groupLat - side * shift * distance / focal;
+    // (sideways: the panel's place in the left part, beside the sheet)
+    const camLat = compact ? groupLat - X : groupLat - side * shift * distance / focal;
     // a little above it, looking down at it; higher still to show it lower
     // on screen, in the middle of the free part
-    const camY = y + distance * Math.tan(LOOK_DOWN) + middle * distance / focal;
+    const camY = compact ? y - cosL * Y + sinL * D : y + distance * Math.tan(LOOK_DOWN) + middle * distance / focal;
     // taller than the free part of the screen (compact): read in steps,
     // from its top at the top of the free part down to its bottom at its
     // bottom, each step three quarters of the screen further (camera
     // places: views, its height on screen lower by `off` px each)
     const tall = groupH * focal / distance;
     const reach = tall / 2 - room / 2 + 10;
-    const n = reach > 0 ? Math.ceil(2 * reach / (0.75 * room)) + 1 : 1;
+    // (compact: one place; the panel is a flat sheet there, read by
+    // scrolling it with a finger, cv-sheet below)
+    const n = !compact && reach > 0 ? Math.ceil(2 * reach / (0.75 * room)) + 1 : 1;
     const views = Array.from({ length: n }, (_, j) => (n > 1 ? reach - 2 * reach * j / (n - 1) : 0))
       .map((off) => ({ lat: camLat, y: camY + off * distance / focal }));
     // turned toward the camera, but not fully: it stays in perspective
     // (compact: fully, it fills the width: no edge nearer, larger)
-    const yaw = st.yaw + Math.atan2(camLat - lat, distance) * (compact ? 1 : 0.7);
-    const pitch = -LOOK_DOWN * 0.7;
+    // (compact: square to the camera's line of sight, as flat as the sheet)
+    const yaw = compact ? st.yaw : st.yaw + Math.atan2(camLat - lat, distance) * 0.7;
+    // (compact: facing the camera squarely, as flat as the sheet)
+    const pitch = -LOOK_DOWN * (compact ? 1 : 0.7);
     return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, road: st.road, s: st.s + ahead - distance, views };
   });
   // the credits: the camera in front of the billboard, framing it (with
@@ -416,6 +460,18 @@ function layout() {
   const step = 0.9 * H;
   const active = paths.find((p) => p.key === activeKey) ?? main;
   view = { W, H, focal, narrow, compact, stops, paths, active, path: active.places, rails, step };
+  // A phone (or a narrow window): the panels are not in the street but
+  // the one in front is a flat sheet from under the header down to the
+  // buttons at most, scrolled with a finger (cv.css cv-sheet); the city
+  // flies from place to place behind it.
+  root.classList.toggle('cv-sheet', compact);
+  dropPreviews();   // (made again at the next frame, at the new sizes)
+  // (its bottom: above the buttons' bar, in CSS from the bar's height,
+  // not from H: on a phone the browser's address bar comes and goes,
+  // the screen's height with it, the buttons stay at its bottom)
+  root.style.setProperty('--cv-bar', `${Math.round(controls.offsetHeight)}px`);
+  root.style.setProperty('--cv-sheet-top', `${Math.round(top)}px`);   // (top: 12 px under the header)
+  root.style.setProperty('--cv-sheet-left', `${Math.round(sideways ? 0.42 * W : 12)}px`);
   placesChanged = true;   // the panels' shadows are redrawn (placePanels)
   cv.style.perspective = `${focal}px`;
   fitScroll();
@@ -490,7 +546,8 @@ window.addEventListener('pointermove', (event) => {
   }
 }, { passive: true });
 window.addEventListener('pointerdown', (event) => {
-  if (event.pointerType !== 'mouse') drag = { id: event.pointerId, x: event.clientX, from: mouse.tx };
+  // (a phone's sheets: a sideways swipe goes to the next place instead)
+  if (event.pointerType !== 'mouse' && !view?.compact) drag = { id: event.pointerId, x: event.clientX, from: mouse.tx };
 }, { passive: true });
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drag = null; }, { passive: true });
 document.addEventListener('mouseleave', () => { mouse.tx = 0; mouse.ty = 0; });
@@ -677,6 +734,14 @@ function panelPose(i, t) {
 // A panel's style, written only when it changes: a custom property (the
 // colour of its lit edge...) set on a panel restyles all it holds, so
 // setting the same value every frame would cost for nothing.
+// A class on or off, only if it changes: classList.add or remove rewrites
+// the class attribute even when the class is already there (or not), and
+// then the browser restyles the element and all that is in it; placePanels
+// runs every frame
+function setClass(element, name, on) {
+  if (element.classList.contains(name) !== on) element.classList.toggle(name, on);
+}
+
 function setStyle(panel, name, value) {
   const memo = panel.cvStyle || (panel.cvStyle = {});
   if (memo[name] === value) return;
@@ -819,7 +884,11 @@ function placePanels(cam, t) {
   if (root.classList.contains('cv-3d')) {
     // the camera of the CSS scene: the inverse of the camera's pose
     const viewM = invertPose(cam.matrix);
-    camera.style.transform = `translateZ(${view.focal}px) ${cssCamera(viewM)} translate(${view.W / 2}px, ${view.H / 2}px)`;
+    // (a phone: the panels are flat sheets, not in the 3D scene: cv-sheet)
+    const lens = `translateZ(${view.focal}px) ${cssCamera(viewM)} translate(${view.W / 2}px, ${view.H / 2}px)`;
+    camera.style.transform = view.compact ? 'none' : lens;
+    previewBox.style.transform = view.compact ? lens : 'none';
+    if (view.compact && !previews) makePreviews();
     const forShadows = [], lights = [], lines = [];
     panels.forEach((panel, i) => {
       const p = panelPose(i, t);
@@ -835,16 +904,61 @@ function placePanels(cam, t) {
       const far = Math.max(0.3, Math.min(1, 1 - (-depth - own - 600) / 3500));
       // (flying: never; it leaves the page nearer than its place, and must
       // not fade for that)
-      const near = p.flying ? 1 : smoothstep(0.3 * own, 0.75 * own, -depth);
-      panel.style.transform = cssObject(m);
+      // (its nearest part counts: its edges, its side panel's outer edge,
+      // `x` from its middle along m's x axis; the camera leaving a panel
+      // for the next one passes close by its edge, which would fill the
+      // screen)
+      const across = viewM[2] * m[0] + viewM[6] * m[1] + viewM[10] * m[2];
+      const outer = st.aw ? (st.side > 0 ? -1 : 1) * (st.w / 2 + st.aw) : 0;
+      const nearest = Math.min(-depth, ...[-st.w / 2, st.w / 2, outer].map((x) => -(depth + x * across)));
+      const near = p.flying ? 1 : smoothstep(0.3 * own, 0.75 * own, nearest);
+      const span = view.active.spans.get(i);
+      const off = !span ? Infinity : progress < span[0] ? span[0] - progress : progress > span[1] ? progress - span[1] : 0;
+      if (view.compact) {
+        // a phone: only the panel of the place the camera is at shows,
+        // flat over the city (cv.css cv-sheet); shown again, it starts at
+        // its top
+        // (only once the camera is there, and where it is going: asked to
+        // go elsewhere, it goes at once, before the camera moves: go)
+        const goal = aim ?? Math.round(window.scrollY / view.step);
+        const shown = p.arrived >= 1 && off < 0.03 && !!span && goal >= span[0] && goal <= span[1];
+        if (shown && panel.cvStyle?.opacity !== '1') { panel.scrollTop = 0; panel.cvShownAt = t; }
+        panel.style.transform = 'none';
+        clear(panel);
+        // (in: fading in over its twin, SHEET_IN s, while the camera
+        // settles: the twin, under it, ends exactly where the sheet is;
+        // out: fading, cv.css)
+        setStyle(panel, 'transition', shown ? `opacity ${SHEET_IN}s ease` : '');
+        setStyle(panel, 'opacity', shown ? '1' : '0');
+        setStyle(panel, 'pointerEvents', shown ? '' : 'none');
+        setStyle(panel, 'visibility', shown || off < 1 ? '' : 'hidden');
+        // its twin in the street, as a panel is on a computer, until the
+        // sheet takes its place
+        const twin = previews[i];
+        const covered = shown && t - panel.cvShownAt > SHEET_IN;   // (the sheet fully in over it)
+        if (covered) setStyle(twin, 'opacity', '0');
+        else {
+          twin.style.transform = cssObject(m);
+          const seen = depth <= -150 && (p.flying && p.travelled < CLEAR ? clear(twin) : clip(twin, i, p, cam));
+          // (the one the camera is going to: whole until its sheet takes
+          // its place; the others, the one just left too, gone well before
+          // the camera comes close: it would fill the screen, blurred)
+          const going = !!span && goal >= span[0] && goal <= span[1];
+          const keep = p.flying || going ? 1 : smoothstep(0.7 * own, 1.2 * own, nearest);
+          setStyle(twin, 'opacity', seen ? (far * keep).toFixed(2) : '0');
+        }
+      }
+      if (!view.compact) panel.style.transform = cssObject(m);
       // what the buildings in front of it hide (flying too: one that flies
       // round a corner goes behind the buildings there)
       // (not in the first moments of its flight, its first CLEAR units
       // down the street: it leaves the page whole, as it was there; after
       // that the buildings hide it, when it turns a corner behind them)
-      const seen = depth <= -150 && (p.flying && p.travelled < CLEAR ? clear(panel) : clip(panel, i, p, cam));
-      setStyle(panel, 'opacity', seen ? (far * near).toFixed(2) : '0');
-      setStyle(panel, 'pointerEvents', seen ? '' : 'none');
+      if (!view.compact) {
+        const seen = depth <= -150 && (p.flying && p.travelled < CLEAR ? clear(panel) : clip(panel, i, p, cam));
+        setStyle(panel, 'opacity', seen ? (far * near).toFixed(2) : '0');
+        setStyle(panel, 'pointerEvents', seen ? '' : 'none');
+      }
       // flying: it glitches (cv.css); landed: a flash, once
       panel.classList.toggle('is-flying', p.flying && p.arrived > 0.03);
       if (p.flight && !p.flying) {
@@ -854,22 +968,22 @@ function placePanels(cam, t) {
       // arrived in front of it: it unfolds, its side panel drops down;
       // left behind (or, flown in, not the one in front), or not on the
       // camera's path: it folds back
-      const span = view.active.spans.get(i);
-      const off = !span ? Infinity : progress < span[0] ? span[0] - progress : progress > span[1] ? progress - span[1] : 0;
-      if (off < 0.12 && p.arrived >= 1) panel.classList.add('is-open', 'is-here');
-      else {
-        if (off > 0.3) panel.classList.remove('is-here');
-        if (off > 0.6 && p.arrived >= 1) panel.classList.remove('is-open');
+      if (off < 0.12 && p.arrived >= 1) { setClass(panel, 'is-open', true); setClass(panel, 'is-here', true); } else {
+        if (off > 0.3) setClass(panel, 'is-here', false);
+        if (off > 0.6 && p.arrived >= 1) setClass(panel, 'is-open', false);
       }
-      forShadows.push({ matrix: p.still, width: st.w, height: st.h, glow: p.arrived });
+      // (a phone: not in the street, no shadow there)
+      if (!view.compact) forShadows.push({ matrix: p.still, width: st.w, height: st.h, glow: p.arrived });
       // its own light: with it while it flies
       const mid = [m[12] - m[4] * st.h / 2, m[13] - m[5] * st.h / 2, m[14] - m[6] * st.h / 2];
-      lights.push({ level: p.arrived, flying: p.flying, pos: p.flying ? [mid[0] + m[8] * 120, mid[1], mid[2] + m[10] * 120] : null });
-      trailsOf(i, p, mid, t, lines);
+      lights.push({ level: view.compact ? 0 : p.arrived, flying: p.flying, pos: p.flying ? [mid[0] + m[8] * 120, mid[1], mid[2] + m[10] * 120] : null });
+      if (!view.compact) trailsOf(i, p, mid, t, lines);
       // its edge lit by the sign next to it, flickering with it (on its
       // own element, cv-glow: only its opacity changes, nothing else of
       // the panel is redrawn)
-      const g = renderer.heroGlow(i);
+      // (a phone: not in the street, no sign beside it: none, and nothing
+      // written on the sheet each time a sign flickers)
+      const g = view.compact ? null : renderer.heroGlow(i);
       if (g) {
         // which side of the panel the sign is on, seen from the front
         const fromLeft = (g.pos[0] - st.x) * Math.cos(st.yaw) - (g.pos[2] - st.z) * Math.sin(st.yaw) < 0;
@@ -952,17 +1066,35 @@ function showWhere() {
   shown = `${way.key} ${i}`;
   const d = i >= 0 ? detourOf(i) : null;
   root.classList.toggle('cv-detour', !!d);
-  if (d) {
-    // (the chapter's name: not shown on a phone, cv.css, still read out)
+  // (a phone's sheet: with the name of what it counts, "Experience ·
+  // 3/5", in the bar's middle, cv.css cv-sheet)
+  const label = (text) => {
     const name = document.createElement('span');
     name.className = 'cv-where-name';
-    name.textContent = `${panels[d.chapter].dataset.name} `;
-    where.replaceChildren(name, `${d.panels.indexOf(i) + 1}/${d.panels.length}`);
+    name.textContent = view.compact ? `${text} · ` : `${text} `;
+    return name;
+  };
+  if (d) {
+    // (the chapter's name: not shown on a narrow screen's bar, cv.css,
+    // still read out; shown on a phone's sheet)
+    where.replaceChildren(label(panels[d.chapter].dataset.name), `${d.panels.indexOf(i) + 1}/${d.panels.length}`);
     if (Number.isInteger(history.state?.cvPanel)) history.replaceState({ cvPanel: i }, '', `#${panels[i].id}`);
   } else {
     const m = i >= 0 ? route.main.indexOf(i) : route.main.length - 1;
-    where.textContent = `${m + 1} / ${route.main.length}`;
+    // (a phone's sheet: on the main road just its name, "Skills", the
+    // intro's the name at its top; a count only in a chapter, "3/5": one
+    // number, one meaning)
+    if (view.compact) where.textContent = i >= 0 ? sectionName(panels[i]) || document.querySelector('.cv-name')?.textContent || '' : '';
+    else where.textContent = `${m + 1} / ${route.main.length}`;
   }
+}
+
+// a section's name: a chapter's (data-name), or its heading's words
+// ("Skills", without its number); the intro has none
+function sectionName(panel) {
+  if (panel.dataset.name) return panel.dataset.name;
+  const heading = panel.querySelector('.cv-heading');
+  return heading ? [...heading.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim() : '';
 }
 
 function start() {
@@ -1103,6 +1235,8 @@ function goPlain() {
     wheelSteps(false);
     flights = [];
     camera.style.transform = '';
+    previewBox.style.transform = '';
+    dropPreviews();
     cv.style.perspective = '';
     scroller.replaceChildren();
     setFree(false);
@@ -1114,6 +1248,8 @@ function goPlain() {
       panel.style.visibility = '';
       panel.style.opacity = '';
       panel.style.clipPath = '';
+      panel.style.scale = '';
+      panel.style.transition = '';
       panel.cvStyle = {};
       panel.querySelector('.cv-hangers')?.remove();
     });
@@ -1143,7 +1279,16 @@ let aim = null;
 function step(by) {
   if (!root.classList.contains('cv-3d') || !view) return;
   pending = null;   // (the visitor goes elsewhere: a panel asked for earlier is forgotten)
-  go((aim ?? Math.round(window.scrollY / view.step)) + by);
+  const at = aim ?? Math.round(window.scrollY / view.step);
+  // on the way back from a detour to its list ("Back to the list", the
+  // camera not there yet): onward means along the main road, once at the
+  // list (leaveDetour), not back into the detour
+  const way = view.active;
+  if (!way.main && by > 0 && at === way.branch && progress > way.branch + 0.01) {
+    mainNext = (mainNext ?? way.branch) + by;
+    return;
+  }
+  go(at + by);
 }
 // To place i of the camera's path now. On a detour, further than its end
 // (past its last panel): to its end, then on along the main road
@@ -1157,8 +1302,80 @@ function go(i) {
     i = way.rejoin;
   }
   aim = Math.max(0, Math.min(view.path.length - 1, i));
-  window.scrollTo({ top: aim * view.step, behavior: reduceMotion ? 'instant' : 'smooth' });
+  const top = aim * view.step;
+  if (view.compact && Math.abs(window.scrollY - top) > 1) moved();
+  const scroll = () => window.scrollTo({ top, behavior: reduceMotion ? 'instant' : 'smooth' });
+  // (a phone's sheet: it fades out first, the camera sets off after it,
+  // SHEET_OUT s later; the next one shows once the camera is there:
+  // placePanels)
+  clearTimeout(goLater);
+  if (view.compact && root.classList.contains('cv-3d') && Math.abs(window.scrollY - top) > 1) goLater = setTimeout(scroll, SHEET_OUT * 1000);
+  else scroll();
 }
+const SHEET_OUT = 0.2;
+const SHEET_IN = 0.25;
+
+// A phone's sheet: each panel's twin in the street (cv.css cv-previews),
+// where it hangs on a computer: seen as the camera comes, it gives way to
+// the panel itself, the sheet, once there (placePanels). A copy for the
+// eye only: hidden from screen readers, no keyboard, no clicks (inert),
+// no ids. Made at the first frame in the street (the panels have their
+// width then), made again when the layout changes.
+const previewBox = document.createElement('div');
+previewBox.className = 'cv-previews';
+previewBox.setAttribute('aria-hidden', 'true');
+camera.after(previewBox);
+let previews = null;
+function makePreviews() {
+  previews = panels.map((panel) => {
+    const twin = panel.cloneNode(true);
+    twin.removeAttribute('id');
+    twin.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+    twin.classList.remove('is-here', 'is-flying', 'is-landing');
+    twin.classList.add('cv-preview', 'is-open');
+    twin.removeAttribute('hidden');
+    twin.inert = true;
+    for (const name of ['opacity', 'scale', 'visibility', 'pointerEvents', 'clipPath']) twin.style[name] = '';
+    twin.style.opacity = '0';
+    previewBox.append(twin);
+    return twin;
+  });
+}
+function dropPreviews() {
+  previewBox.replaceChildren();
+  previews = null;
+}
+let goLater = 0;
+// A phone's sheet: "◂ swipe ▸" over the bar (cv.css cv-swipe) until the
+// visitor first moves, here or on an earlier visit (remembered)
+function moved() {
+  root.classList.add('cv-moved');
+  try { localStorage.setItem('cv-moved', '1'); } catch { /* (private mode) */ }
+}
+try { if (localStorage.getItem('cv-moved')) root.classList.add('cv-moved'); } catch { /* (private mode) */ }
+
+// A phone's sheet: the ⋯ menu (the plain look, print) above the bar's end
+const menuButton = document.querySelector('.cv-menu-button');
+const menu = document.querySelector('.cv-menu');
+function setMenu(open) {
+  menu.hidden = !open;
+  menuButton.setAttribute('aria-expanded', String(open));
+}
+menuButton.addEventListener('click', () => setMenu(menu.hidden));
+menu.addEventListener('click', (event) => {
+  const what = event.target.closest('button')?.dataset.do;
+  if (!what) return;
+  setMenu(false);
+  if (what === 'plain') toggle.click();
+  else window.print();
+});
+// (closed by a tap anywhere else, or Esc)
+document.addEventListener('click', (event) => {
+  if (!menu.hidden && !event.target.closest('.cv-menu, .cv-menu-button')) setMenu(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !menu.hidden) { event.stopPropagation(); setMenu(false); }   // (only the menu: not back to the list too)
+});
 
 // ---- the main road and the detours
 
@@ -1271,6 +1488,9 @@ function wheelSteps(on) {
 function onWheel(event) {
   // (ctrl + wheel: the browser's zoom; free view: the wheel scrolls)
   if (!root.classList.contains('cv-3d') || event.ctrlKey || free) return;
+  // (a narrow window's sheet, cv-sheet: the wheel scrolls its text; on the
+  // city above it, it steps)
+  if (view?.compact && event.target.closest?.('.cv-section')) return;
   event.preventDefault();
   const now = performance.now() / 1000;
   if (now - wheelLast > QUIET) { wheelSum = 0; wheelSpent = false; }
@@ -1284,17 +1504,24 @@ function onWheel(event) {
 }
 
 // A finger: a swipe up or down makes one step (the page itself does not
-// scroll: cv.css touch-action); sideways, it turns the head (above)
+// scroll: cv.css touch-action); sideways, it turns the head (above).
+// A phone's sheet (cv-sheet): up and down on it scroll it (its text),
+// a swipe sideways anywhere goes to the next place (to the left) or the
+// one before; up and down on the city above it still make a step.
 let swipe = null;
 window.addEventListener('touchstart', (event) => {
-  if (event.touches.length === 1 && !event.target.closest?.('.cv-controls')) swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  if (event.touches.length === 1 && !event.target.closest?.('.cv-controls')) {
+    swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, sheet: !!event.target.closest?.('.cv-section') };
+  }
 }, { passive: true });
 window.addEventListener('touchend', (event) => {
   if (!swipe || !root.classList.contains('cv-3d') || free) return;
   const t = event.changedTouches[0];
   const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  const { sheet } = swipe;
   swipe = null;
-  if (Math.abs(dy) > 40 && Math.abs(dy) > 1.5 * Math.abs(dx)) step(dy < 0 ? 1 : -1);
+  if (view?.compact && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  else if (!(view?.compact && sheet) && Math.abs(dy) > 40 && Math.abs(dy) > 1.5 * Math.abs(dx)) step(dy < 0 ? 1 : -1);
 }, { passive: true });
 
 document.querySelector('.cv-prev').addEventListener('click', () => step(-1));
@@ -1339,7 +1566,19 @@ window.addEventListener('resize', () => {
     lastSize = [window.innerWidth, window.innerHeight];
     if (!renderer) return;
     renderer.resize();
-    if (look === 'night') layout();
+    if (look !== 'night') return;
+    // the place the camera is at (or going to) stays the same: a new
+    // height changes the scroll from one place to the next (layout step),
+    // the scroll is put back on that place, the camera with it
+    const street = root.classList.contains('cv-3d') && view;
+    const at = street ? (aim ?? Math.round(window.scrollY / view.step)) : null;
+    layout();
+    if (at !== null) {
+      aim = null;
+      progress = at;
+      speed = 0;
+      window.scrollTo({ top: at * view.step, behavior: 'instant' });
+    }
   }, 120);
 });
 
