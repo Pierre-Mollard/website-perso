@@ -77,7 +77,8 @@ const footer = document.querySelector('.site-footer');
 // panel of its detour (data-detour), or of the main road; and what the city
 // round it says about it (data-neon: its words, "|" between them;
 // data-screen: the pixel ad of its screens, data-caption: their name;
-// data-neon-added: "below|word", a sign added under each sign of `below`)
+// data-neon-added: "below|word", a sign added under each sign of `below`;
+// data-film, data-film-video: what its projector shows, city/films.js)
 const plan = panels.map((panel) => ({
   chapter: panel.dataset.chapter,
   detour: panel.dataset.detour,
@@ -85,6 +86,7 @@ const plan = panels.map((panel) => ({
   screen: panel.dataset.screen ?? null,
   caption: panel.dataset.caption ?? null,
   added: panel.dataset.neonAdded ? Object.fromEntries(panel.dataset.neonAdded.split('|').map((v, k) => [k ? 'word' : 'below', v])) : null,
+  film: panel.dataset.film ? { still: panel.dataset.film, video: panel.dataset.filmVideo ?? null } : null,
 }));
 const route = makeRoute(plan);   // the camera's ways, a stop per panel
 // the detour a panel is on (null: the main road)
@@ -158,7 +160,7 @@ function prepare() {
       neon: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssColor(`--cv-neon-${i}`)),
     };
     // the code that draws the city, fetched at once (its imports with it)
-    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas']) preload(`./city/${module}.js`);
+    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas', 'films']) preload(`./city/${module}.js`);
     // (made once: after a release, the night again only needs a renderer)
     let made = cityData;
     if (!made) {
@@ -1073,8 +1075,11 @@ function clip(panel, i, p, cam) {
       width: s.w, index: i, pad, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
     }) ?? '';
   }
+  // (all hidden: clipped to nothing, at once. Its opacity going to 0 is
+  // not enough: it fades (cv.css, 0.35 s), and meanwhile the whole panel
+  // would show through the bridge or the building that hides it)
   const hidden = value === 'hidden';
-  setStyle(panel, 'clipPath', hidden ? '' : value);
+  setStyle(panel, 'clipPath', hidden ? 'inset(50%)' : value);
   return !hidden;
 }
 

@@ -395,6 +395,29 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
             features = [s for s in e.data.get("sections", []) if s.get("kind") == "features"]
             out.append({**entry, **page(e), "id": entry["slug"], "stack": entry.get("stack", e.data.get("tags", [])),
                         "features": features[0]["items"] if features else [], "apps": [], "count": 1})
+    # its film (the projector across its panel, night): URLs of the site,
+    # its folder's files after its page's path; each file must exist
+    for i, p in enumerate(out):
+        film = p.get("film")
+        if not film:
+            continue
+        where = f"content/cv.toml projects[{i}].film"
+        require(film, ["still"], where)
+        urls = {}
+        for key in ("still", "video"):
+            if key not in film:
+                continue
+            name = film[key]
+            if name.startswith("/"):
+                urls[key], source = name, STATIC / name.lstrip("/")
+            else:
+                if p["path"] is None:
+                    raise BuildError(f"{where}: a group of apps has no folder: give {key} as a path of the site (\"/images/...\")")
+                folder_of = folders[entries[i]["slug"]].folder
+                urls[key], source = p["path"] + name, folder_of / name
+            if not source.is_file():
+                raise BuildError(f"{where}: {source} does not exist")
+        p["film"] = urls
     ids = [p["id"] for p in out]
     if len(set(ids)) != len(ids):
         raise BuildError("content/cv.toml: two projects would have the same panel (a project twice, or two groups of apps)")

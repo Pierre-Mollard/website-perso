@@ -42,6 +42,7 @@ import { programs, nextTask, texture, shadowTexture, framebuffer, multisampleFra
 import { SCENE_VS, SCENE_FS, DEPTH_FS, FULLSCREEN_VS, SKY_FS, DOWN_FS, UP_FS, COMPOSITE_FS } from './shaders.js';
 import { KIND, FLOATS, STEPS } from './format.js';
 import { paintAtlas } from './atlas.js';
+import { Films } from './films.js';
 import { multiply, perspective, ortho, lookAt, invertPose, transformPoint, normalize, linearColor, hash } from './math.js';
 
 const HEROES = 6;          // signs with shadows at a time: the nearest (assignSpots)
@@ -238,6 +239,16 @@ export class CityRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    // the drive-ins' pictures (films.js): their videos neither on a phone
+    // nor when less motion is asked
+    this.films = new Films(gl, city.films ?? [], { video: !this.light && !this.calm });
+    // the searchlights, for the sky's shader (6 at most: SKY_FS SEARCH)
+    const lights = (city.searchlights ?? []).slice(0, 6);
+    this.search = { count: lights.length, at: new Float32Array(24), move: new Float32Array(24) };
+    lights.forEach((l, i) => {
+      this.search.at.set([...l.pos, l.phase], i * 4);
+      this.search.move.set([this.calm ? 0 : l.speed, l.tilt, 0, 0], i * 4);
+    });
     await nextTask();
 
     this.stateRows = Math.ceil(city.states.length / 256);
@@ -794,10 +805,13 @@ export class CityRenderer {
     gl.uniform1i(u.uLampRows, this.lampRowCount);
     gl.uniform2f(u.uLampHead, this.city.lamps.y, this.city.lamps.range);
     gl.uniform3fv(u.uLampColor, this.lampColor);
+    this.films.update(this.camPos);   // (first: it uploads a video's frame)
     this.bindTexture(s, 'uAtlas', this.atlas, 0);
     this.bindTexture(s, 'uStates', this.states, 1);
     this.bindTexture(s, 'uSpotShadow', this.spotMap, 2);
     this.bindTexture(s, 'uMoonShadow', this.moonMap, 3);
+    this.films.bind(this, s, 4, 5);
+    gl.uniform1f(u.uSearchSpin, this.calm ? 0 : 1);
     // each cell with the lights that can reach it
     for (const [start, count, , cell] of runs) {
       gl.uniform1ui(u.uLightMask, this.lightMask(cell, lights));
@@ -822,6 +836,10 @@ export class CityRenderer {
     gl.uniform3fv(su.uMoonColor, this.colors.moon);
     gl.uniform3fv(su.uZenith, this.colors.zenith);
     gl.uniform3fv(su.uCloudLit, this.colors.cloud);
+    // the searchlights' beams (generate.js searchlights)
+    gl.uniform1i(su.uSearchCount, this.search.count);
+    gl.uniform4fv(su.uSearch, this.search.at);
+    gl.uniform4fv(su.uSearchMove, this.search.move);
     gl.uniform1f(su.uTime, t);
     gl.uniform1f(su.uEncode, this.encode);
     gl.bindVertexArray(this.emptyVao);
@@ -1031,6 +1049,7 @@ export class CityRenderer {
   // renderer, on a new canvas, if the night comes again)
   dispose() {
     this.disposing = true;
+    this.films?.dispose();
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 

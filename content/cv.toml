@@ -214,10 +214,14 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # line), then `text` after them, `stack` for the chips. In the night look
 # its name is on the big sign by its panel, its tags on the signs round it,
 # and `screen` is the pixel ad its screens play (one of SCREEN_CAPTIONS in
-# static/js/city/generate.js), its name as their caption.
+# static/js/city/generate.js), its name as their caption. `film`: what a
+# projector across the street shows of it, like a drive-in cinema: `still`
+# (an image) and, if any, `video` (an .mp4 looping, the still until it
+# plays), files of its folder (or, starting with "/", of the site).
 [[projects]]
 slug = "maxicom"
 screen = "/dev/ttyUSB0"   # the serial console
+film = { still = "plots-live-poster.webp", video = "plots-live.mp4" }
 tags = "Rust, open source"
 text = { en = "a command-line serial terminal, in the spirit of minicom. Terminal emulation, a line mode for logs, raw bytes in hex, live plots, and an API for scripts and AI agents (MCP server).", fr = "terminal série en ligne de commande, dans l'esprit de minicom. Émulation de terminal, mode ligne pour les logs, octets bruts en hexadécimal, graphes en direct, et une API pour les scripts et les agents IA (serveur MCP)." }
 
@@ -230,6 +234,7 @@ text = { en = "an ESP32 component for animated effects on WS2812 LED strips (rai
 [[projects]]
 slug = "tree-sitter-ptuscript"
 screen = "SYNTAX"   # highlighted code scrolling
+film = { still = "film.webp" }   # its code window, rendered from its page
 tags = "tree-sitter, open source"
 text = { en = "syntax highlighting for the PTU test scripts of IBM Rational Test RealTime (now HCL OneTest Embedded) in Vim and Neovim, with the C lines highlighted as C.", fr = "coloration syntaxique des scripts de test PTU d'IBM Rational Test RealTime (aujourd'hui HCL OneTest Embedded) pour Vim et Neovim, avec les lignes de C colorées comme du C." }
 
@@ -237,6 +242,7 @@ text = { en = "syntax highlighting for the PTU test scripts of IBM Rational Test
 placeholder = true   # not in the validated CV: my draft from its page's subtitle, to rewrite or accept
 slug = "braille-snake"
 screen = "braille-snake"   # the snake
+film = { still = "tmux-poster.webp", video = "tmux.mp4" }
 tags = "C, terminal"
 text = { en = "a Snake game drawn entirely in Unicode Braille characters, playable in any terminal and made for the tmux status bar.", fr = "jeu Snake rendu entièrement en caractères Braille Unicode, jouable dans n'importe quel terminal et optimisé pour la barre de statut de tmux." }
 
@@ -244,6 +250,7 @@ text = { en = "a Snake game drawn entirely in Unicode Braille characters, playab
 name = { en = "Mobile apps", fr = "Applications mobiles" }
 tags = "Android"
 screen = "CUBE.EXE"   # a turning cube (NeonCuber)
+film = { still = "/images/cv/apps-film.webp" }   # their logos
 apps = [
   { slug = "check-it", text = { en = "daily goal tracking (Kotlin, Android Studio)", fr = "suivi d'objectifs quotidiens (Kotlin, Android Studio)" } },
   { slug = "francoquiz", text = { en = "the geography of France as quizzes (Flutter)", fr = "géographie de la France en quiz (Flutter)" } },

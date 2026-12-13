@@ -264,7 +264,7 @@
      apps: each app, with a link to its page) #}
   {# round its panel: its name on the big sign, its tags on the others;
      its screens play its ad (data-screen), named after it #}
-  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %} style="--tint: {{ p.tint }}" hidden>
+  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
     <h3 class="cv-proj-name">{{ p.name }}</h3>
     <p class="cv-tags">{{ p.tags }}</p>
     <p class="cv-meta">{{ p.text[:1] | upper }}{{ p.text[1:] }}</p>

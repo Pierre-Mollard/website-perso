@@ -142,10 +142,9 @@ export function makeOcclusion(solids) {
       for (const u of [a - 0.5, a + 0.5, b - 0.5, b + 0.5]) if (u > u0 && u < u1) xs.push(u);
     }
     xs.sort((a, b) => a - b);
-    let open = 0, shut = 0, floating = 0;
-    const tops = [], bottoms = [];
-    const bands = [];   // per column: its floating hidden parts, [lo, hi], merged, in order
-    for (const u of xs) {
+    // a column at u: hidden from the top down to a, from the bottom up to b,
+    // and its floating hidden parts in between (merged, in order)
+    const column = (u) => {
       const spans = [];
       for (const sh of shadows) {
         if (u < sh.minU - pad || u > sh.maxU + pad) continue;
@@ -153,7 +152,6 @@ export function makeOcclusion(solids) {
         const span = across(sh.poly, Math.min(Math.max(u, sh.minU), sh.maxU));
         if (span) spans.push([span[0] - pad, span[1] + pad]);
       }
-      // hidden from the top down, from the bottom up
       let a = v0, b = v1, grew = true;
       while (grew) {
         grew = false;
@@ -162,7 +160,6 @@ export function makeOcclusion(solids) {
           if (hi2 >= b - 0.5 && lo2 < b) { b = lo2; grew = true; }
         }
       }
-      // the floating ones: what is left of the others between a and b
       const band = [];
       if (a < b) {
         const inside = spans.map(([l, h]) => [Math.max(l, a), Math.min(h, b)]).filter(([l, h]) => h > l).sort((p, q) => p[0] - q[0]);
@@ -172,6 +169,30 @@ export function makeOcclusion(solids) {
           else band.push([l, h]);
         }
       }
+      return { u, a, b, band };
+    };
+    // The holes join each floating part to the same one of the next column;
+    // where two columns don't have the same parts (one floating here, there
+    // already joined to the top: a bridge's edge crossing the panel's), the
+    // strip between them would have none: more columns there, halving the
+    // gap, until it is under a pixel.
+    const alike = (p, q) => p.band.length === q.band.length && p.band.every(([l, h], j) => l < q.band[j][1] && q.band[j][0] < h);
+    let cols = xs.map(column);
+    for (let pass = 0; pass < 8; pass++) {
+      const more = [];
+      for (let k = 0; k + 1 < cols.length; k++) {
+        if (cols[k + 1].u - cols[k].u > 1 && !alike(cols[k], cols[k + 1])) more.push((cols[k].u + cols[k + 1].u) / 2);
+      }
+      if (!more.length) break;
+      cols = cols.concat(more.map(column)).sort((p, q) => p.u - q.u);
+    }
+    xs.length = 0;
+    let open = 0, shut = 0, floating = 0;
+    const tops = [], bottoms = [];
+    const bands = [];   // per column: its floating hidden parts
+    for (const { u, a: a0, b: b0, band } of cols) {
+      let a = a0, b = b0;
+      xs.push(u);
       if (band.length) floating++;
       bands.push(band);
       if (a >= b) { a = b = Math.min(Math.max((a + b) / 2, v0), v1); shut++; }
@@ -205,7 +226,7 @@ export function makeOcclusion(solids) {
     for (let k = 0; k < xs.length;) {
       const n = bands[k].length;
       let m = k;
-      while (m + 1 < xs.length && bands[m + 1].length === n) m++;
+      while (m + 1 < xs.length && bands[m + 1].length === n && alike({ band: bands[m] }, { band: bands[m + 1] })) m++;
       if (n && m > k) {
         for (let j = 0; j < n; j++) {
           const top = [], bottom = [];

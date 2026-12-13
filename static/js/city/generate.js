@@ -34,7 +34,7 @@
   z). Signs and screens are put on faces (onFace), whatever the street.
 */
 
-import { seeded, linearColor } from './math.js';
+import { seeded, linearColor, hash } from './math.js';
 import { layoutAtlas, wordAspect as aspect } from './atlas.js';
 import { MAIN, AVENUE } from './route.js';
 
@@ -64,6 +64,21 @@ const ADDON_GAP = 70;
 const ADDON_LOW = 350;
 const ADDON_LATE = 1.2;
 const ADDED_WIDTH = 600;   // the sign under the big one (addedUnder)
+
+// the drive-ins (a side project's film): the screen's size (16:9), how
+// far past the panel's stop (at least: else none), out from the front; the projector
+// nearer by FILM_BACK, higher by FILM_RISE; how many (the pictures' slots,
+// renderer.js)
+const FILM_W = 1400, FILM_H = FILM_W * 9 / 16;
+const FILM_AHEAD = 2500, FILM_MIN = 1000, FILM_OFF = 140;
+const FILM_BACK = 1100, FILM_RISE = 550;
+const FILM_SLOTS = 4;
+
+// the searchlights: how many, their roofs' heights (below the clouds, at
+// 7500), how far past the main street's fronts, how far apart
+const SEARCH_COUNT = 6, SEARCH_LOW = 3000, SEARCH_HIGH = 5000, SEARCH_NEAR = 1800, SEARCH_APART = 7000;
+const SEARCH_AHEAD = [18000, 32000];   // how far down the street ahead of a stop (nearer, the beam is above the picture)
+const CLOUDS = 7500;   // the clouds' height (shaders.js SKY_FS)
 
 // the screen by the CV's first panel that flicks through them all
 // (shaders.js: program SURF, right after the ads)
@@ -404,6 +419,91 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   for (const d of route.detours) addBridge(AVENUE, d.back.c - 2600, 900, 500, 1, 2);
   // the credits' building
   anchors.push({ ...anchorRect(MAIN, theCredits.side, theCredits.z - 500, theCredits.z + 500), need: theCredits.y + theCredits.height / 2 + 1500, met: false, board: true });
+  // ------------------------------------------------------------ drive-ins
+
+  // A side project's film (route.js `film`), like an open-air cinema: a
+  // screen on legs against the front across the street, a little past its
+  // panel (so the camera sees both), and on the panel's side, higher and
+  // nearer, a projector on a bracket, its beam crossing the street through
+  // the haze. What it shows: renderer.js (its picture, `films` below, a
+  // video when the camera is near), shaders.js filmColor and beamColor.
+  // Its room taken before the buildings, so nothing on the fronts goes
+  // there; no random number drawn (the rest of the city stays the same).
+  const films = [];   // { stop (its index), slot (its place in the pictures), still, video, pos (the screen's middle) }
+  for (const [i, st] of stops.entries()) {
+    if (!st.film || films.length >= FILM_SLOTS) continue;
+    const zAxis = st.street.axis === 'z';
+    const fwd = zAxis ? [0, -Math.sign(Math.cos(st.yaw))] : [-Math.sign(Math.sin(st.yaw)), 0];   // along the way
+    const right = [-fwd[1], fwd[0]];                                                             // its right, on the ground
+    const across = -st.side;                     // the screen's side of the way (1: its right)
+    const out = [right[0] * across, right[1] * across];   // from the middle of the street toward the screen's front
+    const street = st.street;
+    // where along: a little past the panel, short of the next corner
+    // (st.room: how far its street goes on straight past the stop, less 400)
+    const ahead = Math.min(FILM_AHEAD, (st.room ?? Infinity) + 400 - FILM_W / 2 - 250);
+    if (ahead < FILM_MIN) continue;
+    const mid = (k) => [st.x + fwd[0] * k, st.z + fwd[1] * k];
+    // the screen: its face FILM_OFF out from the front, toward the street
+    const front = street.front - FILM_OFF;
+    const [cx0, cz0] = mid(ahead);
+    const sx = zAxis ? street.c + out[0] * front : cx0, sz = zAxis ? cz0 : street.c + out[1] * front;
+    const yMid = st.y + 150, y0 = yMid - FILM_H / 2;
+    const thin = (w) => (zAxis ? [16, w] : [w, 16]);    // a flat thing on that front: [size along x, along z]
+    const [rw, rd] = zAxis ? [FILM_OFF + 120, FILM_W + 160] : [FILM_W + 160, FILM_OFF + 120];
+    const screenRoom = roomOf(sx + out[0] * 40, 0, sz + out[1] * 40, rw, y0 + FILM_H + 120, rd);
+    // the projector: on the panel's side, nearer, higher
+    const pfront = street.front - 260;
+    const [px0, pz0] = mid(ahead - FILM_BACK);
+    const lx = zAxis ? street.c - out[0] * pfront : px0, lz = zAxis ? pz0 : street.c - out[1] * pfront;
+    const ly = yMid + FILM_RISE;
+    const projRoom = roomOf(lx - out[0] * 130, ly - 120, lz - out[1] * 130, zAxis ? 520 : 240, 260, zAxis ? 240 : 520);
+    if (!isFree(screenRoom) || !isFree(projRoom)) continue;
+    take(screenRoom);
+    take(projRoom);
+    const slot = films.length;
+    films.push({ stop: i, slot, still: st.film.still, video: st.film.video, pos: [sx, yMid, sz] });
+    const on = state({ type: 'power', delay: waveDelay(sz, sx) + 0.8 });
+    const steel = [0.05, 0.05, 0.055];
+    // the screen (its picture: shaders.js filmColor), its frame, its legs
+    const [w0, d0] = thin(FILM_W);
+    box(KIND.FILM, sx, y0, sz, w0, FILM_H, d0, on, 1, 0.96, 0.88, slot);
+    const bar = (a, y, w, h) => {
+      const [bx, bz] = zAxis ? [sx + out[0] * 6, sz + a] : [sx + a, sz + out[1] * 6];
+      box(KIND.SOLID, bx, y, bz, zAxis ? 30 : w, h, zAxis ? w : 30, 0, ...steel, 0.35);
+    };
+    bar(0, y0 - 40, FILM_W + 80, 40);
+    bar(0, y0 + FILM_H, FILM_W + 80, 40);
+    for (const k of [-1, 1]) {
+      bar(k * (FILM_W / 2 + 20), y0 - 40, 40, FILM_H + 80);
+      // its legs, to the pavement, and a stay back to the wall
+      const a = k * FILM_W * 0.36;
+      const [gx, gz] = zAxis ? [sx + out[0] * 20, sz + a] : [sx + a, sz + out[1] * 20];
+      box(KIND.SOLID, gx, 0, gz, 34, y0 - 40, 34, 0, ...steel, 0.3);
+      const [tx, tz] = zAxis ? [sx + out[0] * (FILM_OFF / 2 + 20), sz + a] : [sx + a, sz + out[1] * (FILM_OFF / 2 + 20)];
+      box(KIND.SOLID, tx, y0 + FILM_H * 0.7, tz, zAxis ? FILM_OFF + 20 : 18, 18, zAxis ? 18 : FILM_OFF + 20, 0, ...steel, 0.3);
+    }
+    // the light it throws back on the street (the picture's, about)
+    lights.push({ pos: [sx - out[0] * 400, yMid, sz - out[1] * 400], color: [1, 0.92, 0.8], power: 4e5, range: 3000,
+      dir: [-out[0], -0.15, -out[1]], cone: -0.1, state: on, hero: -1 });
+    // the projector: a box, its lens toward the screen, a bracket to the wall
+    box(KIND.SOLID, lx, ly - 90, lz, 200, 180, 200, 0, 0.06, 0.06, 0.065, 0.5);
+    box(KIND.SOLID, lx - out[0] * 190, ly - 20, lz - out[1] * 190, zAxis ? 190 : 24, 24, zAxis ? 24 : 190, 0, ...steel, 0.3);
+    const lens = [lx + out[0] * 104, ly, lz + out[1] * 104];
+    box(KIND.GLOW, lens[0], ly - 22, lens[2], 44, 44, 44, on, 1, 0.93, 0.8, 14);
+    // the beam: a box round it, drawn with the glass (shaders.js beamColor):
+    // the lens, the slot (its sign: which way the screen faces), the screen's
+    // plane, its middle along, its height, its half width
+    const plane = zAxis ? sx - out[0] * 8 : sz - out[1] * 8;
+    const xs = [lens[0], ...(zAxis ? [plane, plane] : [sx - FILM_W / 2, sx + FILM_W / 2])];
+    const zs = [lens[2], ...(zAxis ? [sz - FILM_W / 2, sz + FILM_W / 2] : [plane, plane])];
+    const bx0 = Math.min(...xs) - 10, bx1 = Math.max(...xs) + 10, bz0 = Math.min(...zs) - 10, bz1 = Math.max(...zs) + 10;
+    const by0 = Math.min(ly, y0) - 10, by1 = Math.max(ly, y0 + FILM_H) + 10;
+    if (!quiet) {
+      glass.push((bx0 + bx1) / 2, by0, (bz0 + bz1) / 2, KIND.BEAM, bx1 - bx0, by1 - by0, bz1 - bz0, on,
+        lens[0], lens[1], lens[2], (slot + 1) * (zAxis ? 1 : -1), plane, zAxis ? sz : sx, yMid, FILM_W / 2);
+    }
+  }
+
   // round a stop with `roofs`: on both sides of the street, the buildings
   // from behind the camera to past the panel stop 1500 below the panel
   // (not the one carrying its sign), a terrace on top
@@ -2240,6 +2340,47 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     for (let i = 0; i < 20; i++) car(x, y, midZ, 1, speed, run, rand() * run, { scale: 1.6 });
   }
 
+  // ------------------------------------------------------------ searchlights
+
+  // On the roofs of a few buildings by the main street, below the clouds:
+  // a searchlight sweeping the sky in a slow circle, like at a premiere
+  // (shaders.js searchColor and SKY_FS: its beam in the haze, its spot on
+  // the clouds). From a stop the camera sees the sky only at the end of
+  // the street: for each stop of the main road, one on a roof far down the
+  // street ahead of it (SEARCH_AHEAD), by its fronts, its beam rising into
+  // that strip of sky. The tallest there; far apart; no random number drawn
+  // (the rest of the city stays the same).
+  const searchlights = [];   // { pos [x, y, z], phase, speed, tilt }
+  {
+    const roofs = [];
+    for (const i of route.main) {
+      const st = stops[i];
+      const ahead = footprints.filter((f) => {
+        const x = (f.x0 + f.x1) / 2, z = (f.z0 + f.z1) / 2;
+        return f.top > SEARCH_LOW && f.top < SEARCH_HIGH && z < st.z - SEARCH_AHEAD[0] && z > st.z - SEARCH_AHEAD[1]
+          && Math.abs(x - MAIN.c) > MAIN.front && Math.abs(x - MAIN.c) < MAIN.front + SEARCH_NEAR;
+      }).sort((a, b) => b.top - a.top);
+      roofs.push(...ahead.slice(0, 3));
+    }
+    for (const f of roofs) {
+      if (searchlights.length >= SEARCH_COUNT) break;
+      const x = (f.x0 + f.x1) / 2, z = (f.z0 + f.z1) / 2;
+      if (searchlights.some((l) => Math.hypot(l.pos[0] - x, l.pos[2] - z) < SEARCH_APART)) continue;
+      const k = searchlights.length;
+      const y = f.top + 120;
+      searchlights.push({ pos: [x, y, z], phase: hash(k * 7.31 + 1.7) * Math.PI * 2, speed: (k % 2 ? 1 : -1) * (0.09 + 0.05 * hash(k * 3.17)), tilt: 0.32 + 0.18 * hash(k * 5.71) });
+      // its beam below the clouds: a box round all the places it turns
+      // through, drawn with the glass (shaders.js searchColor; above the
+      // clouds, the sky's)
+      const l = searchlights[k], reach = (CLOUDS - y) * Math.tan(l.tilt) + 300;
+      if (!quiet) glass.push(x, y, z, KIND.SEARCH, 2 * reach, CLOUDS - y, 2 * reach, 0, x, y, z, l.phase, l.speed, l.tilt, CLOUDS, 0);
+      // its lamp: a drum on a stand, its lens lit
+      box(KIND.SOLID, x, f.top, z, 60, 80, 60, 0, 0.05, 0.05, 0.055, 0.3);
+      box(KIND.SOLID, x, f.top + 80, z, 150, 90, 150, 0, 0.07, 0.07, 0.075, 0.5);
+      box(KIND.GLOW, x, f.top + 170, z, 110, 14, 110, 0, 0.85, 0.9, 1, 12);
+    }
+  }
+
   // ------------------------------------------------------------ finishing
 
   // the screen that flicks through the ads (surfCandidates): its program,
@@ -2273,5 +2414,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     // the blocks of the buildings and of the footbridges (cv.js hides what
     // of a panel is behind them)
     solids: footprints.concat(occluders),
+    // the side projects' films (drive-ins): renderer.js loads their pictures
+    films,
+    // the searchlights on the roofs (their beams: shaders.js SKY_FS)
+    searchlights,
   };
 }

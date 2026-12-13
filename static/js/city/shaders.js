@@ -201,6 +201,13 @@ uniform vec3 uWindowCool;
 uniform sampler2D uAtlas;
 uniform sampler2D uStates;
 uniform float uEncode;
+// the drive-ins' pictures (renderer.js films): the stills, 2 x 2 slots of
+// 16:9 (sRGB), and the video playing (its slot: uLiveSlot, -1 none; its
+// shape: uLiveAspect, width / height)
+uniform sampler2D uFilms;
+uniform sampler2D uFilmLive;
+uniform float uLiveSlot;
+uniform float uLiveAspect;
 uniform vec3 uZenith;     // the sky overhead (glass mirrors it)
 uniform vec4 uLampRow[LAMP_ROWS];   // the rows of street lamps (generate.js lampRow): along z (0) or x (1), their line across, the first's place, the step
 uniform vec2 uLampCount[LAMP_ROWS]; // how many in the row, the first's state
@@ -903,6 +910,122 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
   return c * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
 }
 
+// ---- a drive-in (generate.js drive-ins): a side project's picture, as a
+// projector throws it on a screen of cloth
+
+// its picture at uv (0..1, from its bottom left), in linear light; lod:
+// how blurred (the beam takes it very blurred)
+vec3 filmPicture(float slot, vec2 uv, float lod) {
+  uv = clamp(uv, vec2(0.002), vec2(0.998));
+  if (abs(slot - uLiveSlot) < 0.5) {
+    // the video, its shape kept: bars round it
+    float a = max(uLiveAspect, 0.1) / (16.0 / 9.0);
+    vec2 q = uv;
+    if (a > 1.0) q.y = (q.y - 0.5) * a + 0.5; else q.x = (q.x - 0.5) / a + 0.5;
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec3(0.0);
+    return pow(textureLod(uFilmLive, vec2(q.x, 1.0 - q.y), lod).rgb, vec3(2.2));
+  }
+  vec2 cell = vec2(mod(slot, 2.0), floor(slot / 2.0));
+  return pow(textureLod(uFilms, (cell + vec2(uv.x, 1.0 - uv.y)) * 0.5, lod).rgb, vec3(2.2));
+}
+
+// The screen: the picture, warm (the lamp: vC.rgb), brighter in the
+// middle (the lamp's hot spot), its brightness trembling at 24 frames a
+// second, the film jittering a little in the gate, specks of dust and now
+// and then a scratch; where the picture is black, the cloth still faintly
+// lit. vC.w: its slot. Both faces (the back one, against the wall, unseen).
+vec3 filmColor(vec3 p, vec3 n, vec3 v) {
+  bool thinZ = vB.z < vB.x;
+  bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
+  if (!face) return shade(p, n, v, vec3(0.05), 0.3, 40.0, 0.0);
+  float u = thinZ ? (n.z > 0.0 ? vLocal.x + 0.5 : 0.5 - vLocal.x)
+                  : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
+  vec2 uv = vec2(u, vLocal.y);
+  // (the frame counted round small numbers: the hashes lose their randomness on big ones)
+  float frame = mod(floor(uTime * 24.0), 251.0);
+  float flicker = 0.93 + 0.07 * hash11(frame);
+  vec2 q = uv + vec2(0.0, (hash11(frame * 1.7) - 0.5) * 0.002);
+  vec3 img = filmPicture(vC.w, q, 0.6);
+  vec2 c = (uv - 0.5) * vec2(1.0, 1.4);
+  float spot = 1.15 - 0.9 * dot(c, c);
+  float scratch = step(0.985, hash11(frame * 3.3)) * (1.0 - smoothstep(0.0, 0.003, abs(uv.x - hash11(frame * 5.1))));
+  float specks = step(0.9993, hash21(floor(uv * vec2(320.0, 180.0)) + frame * 1.3));
+  vec3 col = (img * spot * flicker + 0.015) * vC.rgb * (1.0 - 0.8 * specks) + vec3(0.15 * scratch);
+  return col * 2.4 * stateOf(vB.w) + shade(p, n, v, vec3(0.03), 0.6, 30.0, 0.0);
+}
+
+// The beam: the light in the haze between the lens and the screen, in a
+// box round it (drawn with the glass, added). Along the view ray through
+// the box, in steps: at each point, where its light lands on the screen
+// (from the lens, through it, on to the screen's plane): inside the
+// picture, the picture's colour there (very blurred), less as the beam
+// widens (about 1 / distance squared from the lens, not blinding at the
+// lens), softer at its edges; and
+// specks of dust drifting in it. vC.xyz: the lens; vC.w: (slot + 1), > 0
+// when the screen faces along x; vD: the screen's plane, its middle along
+// its front, its height, its half width.
+// A searchlight's beam below the clouds (generate.js searchlights; above
+// them: SKY_FS): turning in a slow circle (uSearchSpin 0: still, less
+// motion asked), tilted from straight up. Where the view ray passes
+// nearest its axis, a soft shaft, wider and fainter as it goes up. vC.xyz:
+// its lamp, vC.w its angle at time 0; vD.x how fast it turns, vD.y its
+// tilt, vD.z the clouds' height.
+uniform float uSearchSpin;
+const float SEARCH_GLOW = 0.5;   // how bright
+vec3 searchColor(vec3 p) {
+  vec3 rd = normalize(p - uCamPos);
+  vec3 o = vC.xyz;
+  float a = vC.w + vD.x * uTime * uSearchSpin, tilt = vD.y;
+  vec3 d = vec3(cos(a) * sin(tilt), cos(tilt), sin(a) * sin(tilt));
+  vec3 w0 = uCamPos - o;
+  float b = dot(rd, d), dd = dot(rd, w0), e = dot(d, w0);
+  float den = max(1.0 - b * b, 1e-4);
+  float tc = (b * e - dd) / den;
+  float sc = (e - b * dd) / den;
+  if (tc <= 0.0 || sc <= 0.0 || sc > (vD.z - o.y) / d.y) return vec3(0.0);
+  float dist = length(w0 + rd * tc - d * sc);
+  float width = 45.0 + sc * 0.035;
+  return vec3(0.75, 0.82, 1.0) * exp(-dist * dist / (width * width)) * (45.0 / width) * exp(-sc / 14000.0) * SEARCH_GLOW;
+}
+
+const float BEAM = 0.0006;   // how bright the beam is in the haze
+vec3 beamColor(vec3 p) {
+  vec3 rd = normalize(p - uCamPos);
+  vec3 lo = vA.xyz - vec3(vB.x * 0.5, 0.0, vB.z * 0.5), hi = lo + vB.xyz;
+  // (never 1 / 0: a ray exactly along an axis)
+  vec3 inv = 1.0 / mix(rd, sign(rd + 1e-9) * 1e-6, lessThan(abs(rd), vec3(1e-6)));
+  vec3 tA = (lo - uCamPos) * inv, tB = (hi - uCamPos) * inv;
+  float tIn = max(max(min(tA.x, tB.x), min(tA.y, tB.y)), min(tA.z, tB.z));
+  float tOut = min(min(max(tA.x, tB.x), max(tA.y, tB.y)), max(tA.z, tB.z));
+  tIn = max(tIn, 0.0);
+  if (tOut <= tIn) return vec3(0.0);
+  vec3 L = vC.xyz;
+  bool alongZ = vC.w > 0.0;           // the screen faces along x: it stands along z
+  float slot = abs(vC.w) - 1.0;
+  float hw = vD.w, hh = vD.w * 9.0 / 16.0;
+  const int STEPS = 20;
+  float ds = (tOut - tIn) / float(STEPS);
+  float jitter = hash21(gl_FragCoord.xy + fract(uTime) * 37.0);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < STEPS; i++) {
+    vec3 q = uCamPos + rd * (tIn + (float(i) + jitter) * ds);
+    float la = alongZ ? L.x : L.z, qa = alongZ ? q.x : q.z;
+    float s = (qa - la) / (vD.x - la);      // 0 at the lens, 1 at the screen
+    if (s < 0.03 || s > 1.0) continue;
+    float lb = alongZ ? L.z : L.x, qb = alongZ ? q.z : q.x;
+    vec2 uv = vec2((lb + (qb - lb) / s - vD.y) / (2.0 * hw) + 0.5, (L.y + (q.y - L.y) / s - vD.z) / (2.0 * hh) + 0.5);
+    vec2 edge = min(uv, 1.0 - uv);
+    if (edge.x < 0.0 || edge.y < 0.0) continue;
+    float soft = smoothstep(0.0, 0.05, min(edge.x, edge.y));
+    vec3 col = filmPicture(slot, uv, 5.0) + 0.05;
+    // dust: specks in a grid drifting slowly up and along
+    vec3 g = floor(q / 22.0 + vec3(0.0, uTime * 0.35, uTime * 0.2));
+    float dust = step(0.9985, hash21(g.xy * 0.37 + g.z * 1.91)) * 6.0;
+    sum += col * (1.0 + dust) * soft / (s * s + 0.12);
+  }
+  return clamp(sum * ds * BEAM * stateOf(vB.w), 0.0, 20.0);
+}
+
 // Glass (generate.js glassBox): the sky mirrored, more at a grazing view,
 // the lights' highlights, a faint glow of its tint; its frame (the box's
 // edges and a grid of mullions) opaque. Returns the light it sends and
@@ -939,6 +1062,23 @@ void main() {
   // half a pixel's size here, along x, y, z (lightCover; outside any
   // branch: the graphics card needs the neighbouring pixels for it)
   vec3 halfPixel = max(fwidth(p) * 0.5, vec3(1e-3));
+  if (kind == 11.0) {
+    // a searchlight's beam: light added, dimmed by the fog before it (less
+    // than a thing is: it is the fog itself, lit)
+    vec3 dv = p - uCamPos;
+    float d = length(dv);
+    float through = sqrt(exp(-opticalDepth(uCamPos, dv / d, d)) * (1.0 - haze(d)));
+    outColor = vec4(searchColor(p) * through * uEncode, 0.0);
+    return;
+  }
+  if (kind == 10.0) {
+    // a drive-in's beam: light added (alpha 0), dimmed by the fog before it
+    vec3 dv = p - uCamPos;
+    float d = length(dv);
+    float through = exp(-opticalDepth(uCamPos, dv / d, d)) * (1.0 - haze(d));
+    outColor = vec4(beamColor(p) * through * uEncode, 0.0);
+    return;
+  }
   if (kind == 8.0) {
     // glass, over what is behind: what fog lies before it dims it
     vec4 g = glassColor(p, n, v);
@@ -955,6 +1095,7 @@ void main() {
   else if (kind == 3.0) color = signColor(p, n, v);
   else if (kind == 4.0) color = groundColor(p, n, v);
   else if (kind == 7.0) color = screenColor(p, n, v);
+  else if (kind == 9.0) color = filmColor(p, n, v);
   else if (vC.w < 0.0) color = shade(p, n, v, vC.rgb, 0.6, 90.0, 0.0);  // a car's body
   else color = vC.rgb * vC.w * lightCover(p, n, halfPixel);  // a car's lights
   outColor = vec4(applyFog(color, p) * uEncode, 1.0);
@@ -991,6 +1132,47 @@ uniform float uTime;
 uniform float uEncode;
 out vec4 outColor;
 
+// The searchlights (generate.js searchlights): each beam turning in a slow
+// circle, tilted from straight up (uSearch: its lamp, its angle at time 0;
+// uSearchMove: how fast it turns, its tilt). Seen in the haze, a soft
+// shaft, wider and fainter as it goes up, hidden above the clouds where
+// they are; and its spot on the clouds, moving round with it.
+const int SEARCH = 6;
+const float SEARCH_SHAFT = 0.5, SEARCH_SPOT = 0.7;   // how bright
+uniform int uSearchCount;
+uniform vec4 uSearch[SEARCH];
+uniform vec4 uSearchMove[SEARCH];
+vec3 searchlights(vec3 ro, vec3 rd, vec2 cloudAt, float cloud) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < SEARCH; i++) {
+    if (i >= uSearchCount) break;
+    vec3 o = uSearch[i].xyz;
+    float a = uSearch[i].w + uSearchMove[i].x * uTime, tilt = uSearchMove[i].y;   // (still: speed 0, renderer.js)
+    vec3 d = vec3(cos(a) * sin(tilt), cos(tilt), sin(a) * sin(tilt));
+    // where the view ray passes nearest the beam's axis
+    vec3 w0 = ro - o;
+    float b = dot(rd, d), dd = dot(rd, w0), e = dot(d, w0);
+    float den = max(1.0 - b * b, 1e-4);
+    float tc = (b * e - dd) / den;   // along the view ray
+    float sc = (e - b * dd) / den;   // along the beam
+    if (tc > 0.0 && sc > 0.0) {
+      float dist = length(w0 + rd * tc - d * sc);
+      float width = 45.0 + sc * 0.035;
+      float shaft = exp(-dist * dist / (width * width)) * (45.0 / width) * exp(-sc / 14000.0);
+      // (below the clouds: drawn with the glass, searchColor)
+      shaft *= step(7500.0, ro.y + rd.y * tc) * (1.0 - cloud);
+      sum += vec3(0.75, 0.82, 1.0) * shaft * SEARCH_SHAFT;
+    }
+    // its spot where it meets the clouds
+    if (cloud > 0.0) {
+      vec2 h = o.xz + d.xz * ((7500.0 - o.y) / d.y);
+      float r = length(cloudAt - h);
+      sum += vec3(0.8, 0.85, 1.0) * exp(-r * r / (650.0 * 650.0)) * cloud * SEARCH_SPOT;
+    }
+  }
+  return sum;
+}
+
 void main() {
   vec4 a = uInvViewProj * vec4(vNdc, -1.0, 1.0);
   vec4 b = uInvViewProj * vec4(vNdc, 1.0, 1.0);
@@ -999,9 +1181,11 @@ void main() {
   vec3 sky = mix(uFogColor * 1.4, uZenith, smoothstep(0.0, 0.6, up));
   float m = max(dot(rd, uMoonDir), 0.0);
   float cloud = 0.0;
+  vec2 cloudAt = vec2(1e9);   // where the view ray meets the clouds (x, z)
   if (rd.y > 0.005) {
     float t = (7500.0 - uCamPos.y) / rd.y;
-    vec2 q = (uCamPos.xz + rd.xz * t) / 7000.0;
+    cloudAt = uCamPos.xz + rd.xz * t;
+    vec2 q = cloudAt / 7000.0;
     cloud = smoothstep(0.38, 0.85, fbm(q + vec2(uTime * 0.003, 0.0)));
     cloud *= exp(-t / 90000.0);
     // lit from below by the city; the side toward the moon a little brighter
@@ -1017,6 +1201,7 @@ void main() {
     star *= 0.75 + 0.25 * sin(uTime * (1.0 + hs * 3.0) + hs * 50.0);  // twinkling
     sky += vec3(0.85, 0.9, 1.0) * star * 0.6 * smoothstep(0.06, 0.35, rd.y) * (1.0 - cloud);
   }
+  sky += searchlights(uCamPos, rd, cloudAt, cloud);
   float disc = smoothstep(0.99965, 0.99985, m);
   sky += uMoonColor * (disc * 9.0 + pow(m, 600.0) * 0.6 + pow(m, 24.0) * 0.05) * (1.0 - 0.85 * cloud);
   sky = mix(uFogColor, sky, smoothstep(-0.02, 0.18, rd.y));
@@ -1043,7 +1228,12 @@ uniform vec2 uTexel;  // the size of a texel of uSrc
 uniform vec2 uUsed;   // the part of uSrc in use
 uniform bool uFirst;
 out vec4 outColor;
-vec3 s(vec2 o) { return texture(uSrc, clamp(vUv * uUsed + o * uTexel, 0.5 * uTexel, uUsed - 0.5 * uTexel)).rgb; }
+// (on the first step, a pixel not a number, or infinite, counts as black:
+// one such pixel, spread by the steps, would flash the whole screen)
+vec3 s(vec2 o) {
+  vec3 c = texture(uSrc, clamp(vUv * uUsed + o * uTexel, 0.5 * uTexel, uUsed - 0.5 * uTexel)).rgb;
+  return uFirst && (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : c;
+}
 // on the first step, a tiny very bright dot weighs less (no flickering sparkles)
 vec3 karis(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); }
 void main() {
@@ -1110,7 +1300,9 @@ out vec4 outColor;
 vec3 hdr(vec2 uv) {
   vec2 a = clamp(uv * uSceneUsed, 0.5 * uSceneTexel, uSceneUsed - 0.5 * uSceneTexel);
   vec2 b = clamp(uv * uBloomUsed, 0.5 * uBloomTexel, uBloomUsed - 0.5 * uBloomTexel);
-  return (texture(uScene, a).rgb + texture(uBloom, b).rgb * uBloomStrength) * uDecode;
+  vec3 scene = texture(uScene, a).rgb;
+  if (any(isnan(scene)) || any(isinf(scene))) scene = vec3(0.0);   // (as in DOWN_FS)
+  return (scene + texture(uBloom, b).rgb * uBloomStrength) * uDecode;
 }
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
