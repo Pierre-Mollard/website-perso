@@ -163,13 +163,14 @@ function spread(length, k) {
 // (its detour turns off after it), { detour } for a panel of a chapter's
 // detour (its name), {} for the others; and, if any, what the city round
 // it says about it: words (its neon signs, the first on its big sign),
-// screen (the pixel ad its screens play, generate.js SCREEN_CAPTIONS) and
-// caption (the name they show). Returns:
+// screen (the pixel ad its screens play, generate.js SCREEN_CAPTIONS),
+// caption (the name they show) and added ({ below, word }: a sign added
+// under each sign of `below`, generate.js addOn). Returns:
 //   roads    [main road, then one per detour]: { length, at(s), sOf(x, z) }
 //   stops    one per panel: { road (its index in roads), s (along it), x,
 //            z, yaw, side, y, scene, street, hang, roofs, room (how far its
 //            street goes on straight ahead of it: its panel stays short of
-//            the next corner), words, screen, caption (from its plan) }
+//            the next corner), words, screen, caption, added (from its plan) }
 //   main     the panels of the main road, in order
 //   detours  [{ chapter (its list's panel), panels (in order), rejoin (the
 //            next panel of the main road, or -1), road, out, back (its side
@@ -262,6 +263,6 @@ export function makeRoute(plan) {
   const cx = MAIN.c + CREDITS.side * (MAIN.front - 60 - CREDITS.width / 2);
   const credits = { s: roads[0].sOf(MAIN.c, cz), x: cx, y: CREDITS.y, z: cz, width: CREDITS.width, height: CREDITS.height, side: CREDITS.side };
   // what the city round each stop says about its panel (generate.js)
-  plan.forEach((p, i) => Object.assign(stops[i], { words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null }));
+  plan.forEach((p, i) => Object.assign(stops[i], { words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null }));
   return { roads, stops, main, detours, streets: [MAIN, AVENUE, ...sides], sides, credits };
 }

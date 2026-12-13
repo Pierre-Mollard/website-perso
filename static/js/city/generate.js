@@ -54,6 +54,23 @@ const LAMP_Y = 520;
 export const SCREEN_CAPTIONS = ['SCOPE 1GS/s', '/dev/ttyUSB0', 'WS2812', 'braille-snake', 'make flash', 'UART 8N1', 'ESP32', 'HEXDUMP',
   'FFT 1024', 'RADAR', 'HEX RAIN', 'TUNNEL', 'NOODLES', 'SALE -50%', 'CUBE.EXE', 'ECG 72 BPM', 'SYNTAX'];
 
+// how far apart two screens must be to play the same ad (mixedAd)
+const AD_MIX = 6000;
+const AD_FAR = 4;   // ... or among how many, at least
+// a sign added under another (addOn): its size to it, the gap between
+// them, how low it may go, how long after its sign it powers on (s)
+const ADDON_SCALE = 0.75;
+const ADDON_GAP = 70;
+const ADDON_LOW = 350;
+const ADDON_LATE = 1.2;
+const ADDED_WIDTH = 600;   // the sign under the big one (addedUnder)
+
+// the screen by the CV's first panel that flicks through them all
+// (shaders.js: program SURF, right after the ads)
+const SURF = SCREEN_CAPTIONS.length;
+const SURF_WIDTH = 700;    // a big one (dressFace: high up)
+const SURF_AHEAD = 4500;   // at most this far ahead of the first panel
+
 // past the CV's last stop: the street's city for this long, then a
 // plainer city for EXTRA more, into the haze; out to FAR_X on both sides
 const EXTRA = 45000;
@@ -244,15 +261,17 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     for (let s = 0; s <= road.length; s += 250) { const p = road.at(s); samples.push([s, p.x, p.z]); }
   }
   const startS = stops[0].s + 800;   // about where the panels leave the page
-  const powerDelay = (z, x = 0) => {
+  // (waveDelay: without the little random part, for what must draw no random number)
+  const waveDelay = (z, x = 0) => {
     let best = Infinity, along = 0;
     for (const [s, sx, sz] of samples) {
       const d = (sx - x) * (sx - x) + (sz - z) * (sz - z);
       if (d < best) { best = d; along = s; }
     }
     const off = Math.sqrt(best);
-    return 0.15 + Math.min(4.5, Math.max(0, along - startS) / LIGHT_SPEED + off / (1.5 * LIGHT_SPEED)) + rand() * 0.5;
+    return 0.15 + Math.min(4.5, Math.max(0, along - startS) / LIGHT_SPEED + off / (1.5 * LIGHT_SPEED));
   };
+  const powerDelay = (z, x = 0) => waveDelay(z, x) + rand() * 0.5;
   // how a sign behaves: most steady, some with a faint buzz, a few faulty
   const temper = () => { const r = rand(); return r < 0.1 ? 'broken' : r < 0.35 ? 'buzz' : 'steady'; };
   const power = (z, x) => state({ type: 'power', delay: powerDelay(z, x) });
@@ -1121,14 +1140,39 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     return firstFree(spots) ?? spots[0];
   }
 
+  // The ad of a screen that is not a project's: one that no screen near it
+  // plays already (no copy within AD_MIX), so a view shows several, not
+  // the same one three times; where every ad is near (a busy street), one
+  // of the AD_FAR whose nearest copy is the farthest. (r: its random draw,
+  // one per screen as before, so the rest of the city stays the same)
+  const adsShown = [];   // { x, z, program } of the screens so far
+
+  // The big screen the visitor sees first, past the CV's first panel: it
+  // flicks through every ad (shaders.js surfing), no caption. Of the big
+  // ones ahead of that panel on its street (within SURF_AHEAD), the
+  // nearest to it; chosen once the city is made (finishing, below)
+  const surfCandidates = [];   // { offset of its box, x, z }
+  const first = route.stops[route.main[0]];
+  const isFirstView = (x, z) => z < first.z && z > first.z - SURF_AHEAD && Math.abs(x - first.x) < 2 * FRONT;
+  function mixedAd(x, z, r) {
+    const nearest = SCREEN_CAPTIONS.map(() => Infinity);
+    for (const a of adsShown) nearest[a.program] = Math.min(nearest[a.program], Math.hypot(a.x - x, a.z - z));
+    const order = SCREEN_CAPTIONS.map((_, i) => i).sort((a, b) => nearest[b] - nearest[a]);
+    const free = order.filter((i) => nearest[i] >= AD_MIX);
+    const from = free.length >= AD_FAR ? free : order.slice(0, AD_FAR);
+    return from[Math.floor(r * from.length)];
+  }
+
   // A screen on a face: its tint (the ads mix their own colours with it),
   // its program (which ad), its caption in the atlas, its frame.
   function screenOn(face, along, y0, width, height, limits = null) {
     // near a project's panel, its own ad (its animation), its name as the
     // caption; elsewhere any ad, with its own caption
-    const near = stopNear(...onFace(face, along, 0));
+    const [px, pz] = onFace(face, along, 0);
+    const near = stopNear(px, pz);
     const own = near?.screen ? SCREEN_CAPTIONS.indexOf(near.screen) : -1;
-    const program = own >= 0 ? own : Math.floor(rand() * SCREEN_CAPTIONS.length);
+    const program = own >= 0 ? own : mixedAd(px, pz, rand());
+    adsShown.push({ x: px, z: pz, program });
     const caption = own >= 0 ? near.caption ?? near.screen : SCREEN_CAPTIONS[program];
     const tint = chance(0.5) ? [0.85, 0.95, 1] : pick(neon);
     // (its room: its frame, from the wall to the screen's face; a free one
@@ -1144,6 +1188,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       const st = power(z, x);
       const offset = box(KIND.SCREEN, x, y, z, sx, height, sz, st, ...tint, program);
       if (offset >= 0) words.push({ offset, word: { text: caption, vertical: false } });
+      if (offset >= 0 && own < 0 && width >= SURF_WIDTH && isFirstView(x, z)) surfCandidates.push({ offset, x, z });
       const [fx, fz] = onFace(face, along, 4), [fsx, fsz] = sizeOn(face, 20, width + 60);
       box(KIND.SOLID, fx, y - 30, fz, fsx, height + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
       const [lx, lz] = onFace(face, along, 300);
@@ -1207,6 +1252,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const light = flatOn(h.face, h.along, y, width, h.word, color, 9,
       { delay: powerDelay(hz, hx), temper: 'steady', hero: h.i, range: 4600 });
     light.power = 1.6e6;
+    if (h.st.added) addedUnder(h, y);
     if (!pylon) return;
     const steel = [0.05, 0.05, 0.055];
     for (const k of [-1, 1]) {
@@ -1221,6 +1267,24 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     box(KIND.GLOW, tx, h.top + 60, tz, 22, 22, 22, state({ type: 'blink', period: 2.4, phase: rand() }), 1, 0.12, 0.08, 14);
   }
 
+  // Under the big sign of a panel with a sign added later (route.js
+  // `added`): a sign of its `below` word, so there is always one (in the
+  // street they are drawn at random), and under it the add-on (addOn).
+  // Its own state, no random number drawn (waveDelay): only what would
+  // have been in its room moves.
+  function addedUnder(h, heroY) {
+    const word = h.st.added.below;
+    const width = ADDED_WIDTH, height = width * aspect(word, false);
+    const y = heroY - ADDON_GAP - height;
+    const [x, z] = onFace(h.face, h.along, 9), [lx, lz] = onFace(h.face, h.along, 140);
+    const [sx, sz] = sizeOn(h.face, 14, width);
+    const on = state({ type: 'sign', delay: waveDelay(z, x) + 0.55, temper: 'steady', seed: 0 });
+    // (its room, its add-on's under it too: nothing else goes there)
+    const below = ADDON_GAP + width * ADDON_SCALE * aspect(h.st.added.word, false);
+    onFront(roomOf(x, y - below, z, sx, height + below, sz), () => sign(x, y, z, sx, height, sz, word, false, neon[1], 6,
+      [lx, y + height / 2, lz], [h.face.nx, -0.25, h.face.nz], -0.15, 2.2e5 * (width / 900), {}, on), true);
+  }
+
   // a sign facing along z (a blade sticking out of a front: its two faces
   // are seen from up and down the street) or along x (flat on a front)
   // a sign's state: when it powers on, how it behaves (random numbers)
@@ -1231,7 +1295,33 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     if (offset >= 0) words.push({ offset, word: { text: word, vertical } });
     const light = { pos: lightPos, color, power, range: extra.range ?? 3200, dir: lightDir, cone, state: st, hero: extra.hero ?? -1 };
     if (!quiet) lights.push(light);
+    if (offset >= 0 && !extra.addOn) addOn(x, y, z, w, h, d, word, vertical, color, lightPos, lightDir, cone);
     return light;
+  }
+
+  // A sign added later under a sign of a panel (route.js `added`: under
+  // the Experience list's "C / C++", a "RUST"): smaller, in the site's
+  // orange, hanging from it on two cables, powering on a moment after it.
+  // No room is taken (it hangs in the one under its sign, BLADE_GAP_Y for
+  // a blade) and no random number drawn: the rest of the city stays the same.
+  function addOn(x, y, z, w, h, d, word, vertical, color, lightPos, lightDir, cone) {
+    const st = stopNear(x, z);
+    if (!st?.added || st.added.below !== word) return;
+    const text = st.added.word;
+    const thinX = w < d;                     // its face across z (thin along x), or across x
+    const span = (thinX ? d : w) * ADDON_SCALE;
+    const height = span * aspect(text, vertical);
+    const y2 = y - ADDON_GAP - height;
+    if (y2 < ADDON_LOW) return;              // no room down there: no add-on
+    const orange = neon[2] === color ? neon[3] : neon[2];
+    const on = state({ type: 'sign', delay: waveDelay(z, x) + 0.25 + ADDON_LATE, temper: 'steady', seed: 0 });
+    // (its light as its sign's, lower down)
+    sign(x, y2, z, thinX ? w : span, height, thinX ? span : d, text, vertical, orange, 5,
+      [lightPos[0], lightPos[1] - (y - y2), lightPos[2]], lightDir, cone, 1.4e5 * (span / 900), { addOn: true }, on);
+    // the cables, near its ends
+    for (const k of [-0.35, 0.35]) {
+      box(KIND.SOLID, thinX ? x : x + k * span, y2 + height, thinX ? z + k * span : z, 6, ADDON_GAP, 6, 0, 0.05, 0.05, 0.05, 0.3);
+    }
   }
 
   function rooftopSign(x, y, z, width) {
@@ -1872,9 +1962,19 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     // can't be seen dimmed through glass, it would look in front of it;
     // an open truss is seen through above the balustrades; the panel
     // hanging under it is not behind it, cv.js leaves it out)
+    const panel = stop ? stops.indexOf(stop) : -1;
+    const block = (a, sa, bb, sb, y0, top) => {
+      const [x, z] = put(a, bb), [sx, sz] = size(sa, sb);
+      occluders.push({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, y0, top, panel });
+    };
     const hides = (a, sa, roof) => {
-      const [x, z] = put(a, b0), [sx, sz] = size(sa, d);
-      occluders.push({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, y0: y - (stop ? 22 : 90), top: y + 60 + roof, panel: stop ? stops.indexOf(stop) : -1 });
+      block(a, sa, b0, d, y - (stop ? 22 : 90), y + 60 + roof);
+      // (carrying a panel, under its deck: deeper than its shallow girder
+      // in front, the strip in the middle and the girder at the back)
+      if (stop) {
+        block(a, sa, 0, 30, y - 31, y);
+        block(a, sa, b0 - (d / 2 - 40), 40, y - 90, y);
+      }
     };
     if (style !== 0) hides(0, span, style === 1 ? 320 : 116);
     for (const k of [-1, 1]) {
@@ -2141,6 +2241,14 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   }
 
   // ------------------------------------------------------------ finishing
+
+  // the screen that flicks through the ads (surfCandidates): its program,
+  // and no caption
+  const surf = surfCandidates.sort((a, b) => Math.hypot(a.x - first.x, a.z - first.z) - Math.hypot(b.x - first.x, b.z - first.z))[0];
+  if (surf) {
+    data[surf.offset + 11] = SURF;
+    words.splice(words.findIndex((w) => w.offset === surf.offset), 1);
+  }
 
   // where each word is in the atlas (the picture is painted where there is
   // a page: renderer.js, atlas.js paintAtlas)

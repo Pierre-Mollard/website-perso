@@ -16,6 +16,13 @@
   two columns, a band from one's hidden part to the next one's. The
   outline and the holes make one CSS path, its holes cut out (evenodd:
   they never overlap, each column's hidden parts merged first).
+
+  Each shadow is grown by `pad` (in the panel's pixels: cv.js gives a few
+  pixels of the screen): the city's edges are not where the exact outline
+  says to the pixel (the outline rounded to whole pixels; while the camera
+  moves the city is drawn smaller and stretched, without smoothing, its
+  edges softer and up to a pixel or two off), and a line of the panel
+  would show along a bridge's floor or a roof's edge.
 */
 
 const COLUMNS = 40;   // columns across a panel (plus one at each edge of each shadow)
@@ -66,13 +73,13 @@ function across(poly, u) {
 //   panel: { origin (the middle of its top edge), right, up, normal (unit
 //     vectors, the normal toward its front), width (its element's), index
 //     (its number: a block whose `panel` it is, its own bridge, is not in
-//     front of it), and
+//     front of it), pad (how much each shadow is grown, in its pixels), and
 //     the region to work out, in its pixels from its top-left corner
 //     (u0, u1 across, v0, v1 down) }
 // and gives null (all seen), 'hidden' (none), or a CSS polygon() or path().
 export function makeOcclusion(solids) {
   return function visible(camera, panel) {
-    const { origin: O, right: R, up: U, normal: N, width, index = -1, u0, u1, v0, v1 } = panel;
+    const { origin: O, right: R, up: U, normal: N, width, index = -1, pad = 0, u0, u1, v0, v1 } = panel;
     const C = camera;
     let sC = dot(N, [C[0] - O[0], C[1] - O[1], C[2] - O[2]]);
     if (Math.abs(sC) < 1) return null;
@@ -121,16 +128,18 @@ export function makeOcclusion(solids) {
       if (poly.length < 3) continue;
       const us = poly.map((p) => p[0]), vs = poly.map((p) => p[1]);
       const minU = Math.min(...us), maxU = Math.max(...us);
-      if (minU > u1 || maxU < u0 || Math.min(...vs) > v1 || Math.max(...vs) < v0) continue;
+      if (minU - pad > u1 || maxU + pad < u0 || Math.min(...vs) - pad > v1 || Math.max(...vs) + pad < v0) continue;
       shadows.push({ poly, minU, maxU });
     }
     if (!shadows.length) return null;
 
-    // the columns: evenly, and on both sides of each shadow's edges (sharp corners)
+    // the columns: evenly, and on both sides of each shadow's edges (sharp
+    // corners; its edges `pad` further out)
     const xs = [];
     for (let i = 0; i <= COLUMNS; i++) xs.push(u0 + (u1 - u0) * i / COLUMNS);
     for (const sh of shadows) {
-      for (const u of [sh.minU - 0.5, sh.minU + 0.5, sh.maxU - 0.5, sh.maxU + 0.5]) if (u > u0 && u < u1) xs.push(u);
+      const a = sh.minU - pad, b = sh.maxU + pad;
+      for (const u of [a - 0.5, a + 0.5, b - 0.5, b + 0.5]) if (u > u0 && u < u1) xs.push(u);
     }
     xs.sort((a, b) => a - b);
     let open = 0, shut = 0, floating = 0;
@@ -139,9 +148,10 @@ export function makeOcclusion(solids) {
     for (const u of xs) {
       const spans = [];
       for (const sh of shadows) {
-        if (u < sh.minU || u > sh.maxU) continue;
-        const span = across(sh.poly, u);
-        if (span) spans.push(span);
+        if (u < sh.minU - pad || u > sh.maxU + pad) continue;
+        // (in the `pad` beside it: as at its edge)
+        const span = across(sh.poly, Math.min(Math.max(u, sh.minU), sh.maxU));
+        if (span) spans.push([span[0] - pad, span[1] + pad]);
       }
       // hidden from the top down, from the bottom up
       let a = v0, b = v1, grew = true;

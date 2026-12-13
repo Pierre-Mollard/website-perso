@@ -76,13 +76,15 @@ const footer = document.querySelector('.site-footer');
 // what each panel is (route.js plan): a chapter's list (data-chapter), a
 // panel of its detour (data-detour), or of the main road; and what the city
 // round it says about it (data-neon: its words, "|" between them;
-// data-screen: the pixel ad of its screens, data-caption: their name)
+// data-screen: the pixel ad of its screens, data-caption: their name;
+// data-neon-added: "below|word", a sign added under each sign of `below`)
 const plan = panels.map((panel) => ({
   chapter: panel.dataset.chapter,
   detour: panel.dataset.detour,
   words: panel.dataset.neon ? panel.dataset.neon.split('|') : [],
   screen: panel.dataset.screen ?? null,
   caption: panel.dataset.caption ?? null,
+  added: panel.dataset.neonAdded ? Object.fromEntries(panel.dataset.neonAdded.split('|').map((v, k) => [k ? 'word' : 'below', v])) : null,
 }));
 const route = makeRoute(plan);   // the camera's ways, a stop per panel
 // the detour a panel is on (null: the main road)
@@ -92,6 +94,8 @@ const FOV = 50 * Math.PI / 180;        // the camera's vertical angle
 const LOOK_DOWN = 0.07;                // the camera looks down a little at the panels
 const FAR_DIM = 0.3;                   // the least opacity of a panel down the street
 const FAR_MENU = 0.8;                  // the same for a chapter's menu (Experience, Side projects)
+const INTRO_LIFT = 0.1;                // the first panel, higher than the middle (a share of the free part)
+const OCCLUSION_PAD = 3;               // px of the screen: what hides a panel, a little larger (city/occlusion.js)
 const ASIDE_GAP = 18;                  // between a panel and its side panel (cv.css)
 const HANGER = 34;                     // a panel under a footbridge hangs this far under it (cv.css cv-hangers)
 // How much the mouse turns the head (yaw: left and right, pitch: up and
@@ -393,8 +397,12 @@ function layout() {
     // (compact: one place; the panel is a flat sheet there, read by
     // scrolling it with a finger, cv-sheet below)
     const n = !compact && reach > 0 ? Math.ceil(2 * reach / (0.75 * room)) + 1 : 1;
+    // the first panel (the name, the first thing seen): higher than the
+    // middle, by INTRO_LIFT of the free part, its top still in it (the
+    // camera lower: the panel shows higher)
+    const lift = i === 0 && !compact && n === 1 ? Math.max(0, Math.min(INTRO_LIFT * room, (room - tall) / 2 - 16)) : 0;
     const views = Array.from({ length: n }, (_, j) => (n > 1 ? reach - 2 * reach * j / (n - 1) : 0))
-      .map((off) => ({ lat: camLat, y: camY + off * distance / focal }));
+      .map((off) => ({ lat: camLat, y: camY + (off - lift) * distance / focal }));
     // turned toward the camera, but not fully: it stays in perspective
     // (compact: fully, it fills the width: no edge nearer, larger)
     // (compact: square to the camera's line of sight, as flat as the sheet)
@@ -1056,9 +1064,13 @@ function clip(panel, i, p, cam) {
     const m = p.matrix, c = cam.matrix;
     const M = 60;   // round it: its glow
     const left = s.side > 0 && s.aw ? s.aw : 0, right = s.side <= 0 ? s.aw : 0;
+    // (the shadows grown by OCCLUSION_PAD pixels of the screen: at the
+    // panel's distance, that many of its own pixels times distance / focal)
+    const focal = window.innerHeight / 2 / Math.tan(FOV / 2);
+    const pad = OCCLUSION_PAD * Math.hypot(c[12] - m[12], c[13] - m[13], c[14] - m[14]) / focal;
     value = visible([c[12], c[13], c[14]], {
       origin: [m[12], m[13], m[14]], right: [m[0], m[1], m[2]], up: [m[4], m[5], m[6]], normal: [m[8], m[9], m[10]],
-      width: s.w, index: i, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
+      width: s.w, index: i, pad, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
     }) ?? '';
   }
   const hidden = value === 'hidden';

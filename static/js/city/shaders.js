@@ -774,6 +774,33 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
   return c;
 }
 
+// Program 17 (generate.js SURF): the big screen past the CV's first
+// panel flicks through every ad, SURF_HOLD seconds each; round each
+// switch, a burst of white noise: rows of snow and bands slipping
+// sideways come in, all snow at the switch itself, then go
+const float ADS = 17.0;
+const float SURF_HOLD = 6.0;
+const float SURF_BURST = 0.45;   // s each side of a switch
+vec3 surfing(vec2 uv, vec2 res, float t, float seed) {
+  float k = floor(t / SURF_HOLD);
+  float into = t - k * SURF_HOLD;
+  float edge = min(into, SURF_HOLD - into);   // s to the nearest switch
+  float burst = 1.0 - smoothstep(0.1, SURF_BURST, edge);
+  vec2 px = floor(uv * res);
+  // (the frame counted round small numbers: the hashes lose their
+  // randomness on big ones, the snow would turn to a flat grey)
+  float frame = mod(floor(t * 30.0), 97.0);
+  float band = floor(px.y / 3.0);
+  float slip = step(hash11(band + frame * 7.0 + seed), burst * 0.7) * (hash11(band * 3.1 + frame) - 0.5) * 0.3 * burst;
+  vec3 c = ad(mod(k, ADS), vec2(fract(uv.x + slip), uv.y), res, t, seed);
+  if (burst > 0.0) {
+    float snow = hash21(px * 0.731 + vec2(frame * 1.37, frame * 0.53 + fract(seed) * 9.0));
+    float rows = max(step(hash11(band * 1.7 + frame * 3.0 + seed), burst), step(0.85, burst));
+    c = mix(c, vec3(snow * 0.9), rows);
+  }
+  return c;
+}
+
 // The credits (generate.js): big LEDs on a fixed pitch (8 units, the
 // same for the board and its lines, so all their LEDs line up). Program
 // 20: a line of text from the atlas, in pixels; 21: the board round the
@@ -849,7 +876,9 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
   float seed = fract(vA.x * 0.0131 + vA.z * 0.0071) * 100.0;
   float t = uTime + seed;
   // its top: the caption, from the atlas (a thinner band on a tall banner)
-  float CAPTION = vB.y > width * 1.3 ? 0.1 : 0.2;
+  // (none on the one flicking through the ads: no word for them all)
+  bool surf = vC.w > 16.5;
+  float CAPTION = surf ? 0.0 : vB.y > width * 1.3 ? 0.1 : 0.2;
   vec3 c;
   if (cellUv.y > 1.0 - CAPTION) {
     vec2 cu = vec2(cellUv.x, (cellUv.y - 1.0 + CAPTION) / CAPTION);
@@ -862,7 +891,8 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
     vec3 a = cu.x > 0.0 && cu.x < 1.0 ? textureLod(uAtlas, vD.xy + vec2(cu.x, 1.0 - cu.y) * vD.zw, 1.0).rgb : vec3(0.0);
     c = vC.rgb * max(a.r, a.b) * 1.2;
   } else {
-    c = ad(vC.w, vec2(cellUv.x, cellUv.y / (1.0 - CAPTION)), vec2(res.x, floor(res.y * (1.0 - CAPTION))), t, seed);
+    vec2 auv = vec2(cellUv.x, cellUv.y / (1.0 - CAPTION)), ares = vec2(res.x, floor(res.y * (1.0 - CAPTION)));
+    c = surf ? surfing(auv, ares, t, seed) : ad(vC.w, auv, ares, t, seed);
     c = mix(c, c * vC.rgb * 1.4, 0.3);  // tinted a little by the screen's colour
   }
   // round LEDs up close; from afar, flat (no shimmering)

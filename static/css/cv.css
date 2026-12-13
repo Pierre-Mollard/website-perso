@@ -18,7 +18,8 @@
     cv-leaving: on the way back to plain, the panels fade out first.
     On a section, is-open (cv.js): its details (.cv-more) are unfolded
     (all of them as they lift off, as on the page; then only the one the
-    camera is at; a chapter's menu is always open); is-here: the camera is in front of
+    camera is at; a chapter's menu is always open, its rows' lines and
+    dates only there); is-here: the camera is in front of
     it: a loading line sweeps (.cv-load), its side panel (.cv-aside) drops down beside it
     (cv-aside-left: on its left). cv-measure: everything open at once,
     for cv.js to measure. cv-detour: the camera is at a job's or a
@@ -704,9 +705,16 @@
   .cv-toc a:hover .cv-toc-go, .cv-toc a:focus-visible .cv-toc-go { background: var(--tint); color: var(--on-hover); transform: translateX(3px); }
   /* The menu is always open, seen from afar too (it doesn't unfold on
      arrival like the other panels' details): a row clicked on a panel down
-     the street flies straight to its entry (cv.js openPanel). */
+     the street flies straight to its entry (cv.js openPanel). From afar
+     only its numbers and titles show (the rest would be tiny text): each
+     row's line and dates come on arrival, after the loading line's sweep,
+     row after row (--k). They keep their room while hidden: nothing moves. */
   .cv-3d .cv-section .cv-more.cv-toc { grid-template-rows: 1fr; opacity: 1; transition: none; }
-  .cv-3d .cv-chapter > .cv-load { display: none; }   /* nothing unfolds there */
+  .cv-3d .cv-toc .cv-toc-line, .cv-3d .cv-toc .cv-meta { opacity: 0; transition: opacity 0.3s ease; }
+  .cv-3d .is-open .cv-toc .cv-toc-line, .cv-3d .is-open .cv-toc .cv-meta {
+    opacity: 1;
+    transition: opacity 0.5s ease calc(var(--k, 0) * 0.08s + 0.45s);
+  }
 
   /* ---- a job's or a project's side box: back to its list (a button
      across the box), where it is in the list, its stack, the next one
@@ -900,6 +908,7 @@
   /* less motion asked: everything open at once */
   @media (prefers-reduced-motion: reduce) {
     .cv-3d .cv-section .cv-more { grid-template-rows: 1fr; opacity: 1; transition: none; }
+    .cv-3d .cv-toc .cv-toc-line, .cv-3d .cv-toc .cv-meta { transition: none; }   /* (still hidden from afar: at once) */
     .cv-3d .cv-line li { opacity: 1; translate: none; transition: none; }
     .cv-3d .cv-most i { background-size: calc(var(--m) * 100%) 100%, auto; transition: none; }
     .cv-3d .is-here .cv-hint::after { animation: none; }

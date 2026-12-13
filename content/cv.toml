@@ -47,8 +47,7 @@ colon = { en = ": ", fr = " : " }
 semicolon = { en = "; ", fr = " ; " }
 
 # PLACEHOLDERS: what is marked `placeholder = true` is not validated yet:
-# my drafts, to rewrite or accept, and the "Right now" box, invented to
-# show the layout. The build refuses to publish the CV (draft = false)
+# my drafts, to rewrite or accept. The build refuses to publish the CV (draft = false)
 # while one is left.
 
 # the skills panel's side panel: what I'm learning now
@@ -60,21 +59,23 @@ learning = [
 
 # the experience's side panel: the technologies that matter most, of all
 # the jobs (each job lists its own)
-highlights = ["C", "C++", "Python", "Rust", "Bare metal", "RTOS", "Embedded Linux", "U-Boot", "Secure boot", "POSIX", "H.264", "OpenMP", "Qt", "ROS", "JTAG", "TRACE32", "Jenkins"]
+highlights = ["C", "C++", "Python", "Bash", "Rust", "Bare metal", "RTOS", "Embedded Linux", "U-Boot", "Secure boot", "POSIX", "OpenMP", "Qt", "ROS", "JTAG", "TRACE32", "Jenkins", "MCP", "Kotlin"]
 
 # night look: the words of the neon signs round the Experience list, the
 # first on its big sign (without them: words of the street, like "KiCad")
 experience_neon = ["EMBEDDED SYSTEMS", "FIRMWARE", "BARE METAL", "RTOS", "C / C++"]
+# ... and a smaller sign hanging under every sign of `below`, as if added
+# later (generate.js addOn): `word` on it
+experience_neon_added = { below = "C / C++", word = "RUST" }
 
 # Night look: the side panels that drop down next to some sections on
 # arrival. In the plain CV they are small boxes at the end of the section.
 [now]
-placeholder = true
 title = { en = "Right now", fr = "En ce moment" }
 lines = [
-  { label = { en = "Working on", fr = "Sur" }, text = { en = "Firmware for connected devices (placeholder)", fr = "Firmware d'objets connectés (placeholder)" } },
-  { label = { en = "Looking for", fr = "Je cherche" }, text = { en = "Embedded / systems roles (placeholder)", fr = "Postes embarqué / systèmes (placeholder)" } },
-  { label = { en = "Based in", fr = "Basé à" }, text = { en = "Bordeaux · remote OK (placeholder)", fr = "Bordeaux · télétravail OK (placeholder)" } },
+  { label = { en = "Working on", fr = "Sur" }, text = { en = "maxicom, an open-source project", fr = "maxicom, un projet open source" } },
+  { label = { en = "Looking for", fr = "Je cherche" }, text = { en = "Embedded systems architect responsibilities", fr = "Des responsabilités d'architecte systèmes embarqués" } },
+  { label = { en = "Based in", fr = "Basé à" }, text = { en = "Bordeaux region or remote", fr = "Région bordelaise ou télétravail" } },
 ]
 
 [asides]
