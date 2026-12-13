@@ -310,6 +310,7 @@ def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | No
     require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages", "colon", "semicolon"], "content/cv.toml")
     data["jobs"] = cv_jobs(data["experience"])
     data["stations"] = cv_stations(data["jobs"])
+    data["most_used"] = cv_most_used(data["jobs"], data.get("most_used", []), datetime.date.today())
     data["projects"] = cv_projects(data["projects"], {e.slug: e for e in apps + projects})
     return data
 
@@ -355,6 +356,56 @@ def cv_stations(jobs: list[dict]) -> list[dict]:
         dates = job["dates"]["en"] if isinstance(job["dates"], dict) else job["dates"]
         station["current"] = station["current"] or bool(ONGOING.search(dates))
     return stations
+
+
+# how long a role lasted, from its dates (in English): "2022 · 10 months",
+# "2022 – 2024" (whole years), "2024 – present" (to today)
+MONTHS = re.compile(r"(\d+)\s*months?\b")
+SPAN = re.compile(r"\b((?:19|20)\d\d)\s*[–-]\s*((?:19|20)\d\d)\b")
+
+
+def role_years(dates: str, today: datetime.date) -> float:
+    """A role's length in years, from its dates as cv.toml writes them
+    (0: none found)."""
+    if m := MONTHS.search(dates):
+        return int(m.group(1)) / 12
+    if m := SPAN.search(dates):
+        return int(m.group(2)) - int(m.group(1))
+    if ONGOING.search(dates):
+        start = int(re.search(r"(?:19|20)\d\d", dates).group(0))
+        return today.year + (today.month - 1) / 12 - start
+    return 0
+
+
+def cv_most_used(jobs: list[dict], picked: list, today: datetime.date) -> list[dict]:
+    """The technologies cv.toml `most_used` picks, for the night look's
+    Skills box, the longest practised first: each { item (as written),
+    years (rounded to whole years, at least 1), share (of the longest: its
+    bar) }. A name alone is one of the roles' stacks (in English): its
+    time is the sum of the lengths of the roles whose stack has it; a
+    { name, years } gives its years itself (one practised outside the
+    roles' stacks: side projects, an OS in every job)."""
+    total: dict[str, float] = {}
+    items: dict[str, object] = {}
+    for job in jobs:
+        dates = job["dates"]["en"] if isinstance(job["dates"], dict) else job["dates"]
+        length = role_years(dates, today)
+        for item in job.get("stack", []):
+            key = item["en"] if isinstance(item, dict) else item
+            items.setdefault(key, item)
+            total[key] = total.get(key, 0) + length
+    rows = []
+    for k, pick in enumerate(picked):
+        if isinstance(pick, dict):
+            require(pick, ["name", "years"], f"content/cv.toml most_used[{k}]")
+            rows.append((pick["name"], float(pick["years"])))
+        elif pick in total:
+            rows.append((items[pick], total[pick]))
+        else:
+            raise BuildError(f"content/cv.toml most_used: {pick!r} is in no role's stack (give its years: {{ name, years }})")
+    rows.sort(key=lambda row: -row[1])   # (ties: in the order picked)
+    longest = max((years for _, years in rows), default=1) or 1
+    return [{"item": item, "years": max(1, round(years)), "share": years / longest} for item, years in rows]
 
 
 def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:

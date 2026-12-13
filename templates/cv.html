@@ -107,13 +107,11 @@
   {# ---- 01 Experience: its title panel, then a panel per role (cv.jobs:
      every role, a company's several ones too) #}
   {% set jobs = cv.jobs %}
-  {# made from the roles: their technologies (and how many roles used
-     each: used) #}
-  {% set techs = [] %}{% set used = {} %}
+  {# made from the roles: their technologies #}
+  {% set techs = [] %}
   {% for job in jobs %}
     {% for item in job.stack | default([]) %}
       {% if item not in techs %}{% set _ = techs.append(item) %}{% endif %}
-      {% set _ = used.update({item: used.get(item, 0) + 1}) %}
     {% endfor %}
   {% endfor %}
   <section class="cv-section cv-chapter" id="cv-experience" data-chapter="experience" data-name="{{ cv.headings.experience }}"{% if cv.experience_neon is defined %} data-neon="{{ cv.experience_neon | join('|') }}"{% endif %}{% if cv.experience_neon_added is defined %} data-neon-added="{{ cv.experience_neon_added.below }}|{{ cv.experience_neon_added.word }}"{% endif %}>
@@ -306,9 +304,10 @@
       <dd class="cv-more" style="--k: {{ loop.index0 }}"><div>{{ group['items'] | join(' · ') }}</div></dd>
       {% endfor %}
     </dl>
-    {# night only: the technologies the most jobs used (their stacks), how
-       many of the jobs; and what I'm learning (on paper too) #}
-    {% set top = (used | dictsort(by='value', reverse=true))[:5] %}
+    {# night only: the technologies used the longest at work (their
+       roles' stacks and dates: build.py cv_most_used), how many years; and
+       what I'm learning (on paper too) #}
+    {% set top = cv.most_used %}
     {% if cv.learning or top %}
     <aside class="cv-aside{% if not cv.learning %} cv-street-only{% endif %}">
       <span class="cv-load" aria-hidden="true"></span>
@@ -316,8 +315,8 @@
       <div class="cv-most">
         <h3>{{ cv.asides.most_used }}</h3>
         <ul>
-          {% for item, count in top %}
-          <li style="--m: {{ '%.3f' | format(count / (jobs | length)) }}"><span>{{ item }}</span><i aria-hidden="true"></i><span class="cv-meta">{{ count }}/{{ jobs | length }}</span></li>
+          {% for t in top %}
+          <li style="--m: {{ '%.3f' | format(t.share) }}"><span>{{ t.item }}</span><i aria-hidden="true"></i><span class="cv-meta">{{ cv.asides.year if t.years == 1 else cv.asides.years | replace('{n}', t.years | string) }}</span></li>
           {% endfor %}
         </ul>
       </div>
