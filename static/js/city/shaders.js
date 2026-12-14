@@ -234,6 +234,13 @@ uniform vec3 uWindowWarm;
 uniform vec3 uWindowCool;
 uniform sampler2D uAtlas;
 uniform sampler2D uStates;
+// The blackout (renderer.js setPower): the power cut, or back, in a wave
+// from where the camera was; uGrid: (x, z) of it, s since the switch,
+// 1 back on / 0 cut; uGridPrev: the switch before (its x, z, s from it
+// to the last one, 1 / 0; -1: none). uGridCalm: 1, no flicker.
+uniform vec4 uGrid;
+uniform vec4 uGridPrev;
+uniform float uGridCalm;
 uniform float uEncode;
 // the drive-ins' pictures (renderer.js films): the stills, 2 x 2 slots of
 // 16:9 (sRGB), and the video playing (its slot: uLiveSlot, -1 none; its
@@ -255,8 +262,26 @@ uniform uint uLightMask;
 out vec4 outColor;
 
 // the state of a sign, a lamp... (renderer.js): 0 off .. 1 on; index 0: always on
+// (the same as renderer.js gridAt: keep them alike) how lit a thing at
+// distance d from where switch g was, since s seconds, jitter in 0..1
+const float GRID_SPEED = 2600.0;   // units a second
+const float GRID_MAX = 6.0;        // s: the farthest, at the latest
+float gridAt(vec4 g, float since, float d, float jitter) {
+  float x = since - min(d / GRID_SPEED, GRID_MAX) - jitter * 0.5;
+  float flick = uGridCalm > 0.5 ? 1.0 : step(0.5, hash11(floor(x * 14.0) + jitter * 71.0));
+  if (g.w > 0.5) return x < 0.0 ? 0.0 : x < 0.7 ? mix(0.05, 1.0, flick) : 1.0;   // back on: stutters, like a tube starting
+  return x < 0.0 ? 1.0 : x < 0.6 ? mix(0.08, 1.0, flick * step(x / 0.6, hash11(floor(x * 14.0) + jitter * 13.0))) : 0.0;   // cut: flickers, dies
+}
+float gridLevel(vec2 p, float jitter) {
+  float now = gridAt(uGrid, uGrid.z, distance(p, uGrid.xy), jitter);
+  if (uGridPrev.w < -0.5) return uGrid.w > 0.5 ? 1.0 : now;
+  float then = gridAt(uGridPrev, uGridPrev.z, distance(p, uGridPrev.xy), jitter);
+  return uGrid.w > 0.5 ? max(now, then) : min(now, then);
+}
+
+// (state 0: what has no state of its own, always on but for a blackout:
+// renderer.js updateStates keeps it at the power near the camera)
 float stateOf(float index) {
-  if (index < 0.5) return 1.0;
   int k = int(index + 0.5);
   return texelFetch(uStates, ivec2(k % 256, k / 256), 0).r;
 }
@@ -509,7 +534,8 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
 
     float share = style < 0.5 ? 0.4 : style < 1.5 ? 0.84 : style < 2.5 ? 0.08 : style < 3.5 ? 0.3 : style < 4.5 ? 0.4 : style < 5.5 ? 0.25 : 0.9;
     vec3 average = (style > 2.5 && style < 4.5 ? inside : mix(uWindowWarm, uWindowCool, warmth)) * 0.6 * lit * share * step(220.0, p.y) * (tower ? 0.55 : 1.0);
-    emit = mix(average, isLit * window * glass, detail);
+    // (a building goes dark at once, all its floors: the blackout)
+    emit = mix(average, isLit * window * glass, detail) * gridLevel(p.xz, fract(seed * 0.37));
 
     // glass mirrors the sky, more at a grazing view: a glass tower most
     float fresnel = 0.04 + 0.96 * pow5(1.0 - max(dot(n, v), 0.0));
@@ -538,7 +564,7 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
       float frame = band(fz, 0.04, 0.96, fwidth(alongShops / 430.0));
       float open = step(hash21(vec2(unit, seed)), 0.62);
       vec3 shopLight = mix(uWindowWarm, uWindowCool, hash21(vec2(unit, seed + 5.0))) * 2.2;
-      emit = shop * frame * open * shopLight * (0.55 + 0.45 * smoothstep(25.0, 235.0, p.y));
+      emit = shop * frame * open * shopLight * (0.55 + 0.45 * smoothstep(25.0, 235.0, p.y)) * gridLevel(p.xz, fract(seed * 0.37));
       // closed: a ribbed shutter
       vec3 shutter = vec3(0.05) * (0.6 + 0.4 * step(0.5, fract(p.y / 14.0)));
       albedo = mix(albedo, shutter, shop * frame * (1.0 - open));
@@ -1226,6 +1252,10 @@ vec3 filmColor(vec3 p, vec3 n, vec3 v) {
 // tilt, vD.z the clouds' height.
 uniform float uSearchSpin;
 const float SEARCH_GLOW = 0.5;   // how bright
+// (its beam fades from this one to the sky's, SKY_FS searchlights, over
+// the last SEARCH_FADE units under the clouds: the two weights make 1,
+// no seam. The same in SKY_FS: keep them alike)
+const float SEARCH_FADE = 1500.0;
 const float RADAR_GLOW = 0.6;    // ... a radar's sweep
 vec3 searchColor(vec3 p) {
   vec3 rd = normalize(p - uCamPos);
@@ -1243,10 +1273,12 @@ vec3 searchColor(vec3 p) {
     // a radar's sweep (generate.js radome): green, thinner, fading out
     // along its reach (vD.z: the height where it ends)
     float rw = 26.0 + sc * 0.02;
-    return vec3(0.25, 1.0, 0.5) * exp(-dist * dist / (rw * rw)) * (26.0 / rw) * exp(-sc / 2500.0) * RADAR_GLOW;
+    return vec3(0.25, 1.0, 0.5) * exp(-dist * dist / (rw * rw)) * (26.0 / rw) * exp(-sc / 2500.0) * RADAR_GLOW * stateOf(vB.w);
   }
   float width = 45.0 + sc * 0.035;
-  return vec3(0.75, 0.82, 1.0) * exp(-dist * dist / (width * width)) * (45.0 / width) * exp(-sc / 14000.0) * SEARCH_GLOW;
+  float below = 1.0 - smoothstep(vD.z - SEARCH_FADE, vD.z, o.y + d.y * sc);
+  // (its power: none of its own, state 0, what is near the camera: the blackout)
+  return vec3(0.75, 0.82, 1.0) * exp(-dist * dist / (width * width)) * (45.0 / width) * exp(-sc / 14000.0) * SEARCH_GLOW * below * stateOf(vB.w);
 }
 
 const float BEAM = 0.0006;   // how bright the beam is in the haze
@@ -1404,6 +1436,7 @@ out vec4 outColor;
 // they are; and its spot on the clouds, moving round with it.
 const int SEARCH = 6;
 const float SEARCH_SHAFT = 0.5, SEARCH_SPOT = 0.7;   // how bright
+const float SEARCH_FADE = 1500.0;   // (the same as SCENE_FS SEARCH_FADE)
 uniform int uSearchCount;
 uniform vec4 uSearch[SEARCH];
 uniform vec4 uSearchMove[SEARCH];
@@ -1424,8 +1457,9 @@ vec3 searchlights(vec3 ro, vec3 rd, vec2 cloudAt, float cloud) {
       float dist = length(w0 + rd * tc - d * sc);
       float width = 45.0 + sc * 0.035;
       float shaft = exp(-dist * dist / (width * width)) * (45.0 / width) * exp(-sc / 14000.0);
-      // (below the clouds: drawn with the glass, searchColor)
-      shaft *= step(7500.0, ro.y + rd.y * tc) * (1.0 - cloud);
+      // (below the clouds: drawn with the glass, searchColor; over the last
+      // SEARCH_FADE under them, the two cross-fade: no seam)
+      shaft *= smoothstep(7500.0 - SEARCH_FADE, 7500.0, o.y + d.y * sc) * (1.0 - cloud);
       sum += vec3(0.75, 0.82, 1.0) * shaft * SEARCH_SHAFT;
     }
     // its spot where it meets the clouds

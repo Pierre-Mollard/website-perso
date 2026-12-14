@@ -1377,6 +1377,7 @@ function goPlain() {
     flights = [];
     camera.style.transform = '';
     previewBox.style.transform = '';
+    if (dark) setDark(false);
     dropPreviews();
     cv.style.perspective = '';
     scroller.replaceChildren();
@@ -1509,6 +1510,7 @@ menu.addEventListener('click', (event) => {
   if (!what) return;
   setMenu(false);
   if (what === 'plain') toggle.click();
+  else if (what === 'blackout') setDark(!dark);
   else window.print();
 });
 // (closed by a tap anywhere else, or Esc)
@@ -1688,6 +1690,30 @@ function setFree(on) {
   if (!on && view && root.classList.contains('cv-3d')) go(Math.round(window.scrollY / view.step));
 }
 freeButton.addEventListener('click', () => setFree(!free));
+
+// The light switch: the city's power cut (a blackout), or back, in a wave
+// from where the camera is (renderer.js setPower): the signs, the
+// screens, the windows, the lamps flicker and die, the nearest first; the
+// cars keep their lights. Again: they come back the same way, stuttering.
+// The panels stay as they are (they are the CV). Its buttons: in the bar,
+// in a phone's ⋯ menu.
+let dark = false;
+const blackoutButtons = [document.querySelector('.cv-blackout'), document.querySelector('.cv-menu [data-do="blackout"]')];
+function setDark(on) {
+  dark = on;
+  blackoutButtons.forEach((b) => b?.setAttribute('aria-pressed', String(on)));
+  root.classList.toggle('cv-dark', on);
+  if (!renderer || !view) return;
+  // where the camera is, and when the power-on wave reached that place
+  // (generate.js waveDelay: from the first panel, LIGHT_SPEED along the way)
+  const m = cameraPose(progress, clock()).matrix;
+  const path = view.path, i = Math.min(path.length - 1, Math.max(0, Math.floor(progress)));
+  const j = Math.min(path.length - 1, i + 1);
+  const along = lerp(path[i].s, path[j].s, Math.min(1, progress - i));
+  const delay = 0.15 + Math.min(4.5, Math.max(0, along - route.stops[0].s - 800) / 7000);
+  renderer.setPower(!on, clock(), { x: m[12], z: m[14], delay });
+}
+blackoutButtons[0].addEventListener('click', () => setDark(!dark));
 window.addEventListener('keydown', (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
   if (event.key === ' ' && event.target.closest?.('button, a')) return;   // (there it presses the button)

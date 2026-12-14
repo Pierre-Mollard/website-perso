@@ -31,6 +31,8 @@ previous = { en = "Previous section", fr = "Section précédente" }
 next = { en = "Next section", fr = "Section suivante" }
 restart = { en = "Back to the start", fr = "Retour au début" }
 free = { en = "Free view", fr = "Vue libre" }
+# night look: the light switch, the city's power cut and back (cv.js blackout)
+blackout = { en = "Blackout", fr = "Black-out" }
 # night look: a chapter's list (Experience, Side projects) is a menu, each
 # entry flies to its own panel; on those panels, the way back to the list
 pick = { en = "Pick one, the camera takes you there", fr = "Choisissez, la caméra vous y emmène" }

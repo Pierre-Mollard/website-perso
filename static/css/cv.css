@@ -283,8 +283,8 @@
 }
 .cv-controls button:hover { background: var(--cv-ink); color: var(--cv-paper); }
 /* free view on: the button pressed (inverted) */
-.cv-controls .cv-freeview[aria-pressed="true"] { background: var(--cv-ink); color: var(--cv-paper); }
-.cv-controls .cv-steps .cv-freeview { margin-left: 0.35rem; font-size: 0.8rem; padding: 0.5rem 0.75rem; }
+.cv-controls .cv-freeview[aria-pressed="true"], .cv-controls .cv-blackout[aria-pressed="true"] { background: var(--cv-ink); color: var(--cv-paper); }
+.cv-controls .cv-steps .cv-freeview, .cv-controls .cv-steps .cv-blackout { margin-left: 0.35rem; font-size: 0.8rem; padding: 0.5rem 0.75rem; }
 .cv-controls button:focus-visible { outline: 2px solid var(--cv-neon); outline-offset: 2px; }
 
 /* the city: behind everything, hidden on paper */
@@ -332,11 +332,11 @@
   .cv-skills { grid-template-columns: 1fr; gap: 0 0; }
   .cv-skills dd { margin-bottom: 0.5rem; }
   .cv-controls button { font-size: 0.72rem; padding: 0.4rem 0.7rem; }
-  .cv-restart span, .cv-freeview span, .cv-up span { display: none; }   /* just the sign (its name for screen readers) */
+  .cv-restart span, .cv-freeview span, .cv-blackout span, .cv-up span { display: none; }   /* just the sign (its name for screen readers) */
   /* on a job's or a project's panel: "3/9" only (the chapter's name for
      screen readers), and no free view (room for ↩; on the main road it is back) */
   .cv-where-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cv-3d.cv-detour .cv-freeview { display: none; }
+  .cv-3d.cv-detour .cv-freeview, .cv-3d.cv-detour .cv-blackout { display: none; }
 }
 /* a very narrow phone (320 px): in the night, no "Print / PDF" in the bar
    (it would not fit; printing gives the plain CV, its button is there) */
@@ -445,10 +445,17 @@
   .cv-night:not(.cv-sheet) .cv-controls .cv-steps button:active { background: color-mix(in srgb, var(--cv-pick) 22%, transparent); }
   /* free view: set apart by a line; on: lit cyan */
   .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-freeview,
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-blackout,
   .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-up {
     margin-left: 0;
     border-left: 1px solid rgba(255, 255, 255, 0.14);
     color: var(--cv-night-ink);
+  }
+  /* the blackout on: the switch glows amber, the only light left */
+  .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-blackout[aria-pressed="true"] {
+    background: rgba(255, 158, 100, 0.16);
+    color: #ff9e64;
+    text-shadow: 0 0 8px rgba(255, 158, 100, 0.6);
   }
   .cv-night:not(.cv-sheet) .cv-controls .cv-steps .cv-freeview[aria-pressed="true"] {
     background: color-mix(in srgb, var(--cv-pick) 22%, transparent);
@@ -1016,7 +1023,7 @@
   .cv-3d.cv-sheet .cv-controls { left: 12px; right: 12px; gap: 8px; align-items: stretch; }
   /* (no free view either: a finger swipes from place to place, the
      sheet's text scrolls) */
-  .cv-3d.cv-sheet .cv-toggle, .cv-3d.cv-sheet .cv-print, .cv-3d.cv-sheet .cv-up, .cv-3d.cv-sheet .cv-freeview { display: none; }
+  .cv-3d.cv-sheet .cv-toggle, .cv-3d.cv-sheet .cv-print, .cv-3d.cv-sheet .cv-up, .cv-3d.cv-sheet .cv-freeview, .cv-3d.cv-sheet .cv-blackout { display: none; }
   .cv-3d.cv-sheet .cv-steps, .cv-3d.cv-sheet .cv-menu-button, .cv-3d.cv-sheet .cv-menu:not([hidden]) {
     background: var(--cv-sheet);   /* (no blur, as the sheets: the city behind changes every frame) */
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1077,6 +1084,7 @@
     color: var(--cv-night-ink);
   }
   .cv-3d.cv-sheet .cv-controls .cv-menu button:active { background: color-mix(in srgb, var(--cv-pick) 22%, transparent); }
+  .cv-3d.cv-sheet .cv-controls .cv-menu button[aria-pressed="true"] { color: #ff9e64; }   /* the blackout on */
   /* how to move: over the bar's middle, until the first move (cv.js) */
   .cv-3d.cv-sheet .cv-swipe {
     display: block;

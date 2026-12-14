@@ -380,6 +380,8 @@
     <button type="button" class="cv-up" aria-label="{{ cv.back }}">↩<span> {{ cv.back }}</span></button>
     {# look around freely, scroll anywhere (cv.js setFree) #}
     <button type="button" class="cv-freeview" aria-pressed="false" aria-label="{{ cv.free }}">◎<span> {{ cv.free }}</span></button>
+    {# the light switch: the city's power cut, in a wave from the camera, and back (cv.js) #}
+    <button type="button" class="cv-blackout" aria-pressed="false" aria-label="{{ cv.blackout }}">⏻<span> {{ cv.blackout }}</span></button>
   </div>
   {# night only, at the end (the credits): back to the first panel #}
   <button type="button" class="cv-restart" aria-label="{{ cv.restart }}">↺<span> {{ cv.restart }}</span></button>
@@ -389,6 +391,7 @@
      menu, with the two buttons above in it (cv.js) #}
   <button type="button" class="cv-menu-button" aria-expanded="false" aria-controls="cv-menu" aria-label="{{ cv.more }}">⋯</button>
   <div class="cv-menu" id="cv-menu" hidden>
+    <button type="button" data-do="blackout" aria-pressed="false">⏻ {{ cv.blackout }}</button>
     <button type="button" data-do="plain">{{ cv.plain }}</button>
     <button type="button" data-do="print">{{ cv.print }}</button>
   </div>

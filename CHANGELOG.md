@@ -142,7 +142,15 @@ its section below becomes the notes of the GitHub release (see README.md).
   monitor is rewritten by a sweep, as on a real one. Ahead of the
   intro, in view from it, a giant screen across the fronts of two
   buildings flicks through every ad, a burst of white noise between
-  two (the signs it would cover move up over it). The
+  two (the signs it would cover move up over it). A light switch
+  (⏻ Blackout, in the night's bar; in a phone's ⋯ menu) cuts the city's
+  power in a wave from the camera: windows, signs, screens and street
+  lamps flicker and die, the nearest first, the searchlights go out and
+  the clouds darken; only the cars keep their lights (and what had no
+  power of its own, the searchlights' beams under the clouds among them,
+  now has the street's). The searchlights' beams fade into the clouds
+  (they were cut in two there, the upper half dimmer). Pressed again, the
+  power comes back the same way, each light stuttering on. The
   projects' streets are an alley of screens, the jobs' are thick with
   their keyword signs. A panel the camera leaves fades by its nearest
   edge (its side box too), so passing close by it never fills the screen.

@@ -45,6 +45,19 @@ import { paintAtlas } from './atlas.js';
 import { Films } from './films.js';
 import { multiply, perspective, ortho, lookAt, invertPose, transformPoint, normalize, linearColor, hash } from './math.js';
 
+// The blackout's wave (the same as SCENE_FS gridAt: keep them alike): how
+// lit a thing is, d units from where a switch was, `since` s after it
+// (on: the power back; jitter 0..1; calm: no flicker). It reaches a thing
+// d / GRID_SPEED s after the switch (GRID_MAX s at the latest).
+const GRID_SPEED = 2600, GRID_MAX = 6;
+const LIGHT_SPEED = 7000;   // generate.js waveDelay: units of the ways a second of delay
+function gridAt(on, since, d, jitter, calm) {
+  const x = since - Math.min(d / GRID_SPEED, GRID_MAX) - jitter * 0.5;
+  const flick = calm ? 1 : hash(Math.floor(x * 14) + jitter * 71) % 1 > 0.5 ? 1 : 0;
+  if (on) return x < 0 ? 0 : x < 0.7 ? 0.05 + 0.95 * flick : 1;
+  return x < 0 ? 1 : x < 0.6 ? (flick && hash(Math.floor(x * 14) + jitter * 13) % 1 > x / 0.6 ? 1 : 0.08) : 0;
+}
+
 const HEROES = 6;          // signs with shadows at a time: the nearest (assignSpots)
 const LAMP_ROWS = 12;      // rows of street lamps the shader knows (generate.js lampRow)
 const SPOT_COLS = 3;       // their shadow maps, side by side in one texture
@@ -602,6 +615,31 @@ export class CityRenderer {
   // from now on, things power on (t: seconds, the clock render() is given)
   powerOn(t) { this.powerStart = t; }
 
+  // The blackout (cv.js, the light switch): at t the power is cut (on:
+  // false), or back (true), in a wave from where the camera is (at: its
+  // x, z, and `delay`: when the power-on wave reached it, generate.js
+  // waveDelay). What has a state goes by its own delay (how far along the
+  // ways it is from the camera), the windows by how far they are (SCENE_FS
+  // gridLevel); each flickers as it dies, stutters as it comes back. The
+  // cars keep their lights, the moon and the stars stay.
+  setPower(on, t, at) {
+    if (on === (this.grid?.on ?? true)) return;
+    this.grid = { on, t, ...at, prev: this.grid ?? null };
+    if (this.grid.prev) this.grid.prev.prev = null;   // (two switches are enough to follow)
+  }
+
+  // how lit a thing is by the power (1: as usual, 0: cut), d: how far
+  // from where the switches were (a function of a switch), jitter 0..1
+  gridLevel(t, d, jitter) {
+    const g = this.grid;
+    if (!g) return 1;
+    const at = (e, since) => gridAt(e.on, since, d(e), jitter, this.calm);
+    const now = at(g, t - g.t);
+    if (!g.prev) return g.on ? 1 : now;
+    const then = at(g.prev, g.t - g.prev.t);
+    return g.on ? Math.max(now, then) : Math.min(now, then);
+  }
+
   // how much the credits are on (0..1, cv.js: when the camera comes to them)
   setFinale(level) { this.finale = level; }
 
@@ -635,8 +673,20 @@ export class CityRenderer {
 
   updateStates(t) {
     const data = this.stateData;
-    data[0] = 1;
-    this.city.states.forEach((s, i) => { if (s) data[i] = this.stateValue(s, t); });
+    // the blackout: by how far along the ways a thing is from the camera
+    // at each switch (its delay against the camera's, as a distance); what
+    // has no state of its own (0) goes as what is near the camera, a little later
+    const grid = this.grid;
+    const near = grid ? this.gridLevel(t, () => 0, 0.6) : 1;
+    data[0] = near;
+    this.gridHere = near;
+    this.city.states.forEach((s, i) => {
+      if (!s) return;
+      let v = this.stateValue(s, t);
+      // (the credits stay lit: the copyright, at the end)
+      if (grid && s.type !== 'finale') v *= this.gridLevel(t, (e) => Math.abs((s.delay || 0) - e.delay) * LIGHT_SPEED, hash(i * 0.731) % 1);
+      data[i] = v;
+    });
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.states);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, this.stateRows, gl.RED, gl.FLOAT, data);
@@ -655,7 +705,7 @@ export class CityRenderer {
     best.length = 0;
     scores.length = 0;
     const consider = (l) => {
-      const level = l.state ? this.stateData[l.state] : 1;
+      const level = this.stateData[l.state || 0];   // (state 0: the power near the camera, updateStates)
       if (level <= 0.001) return;
       const dx = l.pos[0] - fx, dy = l.pos[1] - fy, dz = l.pos[2] - fz;
       const score = l.power * level / (dx * dx + dy * dy + dz * dz + 4e5);
@@ -672,7 +722,7 @@ export class CityRenderer {
     }
     const { pos, col, dir } = this.lightArrays;
     best.forEach((l, i) => {
-      const level = l.state ? this.stateData[l.state] : 1;
+      const level = this.stateData[l.state || 0];   // (state 0: the power near the camera, updateStates)
       const p = l.power * level, o = i * 4;
       pos[o] = l.pos[0]; pos[o + 1] = l.pos[1]; pos[o + 2] = l.pos[2]; pos[o + 3] = l.range;
       // (its shadow map's tile: a sign's, once drawn)
@@ -879,7 +929,9 @@ export class CityRenderer {
     gl.uniformMatrix4fv(u.uMoonVP, false, this.moonVP);
     gl.uniform3fv(u.uMoonDir, this.moonDir);
     gl.uniform3fv(u.uMoonColor, this.colors.moon.map((v) => v * 0.35));
-    gl.uniform3fv(u.uAmbient, this.colors.ambient);
+    // (the city's light bouncing round: half of it gone in a blackout)
+    const here = this.gridHere ?? 1;
+    gl.uniform3fv(u.uAmbient, this.colors.ambient.map((v) => v * (0.5 + 0.5 * here)));
     gl.uniform3fv(u.uWindowWarm, this.colors.warm);
     gl.uniform3fv(u.uWindowCool, this.colors.cool);
     gl.uniform1f(u.uEncode, this.encode);
@@ -896,6 +948,16 @@ export class CityRenderer {
     this.bindTexture(s, 'uMoonShadow', this.moonMap, 3);
     this.films.bind(this, s, 4, 5);
     gl.uniform1f(u.uSearchSpin, this.calm ? 0 : 1);
+    // the blackout (setPower; SCENE_FS gridLevel)
+    const g = this.grid;
+    if (g) {
+      gl.uniform4f(u.uGrid, g.x, g.z, t - g.t, g.on ? 1 : 0);
+      gl.uniform4f(u.uGridPrev, g.prev?.x ?? 0, g.prev?.z ?? 0, g.prev ? g.t - g.prev.t : 0, g.prev ? (g.prev.on ? 1 : 0) : -1);
+    } else {
+      gl.uniform4f(u.uGrid, 0, 0, 1e4, 1);
+      gl.uniform4f(u.uGridPrev, 0, 0, 0, -1);
+    }
+    gl.uniform1f(u.uGridCalm, this.calm ? 1 : 0);
     // a drive-in's beam: 20 steps through it, 10 at the levels with fewer lights
     gl.uniform1i(u.uBeamSteps, this.lightShare < 0.7 ? 10 : 20);
     // each cell with the lights that can reach it
@@ -924,9 +986,10 @@ export class CityRenderer {
     gl.uniform3fv(su.uMoonDir, this.moonDir);
     gl.uniform3fv(su.uMoonColor, this.colors.moon);
     gl.uniform3fv(su.uZenith, this.colors.zenith);
-    gl.uniform3fv(su.uCloudLit, this.colors.cloud);
-    // the searchlights' beams (generate.js searchlights)
-    gl.uniform1i(su.uSearchCount, this.search.count);
+    // (the clouds lit from below by the city: dark in a blackout)
+    gl.uniform3fv(su.uCloudLit, this.colors.cloud.map((v) => v * (0.25 + 0.75 * (this.gridHere ?? 1))));
+    // the searchlights' beams (generate.js searchlights; none in a blackout)
+    gl.uniform1i(su.uSearchCount, (this.gridHere ?? 1) > 0.5 ? this.search.count : 0);
     gl.uniform4fv(su.uSearch, this.search.at);
     gl.uniform4fv(su.uSearchMove, this.search.move);
     gl.uniform1f(su.uTime, t);
