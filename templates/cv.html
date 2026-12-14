@@ -173,7 +173,13 @@
   {% for job in jobs %}
   {# data-neon: the words of the neon signs round its panel (cv.js plan,
      city/generate.js), the first on its big sign: its `neon`, or its stack #}
-  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience" data-neon="{{ (job.neon if job.neon is defined else job.stack | default([])) | join('|') }}">
+  {# what the city round its panel says about it (night, city/generate.js):
+     its ticker (its summary, then its missions' titles and dates), its
+     metro station (its place), the ad of its screens, a sign on a roof #}
+  {% set ticker = [job.summary] if job.summary is defined else [job.role] %}
+  {% for point in job.points if point is mapping %}{% set _ = ticker.append(point.title ~ ' ' ~ point.dates) %}{% endfor %}
+  {% set station = job.place if job.place is defined else job.employer.place if job.employer is defined and job.employer.place is defined else '' %}
+  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience" data-neon="{{ (job.neon if job.neon is defined else job.stack | default([])) | join('|') }}" data-ticker="{{ ticker | join('  //  ') }}"{% if station %} data-station="{{ station }}"{% endif %}{% if job.screen is defined %} data-screen="{{ job.screen }}" data-caption="{{ job.caption if job.caption is defined else job.screen }}"{% endif %}{% if job.roof_sign is defined %} data-sign="{{ job.roof_sign }}"{% endif %}>
     {% if job.employer is defined %}
     {# a role at a company where I had several: the company's line, above
        them on paper (with the first one: they are set in under it), at

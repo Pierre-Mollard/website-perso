@@ -9,6 +9,11 @@
     green  the board behind, lit from inside (faint)
     blue   the letters filled (the "lightbox" signs)
   Vertical signs stack their letters from top to bottom.
+
+  A strip (a ticker's text, too long for a row) fills whole rows, on a
+  fixed grid of STRIP_CHARS letters a row, row under row: the shader
+  (shaders.js ticker) reads it as one long line, letter k at row
+  floor(k / STRIP_CHARS). Its letters only (blue), no board, no tubes.
 */
 
 const WIDTH = 2048;
@@ -16,11 +21,20 @@ const FONT = 'ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, 
 // sizes of a cell, in pixels of the atlas
 const V_FONT = 60, V_WIDTH = 96, V_STEP = 74, V_PAD = 46;    // vertical: one letter per step
 const H_FONT = 76, H_CHAR = 0.6 * H_FONT, H_PAD = 72, H_HEIGHT = 126;
+// a strip: smaller letters (a ticker's LEDs are few: 16 high), its rows
+// STRIP_H high, 4 apart, STRIP_CHARS letters each from STRIP_PAD in (the
+// same in shaders.js ticker)
+const STRIP_FONT = 26, STRIP_CHAR = 0.6 * STRIP_FONT, STRIP_H = 42;
+export const STRIP_PAD = 4;
+export const STRIP_CHARS = Math.floor((WIDTH - 2 * STRIP_PAD) / STRIP_CHAR);
 
+// (vertical: true, false, or 'strip')
 function cellSize(word, vertical) {
   const n = [...word].length;
+  if (vertical === 'strip') return [WIDTH, Math.ceil(n / STRIP_CHARS) * (STRIP_H + 4) - 4];
   return vertical ? [V_WIDTH, n * V_STEP + V_PAD] : [Math.ceil(n * H_CHAR + H_PAD), H_HEIGHT];
 }
+const keyOf = (w) => `${w.text}|${w.vertical === 'strip' ? 's' : w.vertical ? 'v' : 'h'}`;
 
 // a word's shape (height / width): a sign of the same shape shows its
 // letters unstretched (generate.js)
@@ -30,17 +44,25 @@ export function wordAspect(word, vertical) {
 }
 
 // Where each word goes in the atlas (no drawing: this runs in the worker
-// too, city/worker.js). words: [{ text, vertical }] ->
-// { height, places: [{ text, vertical, x, y, w, h }], rects: Map "text|v" ->
-// [u, v, width, height] in 0..1 }
+// too, city/worker.js). words: [{ text, vertical (true, false, 'strip') }] ->
+// { height, places: [{ text, vertical, x, y, w, h }], rects: Map "text|v"
+// (or "|h", "|s": a strip) -> [u, v, width, height] in 0..1 }
 export function layoutAtlas(words) {
-  const unique = [...new Map(words.map((w) => [`${w.text}|${w.vertical ? 'v' : 'h'}`, w])).values()];
-  // shelf packing: cells side by side on a row, a new row when full;
-  // the tallest first, so rows waste little
-  unique.sort((a, b) => cellSize(b.text, b.vertical)[1] - cellSize(a.text, a.vertical)[1]);
+  const unique = [...new Map(words.map((w) => [keyOf(w), w])).values()];
+  // the strips first, row under row; then shelf packing: cells side by
+  // side on a row, a new row when full; the tallest first, so rows waste
+  // little
+  const strips = unique.filter((w) => w.vertical === 'strip');
+  const rest = unique.filter((w) => w.vertical !== 'strip');
+  rest.sort((a, b) => cellSize(b.text, b.vertical)[1] - cellSize(a.text, a.vertical)[1]);
   const all = [];
   let x = 0, y = 0, rowHeight = 0;
-  for (const word of unique) {
+  for (const word of strips) {
+    const [w, h] = cellSize(word.text, 'strip');
+    all.push({ text: word.text, vertical: 'strip', x: 0, y, w, h });
+    y += h + 4;
+  }
+  for (const word of rest) {
     const [w, h] = cellSize(word.text, word.vertical);
     if (x + w > WIDTH) { x = 0; y += rowHeight + 4; rowHeight = 0; }
     all.push({ text: word.text, vertical: !!word.vertical, x, y, w, h });
@@ -50,7 +72,7 @@ export function layoutAtlas(words) {
   const height = Math.min(8192, Math.ceil((y + rowHeight) / 256) * 256);
   // no room left: the word is left out
   const places = all.filter((p) => p.y + p.h <= height);
-  const rects = new Map(places.map((p) => [`${p.text}|${p.vertical ? 'v' : 'h'}`, [p.x / WIDTH, p.y / height, p.w / WIDTH, p.h / height]]));
+  const rects = new Map(places.map((p) => [keyOf(p), [p.x / WIDTH, p.y / height, p.w / WIDTH, p.h / height]]));
   return { height, places, rects };
 }
 
@@ -74,6 +96,17 @@ export function paintAtlas({ height, places }, scale = 1) {
 }
 
 function drawSign(ctx, word, x, y, w, h) {
+  if (word.vertical === 'strip') {
+    // a strip: its letters only, filled (blue), each in its place on the
+    // grid (shaders.js ticker reads them there)
+    ctx.font = `700 ${STRIP_FONT}px ${FONT}`;
+    ctx.fillStyle = 'rgb(0, 0, 255)';
+    [...word.text].forEach((letter, k) => {
+      const row = Math.floor(k / STRIP_CHARS), col = k % STRIP_CHARS;
+      ctx.fillText(letter, x + STRIP_PAD + (col + 0.5) * STRIP_CHAR, y + row * (STRIP_H + 4) + STRIP_H / 2 + 1);
+    });
+    return;
+  }
   // the board (green)
   ctx.fillStyle = 'rgb(0, 255, 0)';
   roundRect(ctx, x + 5, y + 5, w - 10, h - 10, 11);

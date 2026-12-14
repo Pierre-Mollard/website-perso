@@ -127,7 +127,12 @@ languages = { en = "Languages", fr = "Langues" }
 # night, `trips` (optional) the places it went to from there, a branch of
 # the line; "– present" in `dates` lights the station as the current one.
 # `neon`: the words of the neon signs round its panel in the night look,
-# the first on its big sign (without it: its stack).
+# the first on its big sign (without it: its stack). Also round its panel
+# at night: an LED ticker scrolling its summary and its missions' titles,
+# a station of the elevated metro named after its place; `screen` (optional):
+# the pixel ad the screens near it play (a SCREEN_CAPTIONS name of
+# static/js/city/generate.js, or one of its JOB_ADS), `roof_sign`
+# (optional): big letters on a roof by it.
 [[experience]]
 company = "Thales Services Numériques"
 dates = { en = "2022 – present", fr = "2022 – aujourd'hui" }
@@ -146,6 +151,7 @@ place = "Bordeaux"
     { title = { en = "Mission computer of a military aircraft", fr = "Calculateur de mission d'un avion militaire" }, dates = "2024 – 2025", text = { en = "platform and middleware, in a team of 13; debugging and fixing the drivers and BSP of the in-house OS, middleware integration, the H.264 encoder's driver; testing, validation, documentation and fixing technical issues", fr = "plateforme et middleware, en équipe de 13 ; débogage et correction des pilotes et du BSP de l'OS interne, intégration middleware, pilote de l'encodeur H.264 ; tests, validation, documentation et correction de faits techniques" } },
   ]
   neon = ["SECURE BOOT", "FPGA", "H.264", "U-BOOT", "DRIVERS", "POSIX", "RADAR"]
+  screen = "RADAR"
   stack = ["C", "Bash", { en = "Drivers", fr = "Pilotes" }, "Middleware", "U-Boot", "Secure boot", "BSP", "POSIX", "FPGA", "H.264", "Jenkins", "Make", "Kanban"]
 
   [[experience.roles]]
@@ -163,6 +169,7 @@ place = "Bordeaux"
     { en = "Qt tools to speed up integration, verification and validation (IV&V): module simulators, tracking the chamber's temperature against the target profile", fr = "Outils Qt pour accélérer l'intégration, vérification et validation (IVV) : simulateurs de modules, suivi de la température de l'étuve par rapport au profil cible" },
   ]
   neon = ["TEST BENCH", "PYTHON", "SCRUM", "Qt", "JINJA", "UDP", "IV&V"]
+  screen = "SCOPE 1GS/s"
   stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "Jira", "Scrum"]
 
 [[experience]]
@@ -179,6 +186,7 @@ points = [
   { en = "System validated by the end customer at the end of the assignment", fr = "Système validé par le client final en fin de mission" },
 ]
 neon = ["RADAR", "C++", "MATLAB", "SAFe", "JENKINS", "JIRA"]
+screen = "FFT 1024"
 stack = ["C++", "MATLAB", "Jenkins", "Visual Studio", "SAFe", "Jira"]
 
 [[experience]]
@@ -196,6 +204,7 @@ points = [
   { en = "Worked independently, with the system architect and a low-level software developer", fr = "Travail en autonomie, en lien avec l'architecte système et un développeur couches basses" },
 ]
 neon = ["MULTICORE", "OpenMP", "RTOS", "JTAG", "DSP", "BARE METAL", "TRACE32"]
+screen = "MULTICORE"
 stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
 
 [[experience]]
@@ -212,6 +221,7 @@ points = [
   { en = "Helped organise the regional congress of Junior Enterprises", fr = "Participation à l'organisation du congrès régional des Junior-Entreprises" },
 ]
 neon = ["BUSINESS UNIT", "35 000 €", "QUALITY", "QUOTES"]
+roof_sign = "JUNIOR ESIEE"
 stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", { en = "Client relations", fr = "Relation client" }]
 
 # Side projects, in this order. Each names a folder of content/projects/

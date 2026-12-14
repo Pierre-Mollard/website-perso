@@ -5,8 +5,13 @@
   detour two wide side streets between them, each lined with fronts full
   of signs, screens and shops; special places at some stops (a footbridge
   between two towers, a building open on pillars, a night market, a
-  megastructure, low roofs), and past the last one the credits, a pixel
-  billboard with the copyright; footbridges across the streets ahead too. Around them: more side streets, blocks of
+  megastructure, low roofs, a sky deck high on a roof, street level), and
+  past the last one the credits, a pixel billboard with the copyright;
+  footbridges across the streets ahead too. Round the jobs' panels, things
+  of their own: an LED ticker of each one's missions, its screens playing
+  its ad, a lab behind glass, a radome sweeping the skyline, big letters
+  on a roof, and round their block an elevated metro with a station by
+  each panel. Around them: more side streets, blocks of
   buildings out to the horizon with avenues between them, rare spires far
   above; a city made to be walked in, high up too: sky streets along the
   fronts, balconies, terraces and roof gardens, sky lobbies cut through
@@ -35,7 +40,7 @@
 */
 
 import { seeded, linearColor, hash } from './math.js';
-import { layoutAtlas, wordAspect as aspect } from './atlas.js';
+import { layoutAtlas, wordAspect as aspect, STRIP_CHARS } from './atlas.js';
 import { MAIN, AVENUE } from './route.js';
 
 import { KIND, FLOATS } from './format.js';
@@ -73,6 +78,51 @@ const FILM_W = 1400, FILM_H = FILM_W * 9 / 16;
 const FILM_AHEAD = 2500, FILM_MIN = 1000, FILM_OFF = 140;
 const FILM_BACK = 1100, FILM_RISE = 550;
 const FILM_SLOTS = 4;
+
+// The jobs' places (the stops of a detour with a ticker, a station: route.js;
+// built in "jobs' places", below). The ads only a job's screens play
+// (shaders.js ad, programs JOB_AD0...), not mixed with the others.
+const JOB_ADS = ['MULTICORE'];
+const JOB_AD0 = 18;
+// its LED ticker (shaders.js ticker, program TICKER): high, at most wide;
+// its text, then a gap, looping
+const TICKER = 22;
+const TICK_H = 150;
+const TICK_GAP = '     ///     ';
+// each job's board (jobBoard): across the street, this far past its stop,
+// in view beside its panel (the camera at its panel is about at its stop,
+// cv.js); its ticker this wide, its posts
+const BOARD_AHEAD = 3200, BOARD_W = 1500;
+const BOARD_NEAR = 2000;   // nearer than that, it would be out of view
+const BOARD_SIDE = 1400;   // ... then across the street turned into, this far to the side
+// over the street (room enough ahead): facing the camera, GANTRY_W wide, on
+// a post on the far pavement, GANTRY_UP over its panel's middle (the
+// camera's way to the next panel goes under it: down, the jobs going down)
+const GANTRY_W = 1200, GANTRY_UP = 450;
+// the die of a job's own ad, a big square screen over its big sign
+const DIE = 1100;
+// a lab behind glass sticking out of a front (labPod): wide, high, how far out
+const POD_W = 1000, POD_H = 420, POD_OUT = 240;
+// the rooftop stop (route.js rooftop): its sky deck this far below the
+// panel's middle, from DECK_FROM to DECK_TO ahead of its stop (the panel
+// is there, wherever the screen's size puts it: cv.js), out over the
+// street to DECK_IN from its middle; round it, the buildings on its side
+// end at the deck, the others LOW_ACROSS below the panel (the skyline);
+// a radome on its roof, its radar sweeping over the city (RADAR_REACH)
+const DECK_DROP = 420, DECK_FROM = 600, DECK_TO = 3400, DECK_IN = 90;
+const LOW_ACROSS = 2400;
+const RADOME = 520, RADAR_REACH = 5200, RADAR_TILT = 1.62, RADAR_SPEED = 0.9;
+// the elevated metro round the first detour's block: its deck's top, how
+// far in from the fronts its line runs (over the pavement, clear of the
+// lamps), its halls at the ends of each straight part (the trains go in
+// and out of them), its pillars' step, its trains (cars: long, apart), a
+// station by each job's panel, STATION_AHEAD past its stop
+const TRACK_Y = 1500, TRACK_IN = 820, HALL = 1100, PILLAR_STEP = 1100;
+const CAR_L = 400, CAR_GAP = 440, TRAIN_SPEED = 1300;
+const STATION_L = 1000, STATION_AHEAD = 1300;
+// a panel at street level (route.js ground): the stretch of the street
+// kept clear round it (no lamp, no pillar), from behind its stop to ahead
+const GROUND_BACK = 400, GROUND_AHEAD = 3800;
 
 // the searchlights: how many, their roofs' heights (below the clouds, at
 // 7500), how far past the main street's fronts, how far apart
@@ -295,10 +345,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
 
   // For each street of the way: the heights kept clear in it (where its
   // panels hang, with room round), and the levels of its flying lanes.
+  // (a rooftop stop: high over its street, on its sky deck: not in the
+  // band, which would leave the street no lane at all; the lanes only kept
+  // off its deck and its panel)
   for (const street of STREETS) {
-    const ys = stops.filter((s) => s.street === street).map((s) => s.y);
+    const here = stops.filter((s) => s.street === street);
+    const ys = here.filter((s) => s.scene !== 'rooftop').map((s) => s.y);
+    const high = here.filter((s) => s.scene === 'rooftop');
     street.band = ys.length ? [Math.min(...ys) - 950, Math.max(...ys) + 950] : [0, 0];
-    street.lanes = CANDIDATES.filter((y) => y < street.band[0] - 150 || y > street.band[1] + 150);
+    street.lanes = CANDIDATES.filter((y) => (y < street.band[0] - 150 || y > street.band[1] + 150)
+      && high.every((s) => y < s.y - DECK_DROP - 700 || y > s.y + 700));
   }
   // can something span the street at y, h high (clear of its panels and lanes)?
   const clearIn = (street, y, h) => (y + h < street.band[0] || y > street.band[1]) && street.lanes.every((l) => y > l + 110 || y + h < l - 110);
@@ -517,7 +573,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const a0 = zAxis ? st.z - fz * 1500 : st.x - fx * 1500, a1 = zAxis ? st.z + fz * 3500 : st.x + fx * 3500;
     for (const k of [side, -side]) terraces.push({ ...anchorRect(st.street, k, Math.min(a0, a1), Math.max(a0, a1)), cap: st.y - 1500 });
   }
-  const terraceAt = (x0, x1, z0, z1) => terraces.find((a) => x0 < a.x1 && x1 > a.x0 && z0 < a.z1 && z1 > a.z0);
+  // (lots: a lot of a street along z asks: not the ones of a side street's blocks only)
+  const terraceAt = (x0, x1, z0, z1, lots = false) => terraces.find((a) => !(lots && a.blocks) && x0 < a.x1 && x1 > a.x0 && z0 < a.z1 && z1 > a.z0);
   const nearBridge = (street, along, margin) => bridges.some((b) => b.street === street && Math.abs(b.at - along) < b.d / 2 + margin);
 
   // ------------------------------------------------------------ side streets
@@ -528,7 +585,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   for (let z = firstZ - 2000; z > endZ; z -= between(2400, 4000)) {
     if (crossings.some((c) => Math.abs(c.z - z) < c.half + CROSS + 1400)) continue;
     // not where a panel's sign is, nor across the market or the megastructure
-    if (heroes.some((h) => h.street.axis === 'z' && Math.abs(h.along - z) < CROSS + (h.st.scene === 'street' ? 800 : 1900))) continue;
+    // (a panel at street level: as one in the street, the side streets as near)
+    if (heroes.some((h) => h.street.axis === 'z' && Math.abs(h.along - z) < CROSS + (['street', 'ground'].includes(h.st.scene) ? 800 : 1900))) continue;
     // nor where a footbridge or the credits need their buildings
     if (nearBridge(MAIN, z, CROSS + 700) || nearBridge(AVENUE, z, CROSS + 700) || Math.abs(z - theCredits.z) < CROSS + 900) continue;
     crossings.push({ z, half: CROSS, road: CROSS, street: null });
@@ -560,6 +618,324 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         box(KIND.GROUND, AVENUE.c / 2, -12.5, c.z + side * (c.road + c.half) / 2, FAR_X * 2 + 4000, 30, c.half - c.road, rand() * 100, 0.07, 0.07, 0.075, 0, 1);
       }
     }
+  }
+
+  // ------------------------------------------------------------ jobs' places (where)
+
+  // Round the panels of the jobs (the stops with a ticker, a station:
+  // route.js), things of their own, where the camera at the panel sees
+  // them: across the street a little ahead, each one's board, an LED
+  // ticker on posts (with a job's own ad over it, a lab behind glass under
+  // it); at the rooftop stop, a sky deck off the roofs, the buildings
+  // round it low, a radome; at the ground stop, a
+  // lab at street level, no lamp in the way; round the block of their
+  // detour, an elevated metro, a station by each panel. Their rooms are taken
+  // here, before the buildings (nothing on the fronts goes there), and
+  // they are drawn once the buildings are up ("jobs' places (built)").
+  // None draws a random number: only what would have been in their rooms
+  // moves.
+
+  // on a face: the point `off` out from it, at `along` (its z if it looks
+  // along x, else its x); the size of a thing `thick` out and `wide` along it
+  const onFace = (face, along, off) => (face.nx ? [face.at + face.nx * off, along] : [along, face.at + face.nz * off]);
+  const sizeOn = (face, thick, wide) => (face.nx ? [thick, wide] : [wide, thick]);
+  // the face of the front on `side` (-1, 1: in the world) of a street, toward its middle
+  const faceOf = (street, side) => (street.axis === 'z'
+    ? { nx: -side, nz: 0, at: street.c + side * street.front }
+    : { nx: 0, nz: -side, at: street.c + side * street.front });
+  // A stop's directions on the ground: along its way (fwd), to its panel's
+  // side (out); along(k): where k ahead of it is along its street (its x
+  // or z); sideW: its panel's side of the street (-1, 1, in the world)
+  function stopFrame(st) {
+    const zAxis = st.street.axis === 'z';
+    const fwd = zAxis ? [0, -Math.sign(Math.cos(st.yaw))] : [-Math.sign(Math.sin(st.yaw)), 0];
+    const out = [-fwd[1] * st.side, fwd[0] * st.side];
+    const along = (k) => (zAxis ? st.z + fwd[1] * k : st.x + fwd[0] * k);
+    return { zAxis, fwd, out, along, sideW: zAxis ? Math.sign(out[0]) : Math.sign(out[1]) };
+  }
+  // (lo, hi): a span along a street, in order
+  const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  // a box across (lat0..lat1, across the street, in the world) and along
+  // (a0..a1) a street, from y0 to y1
+  const streetBox = (street, lat0, lat1, a0, a1, y0, y1) => (street.axis === 'z'
+    ? { x0: Math.min(lat0, lat1), x1: Math.max(lat0, lat1), z0: Math.min(a0, a1), z1: Math.max(a0, a1), y0, y1 }
+    : { x0: Math.min(a0, a1), x1: Math.max(a0, a1), z0: Math.min(lat0, lat1), z1: Math.max(lat0, lat1), y0, y1 });
+  const pinned = [];     // the buildings ending at a sky deck: { x, z, w, d, top, stop }
+  const terraced = [];   // the roofs with a terrace (roofTerrace): { x, z, w, d, top }
+
+  // the rooftop stop: on its side the buildings end at its deck (pinned:
+  // a flat roof, its front straight up), across they stay LOW_ACROSS below
+  // the panel; its deck out over the street, under where its panel is
+  const decks = [];
+  for (const [i, st] of stops.entries()) {
+    if (st.scene !== 'rooftop') continue;
+    const F = stopFrame(st), street = st.street;
+    const [a0, a1] = span(F.along(-1500), F.along(3600));
+    const deckY = st.y - DECK_DROP;
+    // (on a side street, its own blocks only: the main street's corners as they were)
+    const blocks = street.axis === 'x';
+    terraces.unshift({ ...anchorRect(street, F.sideW, a0, a1), cap: deckY, pin: true, stop: i, blocks });
+    terraces.push({ ...anchorRect(street, -F.sideW, a0, a1), cap: st.y - LOW_ACROSS, blocks });
+    // (short of the next side street: st.room)
+    const r = streetBox(street, street.c + F.sideW * DECK_IN, street.c + F.sideW * street.front, F.along(DECK_FROM), F.along(Math.min(DECK_TO, st.room + 200)), deckY - 40, deckY);
+    decks.push({ i, st, F, deckY, r });
+    // (its room: its struts under it, its railing over it)
+    take({ ...r, y0: deckY - 320, y1: deckY + 140 });
+    occluders.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: deckY - 40, top: deckY, panel: i });
+  }
+
+  // the ground stop: clear round its panel (groundClear: no lamp, no
+  // pillar there, on its side); across the street, a little ahead, a lab
+  // at street level
+  const grounds = stops.filter((st) => st.scene === 'ground').map((st) => {
+    const F = stopFrame(st);
+    const [a0, a1] = span(F.along(-GROUND_BACK), F.along(GROUND_AHEAD));
+    return { st, F, street: st.street, side: F.sideW, a0, a1 };
+  });
+  const groundClear = (street, side, a) => grounds.some((g) => g.street === street && g.side === side && a >= g.a0 && a <= g.a1);
+  const pods = [];   // labs at street level, drawn later: { face, along, y, kind }
+  for (const g of grounds) {
+    const face = faceOf(g.street, -g.side), along = g.F.along(2300);
+    const [rx, rz] = onFace(face, along, (POD_OUT + 10) / 2), [rsx, rsz] = sizeOn(face, POD_OUT + 10, POD_W + 20);
+    take(roomOf(rx, 0, rz, rsx, POD_H + 130, rsz));
+    pods.push({ face, along, y: 0, kind: 'bench', stop: g.st });
+  }
+
+  // Each job's board, facing the camera at its panel, ahead of it on the
+  // far side from the panel: over the street BOARD_AHEAD past its stop,
+  // on a post on the far pavement (a gantry: an arm along its top); its
+  // ticker (at street level, over its lab), its own ad over it (a job's:
+  // JOB_ADS), a lab under it (hollow). Drawn later (jobBoard).
+  // (Short of room ahead on its street before the next corner, it would
+  // be too much to the side: it goes on the front across the street the
+  // way turns into, facing the camera, on the far side from the panel.
+  // At street level, its ticker goes over its lab.)
+  const boards = [];
+  for (const st of stops) {
+    if (!st.ticker) continue;
+    const F = stopFrame(st);
+    const toward = (a) => (F.zAxis ? { nx: 0, nz: -F.fwd[1], at: a } : { nx: -F.fwd[0], nz: 0, at: a });   // a face toward the camera, at a along the street
+    const ahead = Math.min(BOARD_AHEAD, st.room + 300 - BOARD_W / 2);
+    let face, along, tickY, width = BOARD_W, posts;
+    const pod = pods.find((p) => p.stop === st);
+    if (pod) {
+      ({ face, along } = pod);
+      tickY = POD_H + 200;
+      posts = [along - width * 0.4, along + width * 0.4];
+    } else if (ahead < BOARD_NEAR) {
+      const cEnd = F.along(st.room + 1200);   // the street turned into (route.js: its corner 400 + RADIUS past the room)
+      const next = STREETS.find((t) => t.axis !== st.street.axis && Math.abs(t.c - cEnd) < 50);
+      if (!next) continue;
+      face = toward(cEnd + (F.zAxis ? F.fwd[1] : F.fwd[0]) * next.front);
+      along = st.street.c - F.sideW * BOARD_SIDE;
+      tickY = Math.max(st.y - 200, 760);
+      posts = [along - width * 0.4, along + width * 0.4];
+    } else {
+      width = GANTRY_W;
+      face = toward(F.along(ahead));
+      const post = st.street.c - F.sideW * (st.street.front - 120);
+      along = post + F.sideW * (width / 2 + 40);
+      tickY = st.y + GANTRY_UP;
+      posts = [post];
+    }
+    const dieY = JOB_ADS.includes(st.screen) ? tickY + TICK_H + 140 : null;
+    const podY = st.scene === 'hollow' ? tickY - 140 - POD_H - 130 : null;
+    const top = dieY !== null ? dieY + DIE + 30 : tickY + TICK_H + 20;
+    const bottom = podY !== null ? podY : tickY - 20;
+    const [rx, rz] = onFace(face, along, (POD_OUT + 10) / 2), [rsx, rsz] = sizeOn(face, POD_OUT + 10, Math.max(width, DIE) + 80);
+    take(roomOf(rx, bottom, rz, rsx, top - bottom, rsz));
+    for (const p of posts) {
+      const [px, pz] = onFace(face, p, 10), [psx, psz] = sizeOn(face, 40, 40);
+      take(roomOf(px, 0, pz, psx, bottom, psz));
+    }
+    boards.push({ st, face, along, width, posts, tickY, dieY, podY, top });
+  }
+
+  // The elevated metro round the block of the detour of the jobs: a line
+  // over the pavement on the block's side of its three streets (out, down
+  // the avenue, back), a hall at each end of each straight part (its
+  // trains go in and out of them), pillars, a station by each panel with
+  // a station. Its rooms; built later (metro).
+  let metroPlan = null;
+  {
+    const d = route.detours.find((dd) => dd.panels.some((i) => stops[i].station));
+    if (d) {
+      const xm = MAIN.c + MAIN.front + 150, xa = AVENUE.c - TRACK_IN, zo = d.out.c - TRACK_IN, zb = d.back.c + TRACK_IN;
+      // each straight part: along x (axis 0) or z (1), from a to b (as the
+      // way goes), its street, the track's side of it (in the world)
+      const segs = [
+        { axis: 0, a: [xm, zo], b: [xa, zo], street: d.out, side: -1 },
+        { axis: 1, a: [xa, zo], b: [xa, zb], street: AVENUE, side: -1 },
+        { axis: 0, a: [xa, zb], b: [xm, zb], street: d.back, side: 1 },
+      ];
+      for (const sg of segs) {
+        const k = sg.axis;   // the coordinate along it: x (0) or z (1)
+        sg.lat = k ? sg.a[0] : sg.a[1];   // the line across
+        sg.from = k ? sg.a[1] : sg.a[0];
+        sg.to = k ? sg.b[1] : sg.b[0];
+        sg.dir = Math.sign(sg.to - sg.from);
+        sg.length = Math.abs(sg.to - sg.from);
+        sg.box = (lat0, lat1, a0, a1, y0, y1) => streetBox(sg.street, sg.lat + lat0, sg.lat + lat1, a0, a1, y0, y1);
+        // its deck and the trains on it, its halls
+        take(sg.box(-120, 120, sg.from, sg.to, TRACK_Y - 60, TRACK_Y + 170));
+        sg.halls = [[sg.from, sg.from + sg.dir * HALL], [sg.to - sg.dir * HALL, sg.to]];
+        for (const [h0, h1] of sg.halls) {
+          const r = sg.box(-190, 190, h0, h1, TRACK_Y - 60, TRACK_Y + 380);
+          take(r);
+          occluders.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: r.y0, top: r.y1 });
+        }
+        const r = sg.box(-100, 100, sg.from, sg.to, TRACK_Y - 60, TRACK_Y);
+        occluders.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: r.y0, top: r.y1 });
+        // its pillars (not in a crossing, nor by a panel at street level)
+        sg.pillars = [];
+        for (let a = sg.from + sg.dir * HALL / 2; (sg.to - a) * sg.dir > HALL / 2 - 1; a += sg.dir * PILLAR_STEP) {
+          if ((k && inCrossing(a, 80)) || groundClear(sg.street, sg.side, a)) continue;
+          sg.pillars.push(a);
+          take(sg.box(-40, 40, a - 40, a + 40, 0, TRACK_Y - 60));
+        }
+        sg.pillars.push(sg.to - sg.dir * HALL / 2);
+        // its stations: by each panel of its street that has one, a little
+        // ahead (not in a hall); the platform on the street's side
+        sg.stations = [];
+        for (const i of d.panels) {
+          const st = stops[i];
+          if (!st.station || st.street !== sg.street) continue;
+          const F = stopFrame(st);
+          const lo = Math.min(sg.from, sg.to) + HALL + STATION_L / 2 + 150, hi = Math.max(sg.from, sg.to) - HALL - STATION_L / 2 - 150;
+          const at = Math.min(hi, Math.max(lo, F.along(STATION_AHEAD)));
+          const inward = -sg.side;   // from the track toward the street's middle
+          sg.stations.push({ at, name: st.station.toLocaleUpperCase('fr'), inward });
+          take(sg.box(inward * 330, -inward * 130, at - STATION_L / 2, at + STATION_L / 2, TRACK_Y - 60, TRACK_Y + 380));
+        }
+      }
+      metroPlan = { segs };
+    }
+  }
+
+  // a ticker's text: in capitals, a gap after it, as long as whole rows
+  // of its strip in the atlas (atlas.js), so it loops round seamlessly
+  function tickerText(text) {
+    const t = [...(text.toLocaleUpperCase('fr') + TICK_GAP)];
+    while (t.length % STRIP_CHARS) t.push(' ');
+    return t.join('');
+  }
+
+  // An LED ticker flat on a face at (along, y), `width` wide: amber dots
+  // on black in a dark frame, its text scrolling (shaders.js ticker); its
+  // light (its room is taken already)
+  function drawTicker(face, along, y, width, text) {
+    const [sx, sz] = sizeOn(face, 16, width), [fsx, fsz] = sizeOn(face, 22, width + 40);
+    const [x, z] = onFace(face, along, 32), [bx, bz] = onFace(face, along, 25);
+    const on = state({ type: 'power', delay: waveDelay(z, x) + 0.4 });
+    box(KIND.SOLID, bx, y - 20, bz, fsx, TICK_H + 40, fsz, 0, 0.03, 0.03, 0.035, 0.3);
+    const offset = box(KIND.SCREEN, x, y, z, sx, TICK_H, sz, on, 1, 0.55, 0.18, TICKER);
+    if (offset >= 0) words.push({ offset, word: { text: tickerText(text), vertical: 'strip' } });
+    const [lx, lz] = onFace(face, along, 280);
+    if (!quiet) lights.push({ pos: [lx, y + TICK_H / 2, lz], color: [1, 0.55, 0.18], power: 2.5e5 * width / 1000, range: 2200, dir: [face.nx, -0.3, face.nz], cone: -0.1, state: on, hero: -1 });
+  }
+
+  // A job's board (boards): its posts, its ticker, its ad over it (the die
+  // of a job's own ad, a big square screen, its name as the caption), its
+  // lab under it
+  function jobBoard({ st, face, along, width, posts, tickY, dieY, podY, top }) {
+    const steel = [0.05, 0.05, 0.055];
+    for (const p of posts) {
+      const [px, pz] = onFace(face, p, 10), [psx, psz] = sizeOn(face, 40, 40);
+      box(KIND.SOLID, px, 0, pz, psx, top, psz, 0, ...steel, 0.3);
+    }
+    // (on one post: an arm along its top, from the post)
+    if (posts.length === 1) {
+      const [ax, az] = onFace(face, along, 10), [asx, asz] = sizeOn(face, 30, width + 80);
+      box(KIND.SOLID, ax, top - 10, az, asx, 30, asz, 0, ...steel, 0.3);
+    }
+    drawTicker(face, along, tickY, width, st.ticker);
+    if (dieY !== null) {
+      const [x, z] = onFace(face, along, 30), [sx, sz] = sizeOn(face, 16, DIE);
+      const on = state({ type: 'power', delay: waveDelay(z, x) + 0.5 });
+      const offset = box(KIND.SCREEN, x, dieY, z, sx, DIE, sz, on, 0.85, 0.95, 1, adProgram(st.screen));
+      if (offset >= 0) words.push({ offset, word: { text: st.caption ?? st.screen, vertical: false } });
+      const [bx, bz] = onFace(face, along, 24), [fsx, fsz] = sizeOn(face, 20, DIE + 60);
+      box(KIND.SOLID, bx, dieY - 30, bz, fsx, DIE + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
+      const [lx, lz] = onFace(face, along, 320);
+      if (!quiet) lights.push({ pos: [lx, dieY + DIE / 2, lz], color: [0.6, 0.85, 1], power: 5e5 * DIE / 1000, range: 3600, dir: [face.nx, -0.3, face.nz], cone: -0.1, state: on, hero: -1 });
+    }
+    if (podY !== null) labPod(face, along, podY, 'racks', null, true);
+  }
+
+  // A lab behind glass sticking out of a face, about at (along, y), within
+  // limits (nearSpot; none: there): racks of blinking LEDs, a climatic
+  // chamber and a scope (kind 'racks'), or benches with their monitors
+  // ('bench'); its back wall lit, LAB over it. must: its room is taken already
+  function labPod(face, along, y, kind, limits = null, must = false) {
+    const [rsx, rsz] = sizeOn(face, POD_OUT + 10, POD_W + 20);
+    const spotAt = (a, b) => { const [rx, rz] = onFace(face, a, (POD_OUT + 10) / 2); return { a, b, r: roomOf(rx, b, rz, rsx, POD_H + 130, rsz) }; };
+    const spot = must ? spotAt(along, y) : nearSpot(along, y, POD_W + 20, POD_H + 130, limits, spotAt);
+    if (spot.b < 0) return;
+    onFront(spot.r, () => drawPod(face, spot.a, spot.b, kind), must);
+  }
+  function drawPod(face, a, y, kind) {
+    const at = (off, along = a) => onFace(face, along, off);
+    const size = (thick, wide) => sizeOn(face, thick, wide);
+    const [cx, cz] = at(POD_OUT / 2);
+    const on = state({ type: 'power', delay: waveDelay(cz, cx) + 0.3 });
+    const steel = [0.05, 0.05, 0.055];
+    const [sx, sz] = size(POD_OUT, POD_W);
+    box(KIND.SOLID, cx, y, cz, sx, 18, sz, 0, 0.08, 0.08, 0.085, 0.3);             // its floor
+    box(KIND.SOLID, cx, y + POD_H - 18, cz, sx, 18, sz, 0, ...steel, 0.3);         // its roof
+    const [wx, wz] = at(5), [wsx, wsz] = size(6, POD_W - 20);
+    box(KIND.GLOW, wx, y + 18, wz, wsx, POD_H - 36, wsz, on, 0.75, 0.88, 1, 0.3);  // its back wall, lit
+    // its glass: the front, the two ends
+    const [gx, gz] = at(POD_OUT - 4), [gsx, gsz] = size(6, POD_W);
+    glassBox(gx, y + 18, gz, gsx, POD_H - 36, gsz, GLASS_COOL, 0.16, 140, 3, 0.05);
+    for (const k of [-1, 1]) {
+      const [ex, ez] = at(POD_OUT / 2, a + k * (POD_W / 2 - 3)), [esx, esz] = size(POD_OUT, 6);
+      glassBox(ex, y + 18, ez, esx, POD_H - 36, esz, GLASS_COOL, 0.16, 140, 3, 0.05);
+    }
+    const [tx, tz] = at(POD_OUT - 2), [tsx, tsz] = size(6, POD_W);
+    box(KIND.GLOW, tx, y + POD_H - 24, tz, tsx, 5, tsz, on, 0.3, 0.9, 1, 2.5);    // a lit strip along its roof's edge
+    // a monitor: a small screen flicking through the ads (no caption: SURF)
+    const monitor = (along, yy, w, hh) => {
+      const [mx, mz] = at(POD_OUT * 0.45, along), [msx, msz] = size(8, w);
+      box(KIND.SCREEN, mx, yy, mz, msx, hh, msz, on, 0.85, 0.95, 1, SURF);
+    };
+    const bench = (along, w) => {
+      const [bx, bz] = at(POD_OUT * 0.45, along), [bsx, bsz] = size(90, w);
+      box(KIND.SOLID, bx, y + 18, bz, bsx, 90, bsz, 0, 0.04, 0.04, 0.045, 0.3);
+    };
+    if (kind === 'bench') {
+      for (const k of [-1, 1]) {
+        bench(a + k * POD_W * 0.24, POD_W * 0.4);
+        monitor(a + k * POD_W * 0.24 - 65, y + 125, 120, 85);
+        monitor(a + k * POD_W * 0.24 + 70, y + 125, 120, 85);
+      }
+    } else {
+      // racks along the back, their LEDs blinking; a climatic chamber, its
+      // window lit; a bench and its scope
+      for (let k = 0; k < 4; k++) {
+        const ra = a - POD_W * 0.4 + k * 95;
+        const [rx, rz] = at(50, ra), [rsx, rsz] = size(70, 80);
+        box(KIND.SOLID, rx, y + 18, rz, rsx, 320, rsz, 0, 0.03, 0.03, 0.035, 0.4);
+        for (let j = 0; j < 3; j++) {
+          const blink = state({ type: 'blink', period: 0.4 + 0.3 * hash(k * 3.1 + j * 7.7), phase: hash(k + j * 5.3) });
+          const [lx, lz] = at(87, ra - 25 + j * 25), [lsx, lsz] = size(3, 6);
+          box(KIND.GLOW, lx, y + 60, lz, lsx, 240, lsz, blink, ...(j === 1 ? [1, 0.6, 0.2] : [0.3, 1, 0.5]), 3);
+        }
+      }
+      const ca = a + POD_W * 0.08;
+      const [kx, kz] = at(85, ca), [ksx, ksz] = size(150, 220);
+      box(KIND.SOLID, kx, y + 18, kz, ksx, 300, ksz, 0, 0.06, 0.06, 0.065, 0.3);
+      const [nx, nz] = at(161, ca), [nsx, nsz] = size(3, 110);
+      box(KIND.GLOW, nx, y + 140, nz, nsx, 100, nsz, on, 1, 0.45, 0.15, 1.2);
+      bench(a + POD_W * 0.33, POD_W * 0.28);
+      monitor(a + POD_W * 0.33, y + 125, 140, 95);
+    }
+    // LAB over it, a lightbox
+    const word = 'LAB', width = 260, height = width * aspect(word, false);
+    const [lx, lz] = at(POD_OUT - 10), [lsx, lsz] = size(12, width), [px, pz] = at(POD_OUT + 160);
+    sign(lx, y + POD_H + 14, lz, lsx, height, lsz, word, false, neon[4], -6,
+      [px, y + POD_H, pz], [face.nx, -0.2, face.nz], -0.15, 1.2e5, {}, on);
+    const [ox, oz] = at(POD_OUT + 200);
+    if (!quiet) lights.push({ pos: [ox, y + POD_H * 0.6, oz], color: [0.75, 0.88, 1], power: 2e5, range: 1600, dir: [face.nx, -0.2, face.nz], cone: -0.2, state: on, hero: -1 });
   }
 
   // ------------------------------------------------------------ fronts
@@ -611,7 +987,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // Returns the height of its roof and of its front on the street (a
   // setback can make it lower), and whether it is a simple block
   // (passageways can join it).
-  function building(x, z, w, d, h, { front = false, minFront = 0, plain = false, open = false, level = null, code = 0, shaped: mayShape = true, terrace = false } = {}) {
+  function building(x, z, w, d, h, { front = false, minFront = 0, plain = false, open = false, level = null, code = 0, shaped: mayShape = true, terrace = false, flat = false } = {}) {
     const f = facade();
     const side = Math.sign(x - S.c);
     if (front) code = side < 0 ? 2 : 1;
@@ -623,16 +999,17 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     }
     // rare (or asked for: open): open on pillars between two levels, a
     // little street inside
-    if (open || (minFront === 0 && Math.min(w, d) > 1000 && h > 2800 && chance(front ? 0.06 : 0.035))) {
+    if (open || (minFront === 0 && Math.min(w, d) > 1000 && h > 2800 && chance(front ? 0.06 : 0.035) && !flat)) {
       hollows++;
       return hollow(x, z, w, d, Math.max(h, 4400 + rand() * 1200), f, code, level);
     }
     // many aren't a box: crosses, L shapes, twin towers, stacks (not on a
     // street's front: its face stays straight, for the signs)
-    if (!front && !code && mayShape && Math.min(w, d) > 700 && chance(0.45)) return shaped(x, z, w, d, h, f);
+    if (!front && !code && mayShape && !flat && Math.min(w, d) > 700 && chance(0.45)) return shaped(x, z, w, d, h, f);
     // setbacks: a tall building narrows as it rises, in 1 to 3 tiers
     let tiers = [[x, z, w, d, 0, h]];
-    if (h > 2400 && chance(0.75)) {
+    // (flat: a roof at its full height, its front straight up: a sky deck's)
+    if (h > 2400 && chance(0.75) && !flat) {
       const h1 = Math.max(h * between(0.4, 0.7), minFront);
       if (h - h1 > 500) {
         const shrink = between(0.12, 0.3);
@@ -674,7 +1051,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       }
     }
     const [rx, rz, rw, rd, ry, rh] = tiers[tiers.length - 1];
-    if (terrace) roofTerrace(rx, ry + rh, rz, rw, rd);
+    if (terrace) { roofTerrace(rx, ry + rh, rz, rw, rd); terraced.push({ x: rx, z: rz, w: rw, d: rd, top: ry + rh }); }
     else roof(rx, ry + rh, rz, rw, rd, h, front);
 
     if (front) {
@@ -1172,10 +1549,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // aspect(word, vertical): a word's shape in the atlas (height / width),
   // so a sign has the same proportions and its letters aren't stretched
 
-  // on a face: the point `off` out from it, at `along` (its z if it looks
-  // along x, else its x); the size of a thing `thick` out and `wide` along it
-  const onFace = (face, along, off) => (face.nx ? [face.at + face.nx * off, along] : [along, face.at + face.nz * off]);
-  const sizeOn = (face, thick, wide) => (face.nx ? [thick, wide] : [wide, thick]);
+  // (onFace, sizeOn: in "jobs' places (where)")
 
   // a blade sticking out of a face, its foot between yMin and yMax: its two
   // faces are seen from along the street
@@ -1263,6 +1637,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     return from[Math.floor(r * from.length)];
   }
 
+  // the program of an ad by its name (SCREEN_CAPTIONS, JOB_ADS), or -1
+  const adProgram = (name) => (SCREEN_CAPTIONS.includes(name) ? SCREEN_CAPTIONS.indexOf(name) : JOB_ADS.includes(name) ? JOB_AD0 + JOB_ADS.indexOf(name) : -1);
+
   // A screen on a face: its tint (the ads mix their own colours with it),
   // its program (which ad), its caption in the atlas, its frame.
   function screenOn(face, along, y0, width, height, limits = null) {
@@ -1270,8 +1647,11 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     // caption; elsewhere any ad, with its own caption
     const [px, pz] = onFace(face, along, 0);
     const near = stopNear(px, pz);
-    const own = near?.screen ? SCREEN_CAPTIONS.indexOf(near.screen) : -1;
-    const program = own >= 0 ? own : mixedAd(px, pz, rand());
+    const own = near?.screen ? adProgram(near.screen) : -1;
+    // (a job's screens drew their random number before they had an ad of
+    // their own: they still do, so the rest of the city stays the same)
+    const r = own < 0 || near.ticker ? rand() : 0;
+    const program = own >= 0 ? own : mixedAd(px, pz, r);
     adsShown.push({ x: px, z: pz, program });
     const caption = own >= 0 ? near.caption ?? near.screen : SCREEN_CAPTIONS[program];
     const tint = chance(0.5) ? [0.85, 0.95, 1] : pick(neon);
@@ -1304,8 +1684,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     if (len < 250) return;
     // round a project's panel, an alley of screens (they play its ad,
     // screenOn); round a job's, more signs (with its words, wordNear)
+    // (a job with a screen of its own, route.js ticker: still a job's district)
     const near = stopNear(...onFace(face, mid, 0));
-    const screens = near?.screen ? 1.7 : 1, signs = near && !near.screen ? 1.6 : 1;
+    const project = !!near?.screen && !near.ticker;
+    const screens = project ? 1.7 : 1, signs = near && !project ? 1.6 : 1;
     if (chance(0.45)) {  // an awning over the shop
       const [x, z] = onFace(face, mid, 70), [sx, sz] = sizeOn(face, 140, len * between(0.4, 0.8));
       onFront(roomOf(x, 250, z, sx, 12, sz), () => box(KIND.SOLID, x, 250, z, sx, 12, sz, 0, 0.04, 0.04, 0.045, 0.35));
@@ -1735,16 +2117,20 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         const minFront = Math.max(signHere ? signHere.top + 250 : 0, need);
         if (signHere || need) h = Math.max(h, minFront + between(0, 2500));
         // by a stop with roofs: low, a terrace on top
-        const low = !signHere && !need && !plain && terraceAt(Math.min(...fx), Math.max(...fx), lotEnd, z);
-        if (low) h = low.cap * between(0.85, 1);
+        const low = !signHere && !need && !plain && terraceAt(Math.min(...fx), Math.max(...fx), lotEnd, z, true);
+        if (low) { const k = between(0.85, 1); h = low.pin ? low.cap : low.cap * k; }
         const gap = chance(0.3) ? between(10, 40) : 0;
         // one building open on pillars on the main street, for everyone to see
         const open = street === MAIN && !plain && !signHere && !need && !low && hollows === 0 && z < -2500 && len >= 1000;
         if (open) depth = Math.max(depth, 1300);
         const zc = z - len / 2, d = len - gap;
-        const { frontTop } = building(S.c + side * (S.front + depth / 2), zc, depth, d, h, { front: true, minFront, plain, open, terrace: !!low });
+        const { frontTop } = building(S.c + side * (S.front + depth / 2), zc, depth, d, h, { front: true, minFront, plain, open, terrace: !!low, flat: !!low?.pin });
+        if (low?.pin) pinned.push({ x: S.c + side * (S.front + depth / 2), z: zc, w: depth, d, top: h, stop: low.stop });
         lots[side].push({ z0: z, z1: lotEnd, h: frontTop });
-        if (signHere && (signHere.st.scene === 'street' || signHere.st.scene === 'bridge') && !signHere.done) { signHere.done = true; heroSign(signHere, false); }
+        if (signHere && ['street', 'bridge', 'ground', 'rooftop'].includes(signHere.st.scene) && !signHere.done) {
+          signHere.done = true;
+          heroSign(signHere, false);
+        }
         if (plain) {
           if (chance(0.5)) bladeOn(frontFace(side), zc, 280, Math.min(4200, frontTop - 150), zc - d / 2 + 60, zc + d / 2 - 60);
         } else {
@@ -1958,8 +2344,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
             }
             // by a stop with roofs (not under its sign): low, a terrace on top
             const low = !need && !hero && terraceAt(Math.min(side * ax, side * (ax + bw)), Math.max(side * ax, side * (ax + bw)), zc - d / 2, zc + d / 2);
-            if (low) { h = low.cap * between(0.85, 1); opts = { ...opts, terrace: true }; }
+            if (low) { const k = between(0.85, 1); h = low.pin ? low.cap : low.cap * k; opts = { ...opts, terrace: true, flat: !!low.pin }; }
             const b = building(x, zc, bw, d, h, opts);
+            if (low?.pin) pinned.push({ x, z: zc, w: bw, d, top: h, stop: low.stop });
             if (hero) heroSign(hero, false);
             dressFace(face, x - bw / 2, x + bw / 2, b.open ? b.open[0] : Math.min(b.frontTop, h));
             continue;
@@ -2019,6 +2406,224 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
           mass(px, y, z, span, ph, pd, g, false);
         }
         box(KIND.GLOW, px, y - 4, z, span - 30, 4, 12, power(z), ...(chance(0.5) ? [0.85, 0.92, 1] : pick(neon)), 3);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ jobs' places (built)
+
+  // (what "jobs' places (where)" took the rooms for, drawn now)
+  const steelGrey = [0.05, 0.05, 0.055];
+  const siteOrange = linearColor('#ff9e64');
+
+  // The rooftop stop's sky deck: a slab out over the street from the roofs
+  // that end there (pinned), a glass balustrade round its street side, lit
+  // at its foot and its rail, steel struts under it into the wall; on a
+  // roof by it, the radome
+  for (const { i, st, F, deckY, r } of decks) {
+    const street = st.street;
+    const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+    const on = state({ type: 'power', delay: waveDelay(cz, cx) });
+    box(KIND.SOLID, cx, deckY - 40, cz, r.x1 - r.x0, 40, r.z1 - r.z0, 0, 0.09, 0.09, 0.095, 0.35);
+    // (a box by its edge across the street (lat: from the street's middle,
+    // on the deck's side) and along it)
+    const [d0, d1] = span(F.along(DECK_FROM), F.along(Math.min(DECK_TO, st.room + 200)));
+    const edge = (lat0, lat1, a0, a1, y0, y1) => streetBox(street, street.c + F.sideW * lat0, street.c + F.sideW * lat1, a0, a1, y0, y1);
+    const put = (b, kind, ...rest) => box(kind, (b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, ...rest);
+    const pane = (b) => glassBox((b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, GLASS_COOL, 0.2, 260, 3, 0.08);
+    const front = street.front;
+    // its balustrade: along its street edge, and its two ends
+    pane(edge(DECK_IN, DECK_IN + 6, d0, d1, deckY, deckY + 120));
+    put(edge(DECK_IN - 2, DECK_IN + 8, d0, d1, deckY + 120, deckY + 124), KIND.GLOW, on, ...siteOrange, 2.8);
+    put(edge(DECK_IN, DECK_IN + 10, d0, d1, deckY + 2, deckY + 5), KIND.GLOW, on, 0.85, 0.93, 1, 1.6);
+    for (const a of [d0, d1]) {
+      pane(edge(DECK_IN, front, a - 3, a + 3, deckY, deckY + 120));
+      put(edge(DECK_IN, front, a - 4, a + 4, deckY + 120, deckY + 124), KIND.GLOW, on, ...siteOrange, 2.8);
+    }
+    // its lit underside's edge, and struts every 500 into the wall, deeper toward it
+    put(edge(DECK_IN, DECK_IN + 6, d0, d1, deckY - 46, deckY - 40), KIND.GLOW, on, 0.3, 0.85, 1, 2);
+    for (let a = d0 + 150; a < d1; a += 500) {
+      for (const [l0, depth] of [[DECK_IN + 200, 40], [front - 520, 130], [front - 260, 260]]) {
+        put(edge(l0, front, a - 14, a + 14, deckY - 40 - depth, deckY - 40), KIND.SOLID, 0, ...steelGrey, 0.4);
+      }
+    }
+    // lamps on it, a little light round the panel
+    for (let a = d0 + 300; a < d1; a += 700) put(edge(front - 120, front - 100, a - 10, a + 10, deckY, deckY + 90), KIND.GLOW, on, ...WARM, 4);
+    const [mx, mz] = street.axis === 'z' ? [street.c + F.sideW * front * 0.5, (d0 + d1) / 2] : [(d0 + d1) / 2, street.c + F.sideW * front * 0.5];
+    lights.push({ pos: [mx, deckY + 260, mz], color: WARM, power: 1.4e5, range: 1500, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
+
+    // the radome (a job's: LMDC's radars): on the roof by the deck that has
+    // room for it, nearest a little ahead of the panel and into the
+    // building; else on the deck
+    if (!st.ticker) continue;
+    const target = street.axis === 'z' ? [street.c + F.sideW * (front + 650), F.along(2600)] : [F.along(2600), street.c + F.sideW * (front + 650)];
+    const roofs = pinned.filter((p) => p.stop === i && Math.min(p.w, p.d) >= RADOME + 140)
+      .sort((p, q) => Math.hypot(p.x - target[0], p.z - target[1]) - Math.hypot(q.x - target[0], q.z - target[1]));
+    if (roofs.length) {
+      const p = roofs[0], m = RADOME / 2 + 60;
+      radome(Math.min(p.x + p.w / 2 - m, Math.max(p.x - p.w / 2 + m, target[0])), p.top + 24, Math.min(p.z + p.d / 2 - m, Math.max(p.z - p.d / 2 + m, target[1])));
+    } else {
+      const far = F.along(DECK_TO - 400);
+      radome(street.axis === 'z' ? street.c + F.sideW * (front - 330) : far, deckY, street.axis === 'z' ? far : street.c + F.sideW * (front - 330));
+    }
+  }
+
+  // A radome on a roof (x, y its base, z): a drum, a dome of white panels in
+  // steps, lit from below; a red light blinking on top; its radar sweeping
+  // round, a green beam just under the horizon over the roofs (shaders.js
+  // searchColor, a radar's)
+  function radome(x, y, z) {
+    const R = RADOME / 2;
+    const on = state({ type: 'power', delay: waveDelay(z, x) + 0.6 });
+    box(KIND.SOLID, x, y, z, RADOME * 0.85, 150, RADOME * 0.85, 0, 0.07, 0.07, 0.075, 0.4);
+    box(KIND.GLOW, x, y + 150, z, RADOME * 0.87, 5, RADOME * 0.87, on, 0.3, 1, 0.55, 2.5);
+    const n = 7, y0 = y + 155;
+    for (let k = 0; k < n; k++) {
+      const mid = (k + 0.5) / n;
+      const half = R * Math.sqrt(1 - mid * mid);
+      box(KIND.SOLID, x, y0 + k * R / n, z, 2 * half, R / n + 1, 2 * half, 0, 0.42, 0.43, 0.45, 0.25);
+    }
+    const blink = state({ type: 'blink', period: 1.6, phase: hash(x * 0.01 + z * 0.003) });
+    box(KIND.GLOW, x, y0 + R, z, 18, 18, 18, blink, 1, 0.12, 0.08, 14);
+    for (const k of [-1, 1]) {
+      lights.push({ pos: [x + k * RADOME * 0.9, y + 60, z + k * RADOME * 0.9], color: [0.8, 0.9, 1], power: 1.6e5, range: 900, dir: [-k, 0.6, -k], cone: 0.2, state: on, hero: -1 });
+    }
+    // the sweep: a box round all the places its beam turns through
+    const oy = y0 + R * 0.6;
+    const yEnd = oy + RADAR_REACH * Math.cos(RADAR_TILT);
+    const reach = RADAR_REACH * Math.sin(RADAR_TILT) + 200;
+    if (!quiet) glass.push(x, yEnd - 100, z, KIND.SEARCH, 2 * reach, oy - yEnd + 200, 2 * reach, 0, x, oy, z, hash(x * 0.003) * Math.PI * 2, RADAR_SPEED, RADAR_TILT, yEnd, 1);
+  }
+
+  // the labs at street level, the jobs' boards (their rooms taken before)
+  for (const p of pods) labPod(p.face, p.along, p.y, p.kind, null, true);
+  for (const b of boards) jobBoard(b);
+
+  // The metro (metroPlan): its decks, rails lit, its halls, pillars,
+  // stations, and its trains: on each straight part two of three cars,
+  // going the way's way, in and out of the halls at its ends (where they
+  // go back to its start: shaders.js SCENE_VS, a car's run)
+  if (metroPlan) {
+    for (const sg of metroPlan.segs) {
+      const put = (b, kind, ...rest) => box(kind, (b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, ...rest);
+      const midA = (sg.from + sg.to) / 2;
+      const [mx, mz] = sg.axis ? [sg.lat, midA] : [midA, sg.lat];
+      const on = state({ type: 'power', delay: waveDelay(mz, mx) });
+      // the deck, its rails lit, its edges
+      put(sg.box(-100, 100, sg.from, sg.to, TRACK_Y - 50, TRACK_Y), KIND.SOLID, 0, 0.06, 0.06, 0.065, 0.35);
+      for (const l of [-45, 45]) put(sg.box(l - 3, l + 3, sg.from, sg.to, TRACK_Y, TRACK_Y + 4), KIND.GLOW, on, 0.3, 0.85, 1, 1.2);
+      for (const l of [-100, 100]) put(sg.box(l - 3, l + 3, sg.from, sg.to, TRACK_Y - 34, TRACK_Y - 22), KIND.GLOW, on, ...siteOrange, 2.2);
+      // (its underside lit, seen from the street under it)
+      put(sg.box(-30, 30, sg.from, sg.to, TRACK_Y - 54, TRACK_Y - 50), KIND.GLOW, on, 0.3, 0.85, 1, 1.6);
+      // its halls: dark steel, a band of frosted windows lit, the mouth
+      // the trains go in by framed in light
+      for (const [h0, h1] of sg.halls) {
+        put(sg.box(-190, 190, h0, h1, TRACK_Y - 50, TRACK_Y + 360), KIND.SOLID, 0, 0.035, 0.035, 0.04, 0.3);
+        put(sg.box(-193, 193, h0 + sg.dir * 60, h1 - sg.dir * 60, TRACK_Y + 140, TRACK_Y + 210), KIND.GLOW, on, ...WARM, 0.7);
+        // (its roof's edges lit: along both sides, across both ends)
+        for (const l of [-193, 193]) put(sg.box(l - 4, l + 4, h0, h1, TRACK_Y + 352, TRACK_Y + 360), KIND.GLOW, on, ...siteOrange, 2.2);
+        for (const a of [h0, h1]) put(sg.box(-193, 193, a - 4, a + 4, TRACK_Y + 352, TRACK_Y + 360), KIND.GLOW, on, ...siteOrange, 2.2);
+        const mouth = Math.abs(h0 - sg.from) < 1 ? h1 : h0;   // its end toward the open track
+        for (const l of [-80, 80]) put(sg.box(l - 5, l + 5, mouth - 6, mouth + 6, TRACK_Y, TRACK_Y + 180), KIND.GLOW, on, 0.85, 0.93, 1, 2.5);
+        put(sg.box(-85, 85, mouth - 6, mouth + 6, TRACK_Y + 180, TRACK_Y + 188), KIND.GLOW, on, 0.85, 0.93, 1, 2.5);
+      }
+      // its pillars, a lit band at their head
+      for (const a of sg.pillars) {
+        put(sg.box(-35, 35, a - 35, a + 35, 0, TRACK_Y - 50), KIND.SOLID, 0, 0.05, 0.05, 0.055, 0.35);
+        put(sg.box(-60, 60, a - 60, a + 60, TRACK_Y - 110, TRACK_Y - 50), KIND.SOLID, 0, 0.06, 0.06, 0.065, 0.35);
+      }
+      // its stations: a platform on the street's side, its edge lit
+      // yellow, a canopy over it and the track, lamps under it, the
+      // station's name hanging from it, toward the camera coming
+      for (const stn of sg.stations) {
+        const a0 = stn.at - STATION_L / 2, a1 = stn.at + STATION_L / 2, k = stn.inward;
+        put(sg.box(k * 110, k * 330, a0, a1, TRACK_Y - 50, TRACK_Y + 10), KIND.SOLID, 0, 0.08, 0.08, 0.085, 0.3);
+        put(sg.box(k * 108, k * 120, a0, a1, TRACK_Y + 10, TRACK_Y + 13), KIND.GLOW, on, 1, 0.8, 0.2, 2);
+        put(sg.box(k * 330, -k * 120, a0 - 40, a1 + 40, TRACK_Y + 330, TRACK_Y + 350), KIND.SOLID, 0, ...steelGrey, 0.3);
+        for (const a of [a0 + 60, stn.at, a1 - 60]) put(sg.box(k * 300, k * 320, a - 10, a + 10, TRACK_Y + 10, TRACK_Y + 330), KIND.SOLID, 0, ...steelGrey, 0.3);
+        put(sg.box(k * 150, k * 290, a0 + 40, a1 - 40, TRACK_Y + 322, TRACK_Y + 328), KIND.GLOW, on, ...WARM, 2.4);
+        const width = Math.min(620, 90 + stn.name.length * 46), height = width * aspect(stn.name, false);
+        const facing = -sg.dir;   // its face toward the camera coming
+        const sb = sg.box(k * 230 - 4, k * 230 + 4, stn.at - width / 2, stn.at + width / 2, TRACK_Y + 316 - height, TRACK_Y + 316);
+        // (a sign seen along the street: thin along it)
+        const [sx, sz] = sg.axis ? [width, 12] : [12, width];
+        const [cx, cz] = [(sb.x0 + sb.x1) / 2, (sb.z0 + sb.z1) / 2];
+        const lp = sg.axis ? [cx, TRACK_Y + 250, cz + facing * 200] : [cx + facing * 200, TRACK_Y + 250, cz];
+        sign(cx, sb.y0, cz, sx, height, sz, stn.name, false, [0.9, 0.95, 1], -5, lp, sg.axis ? [0, -0.2, facing] : [facing, -0.2, 0], -0.2, 1.1e5, {}, on);
+        const [px, pz] = sg.axis ? [sg.lat + k * 220, stn.at] : [stn.at, sg.lat + k * 220];
+        lights.push({ pos: [px, TRACK_Y + 250, pz], color: WARM, power: 1.4e5, range: 1300, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
+      }
+      // its trains
+      const run = sg.length - HALL, speed = sg.dir * TRAIN_SPEED;
+      const base = (sg.from + sg.to) / 2;
+      const part = (off, y, sAlong, sAcross, sy, color, strength, phase) => {
+        const a = base + off;
+        const [px, pz] = sg.axis ? [sg.lat, a] : [a, sg.lat];
+        const [sx, sz] = sg.axis ? [sAcross, sAlong] : [sAlong, sAcross];
+        box(KIND.MOVER, px, y, pz, sx, sy, sz, 0, ...color, strength, sg.axis, speed, run, phase);
+      };
+      for (let t = 0; t < 2; t++) {
+        for (let j = 0; j < 3; j++) {
+          const phase = ((t * run / 2 - sg.dir * j * CAR_GAP) % run + run) % run;
+          part(0, TRACK_Y + 12, CAR_L, 130, 120, [0.05, 0.055, 0.07], -1, phase);
+          part(0, TRACK_Y + 62, CAR_L - 40, 136, 34, [0.8, 0.9, 1], 1.4, phase);
+          part(0, TRACK_Y + 132, CAR_L * 0.8, 24, 3, siteOrange, 2.2, phase);
+          if (j === 0) part(sg.dir * CAR_L / 2, TRACK_Y + 34, 6, 110, 18, [1, 0.96, 0.88], 7, phase);
+          if (j === 2) part(-sg.dir * CAR_L / 2, TRACK_Y + 34, 6, 110, 18, [1, 0.12, 0.08], 4, phase);
+        }
+      }
+    }
+  }
+
+  // A job's sign on a roof (route.js `sign`): on a terrace roof ahead of
+  // its panel (across the street from it, the widest across the way, then
+  // the nearest a little past it), big letters facing the camera coming, up on a steel frame tall
+  // enough to be seen from the panel (the roofs round it are low, well
+  // under the camera's eye), strings of bulbs over the terrace
+  for (const st of stops) {
+    if (!st.sign) continue;
+    const F = stopFrame(st);
+    const ahead = (t) => (t.x - st.x) * F.fwd[0] + (t.z - st.z) * F.fwd[1];
+    const acrossOf = (t) => (F.zAxis ? t.w : t.d);   // its size across the way
+    const target = [st.x + F.fwd[0] * 2200, st.z + F.fwd[1] * 2200];
+    // (across the street from the panel first: on its side, the panel hides it)
+    const across0 = (t) => ((t.x - st.x) * F.out[0] + (t.z - st.z) * F.out[1] < 0 ? 0 : 1);
+    const roof = terraced.filter((t) => ahead(t) > 1200 && ahead(t) < 4200 && Math.hypot(t.x - st.x, t.z - st.z) < 4500 && acrossOf(t) > 450)
+      .sort((p, q) => across0(p) - across0(q) || acrossOf(q) - acrossOf(p) || Math.hypot(p.x - target[0], p.z - target[1]) - Math.hypot(q.x - target[0], q.z - target[1]))[0];
+    if (!roof) continue;
+    const across = acrossOf(roof);
+    const width = Math.min(1100, across + 200), height = width * aspect(st.sign, false);
+    const deck = roof.top + 20;
+    // (at the roof's far end, the most in view)
+    const deep = F.zAxis ? roof.d : roof.w;   // the roof along the way
+    const cx = roof.x + F.fwd[0] * (deep / 2 - 100), cz = roof.z + F.fwd[1] * (deep / 2 - 100);
+    const y = Math.max(deck + 160, st.y - 700 - height);
+    const on = state({ type: 'sign', delay: waveDelay(cz, cx) + 0.8, temper: 'steady', seed: 0 });
+    // (seen along the way: thin along it, its face toward the camera coming)
+    const [sx, sz] = F.zAxis ? [width, 16] : [16, width];
+    sign(cx, y, cz, sx, height, sz, st.sign, false, siteOrange, 9,
+      [cx - F.fwd[0] * 400, y + height / 2, cz - F.fwd[1] * 400], [-F.fwd[0], -0.3, -F.fwd[1]], -0.2, 3e5 * width / 1000, {}, on);
+    // its frame behind it: posts from the roof, bars across every 260
+    const back = [cx + F.fwd[0] * 50, cz + F.fwd[1] * 50];
+    for (const t of [-0.42, 0, 0.42]) {
+      const [px, pz] = F.zAxis ? [cx + t * width, back[1]] : [back[0], cz + t * width];
+      box(KIND.SOLID, px, deck, pz, 22, y + height + 20 - deck, 22, 0, ...steelGrey, 0.3);
+    }
+    for (let yy = deck + 150; yy < y + height + 20; yy += 260) {
+      box(KIND.SOLID, back[0], yy, back[1], F.zAxis ? width : 12, 12, F.zAxis ? 12 : width, 0, ...steelGrey, 0.3);
+    }
+    box(KIND.SOLID, back[0], y + height + 10, back[1], F.zAxis ? width : 12, 12, F.zAxis ? 12 : width, 0, ...steelGrey, 0.3);
+    // strings of bulbs from its frame down to the terrace's near edge,
+    // sagging, in the neon colours
+    const bulbs = state({ type: 'power', delay: waveDelay(cz, cx) + 1 });
+    for (let s = 0; s < 3; s++) {
+      const l = (s - 1) * across * 0.35;       // across the way
+      const n = 16;
+      for (let b = 0; b <= n; b++) {
+        const t = b / n, dist = t * (deep - 160);   // from the sign toward the camera
+        const yy = y - 20 - (y - 20 - deck - 200) * t - 70 * 4 * t * (1 - t);
+        const [bx, bz] = F.zAxis ? [roof.x + l, cz - F.fwd[1] * dist] : [cx - F.fwd[0] * dist, roof.z + l];
+        box(KIND.GLOW, bx, yy, bz, 10, 10, 10, bulbs, ...neon[(b + s) % neon.length], 5);
       }
     }
   }
@@ -2212,7 +2817,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // them light it, as far as can be seen. A row: along z (axis 0) or x
   // (1), its line across (c), its first lamp (from), the step, how many;
   // lamp k of a row has the state base + k (a few are broken).
-  function lampRow(axis, c, from, to, side, skip) {
+  // (hide(a): a lamp left out there, off, its random numbers drawn all the
+  // same: by a panel at street level)
+  function lampRow(axis, c, from, to, side, skip, hide = () => false) {
     const dir = Math.sign(to - from);
     const base = states.length;
     let count = 0;
@@ -2220,16 +2827,19 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       if (skip(a)) { state({ type: 'off' }); continue; }
       const [px, pz] = axis ? [a, c + side * 170] : [c + side * 170, a];
       const st = state({ type: 'lamp', delay: axis ? powerDelay(c, a) : powerDelay(a, c), temper: chance(0.07) ? 'broken' : 'steady', seed: rand() * 100 });
+      const hidden = hide(a);
+      if (hidden) { states[st] = { type: 'off' }; quiet++; }
       box(KIND.SOLID, px, 0, pz, 16, 560, 16, 0, 0.05, 0.05, 0.05, 0.4);
       const [ax, az] = axis ? [a, c + side * 80] : [c + side * 80, a];
       box(KIND.SOLID, ax, 548, az, axis ? 12 : 190, 10, axis ? 190 : 12, 0, 0.05, 0.05, 0.05, 0.4);
       const [hx, hz] = axis ? [a, c] : [c, a];
       box(KIND.GLOW, hx, 538, hz, axis ? 28 : 70, 10, axis ? 70 : 28, st, ...lampColor, 16);
+      if (hidden) quiet--;
     }
     lampRows.push({ axis, c, from, step: dir * LAMP_STEP, count, base });
   }
   for (const st of [MAIN, AVENUE]) {
-    for (const side of [-1, 1]) lampRow(0, st.c + side * (st.road - 100), firstZ - 300, endZ, side, (z) => inCrossing(z, 120));
+    for (const side of [-1, 1]) lampRow(0, st.c + side * (st.road - 100), firstZ - 300, endZ, side, (z) => inCrossing(z, 120), (z) => groundClear(st, side, z));
   }
   for (const st of SIDES) {
     const inStreet = (x) => Math.abs(x - MAIN.c) < MAIN.front + 120 || Math.abs(x - AVENUE.c) < AVENUE.front + 120;
@@ -2395,7 +3005,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // a page: renderer.js, atlas.js paintAtlas)
   const atlas = layoutAtlas(words.map((s) => s.word));
   for (const s of words) {
-    const rect = atlas.rects.get(`${s.word.text}|${s.word.vertical ? 'v' : 'h'}`) || [0, 0, 0, 0];
+    const rect = atlas.rects.get(`${s.word.text}|${s.word.vertical === 'strip' ? 's' : s.word.vertical ? 'v' : 'h'}`) || [0, 0, 0, 0];
     data.splice(s.offset + 12, 4, ...rect);
   }
   return {

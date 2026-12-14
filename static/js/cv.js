@@ -78,7 +78,9 @@ const footer = document.querySelector('.site-footer');
 // round it says about it (data-neon: its words, "|" between them;
 // data-screen: the pixel ad of its screens, data-caption: their name;
 // data-neon-added: "below|word", a sign added under each sign of `below`;
-// data-film, data-film-video: what its projector shows, city/films.js)
+// data-film, data-film-video: what its projector shows, city/films.js;
+// a job's data-ticker: its LED ticker's text, data-station: its metro
+// station's name, data-sign: big letters on a roof by it)
 const plan = panels.map((panel) => ({
   chapter: panel.dataset.chapter,
   detour: panel.dataset.detour,
@@ -87,6 +89,9 @@ const plan = panels.map((panel) => ({
   caption: panel.dataset.caption ?? null,
   added: panel.dataset.neonAdded ? Object.fromEntries(panel.dataset.neonAdded.split('|').map((v, k) => [k ? 'word' : 'below', v])) : null,
   film: panel.dataset.film ? { still: panel.dataset.film, video: panel.dataset.filmVideo ?? null } : null,
+  ticker: panel.dataset.ticker ?? null,
+  station: panel.dataset.station ?? null,
+  sign: panel.dataset.sign ?? null,
 }));
 const route = makeRoute(plan);   // the camera's ways, a stop per panel
 // the detour a panel is on (null: the main road)
@@ -99,6 +104,8 @@ const FAR_MENU = 0.8;                  // the same for a chapter's menu (Experie
 const INTRO_LIFT = 0.1;                // the first panel, higher than the middle (a share of the free part)
 const OCCLUSION_PAD = 3;               // px of the screen: what hides a panel, a little larger (city/occlusion.js)
 const ASIDE_GAP = 18;                  // between a panel and its side panel (cv.css)
+const GROUND_CLEAR = 90;               // a panel at street level: its bottom this high at least
+const CAMERA_LOW = 160;                // the camera never lower (the cars, the street furniture)
 const HANGER = 34;                     // a panel under a footbridge hangs this far under it (cv.css cv-hangers)
 // How much the mouse turns the head (yaw: left and right, pitch: up and
 // down, in radians), and slides the camera that way (slide, units), at the
@@ -371,7 +378,9 @@ function layout() {
       panel.prepend(fx);
     }
     const ahead = hang ? hang.ahead : Math.min(distance, st.room);
-    const y = hang ? hang.y - HANGER - h / 2 : st.y;
+    // (a panel at street level, route.js ground: its bottom, with its side
+    // panel's, above the pavement)
+    const y = hang ? hang.y - HANGER - h / 2 : Math.max(st.y, groupH - h / 2 + GROUND_CLEAR);
     // across the street (from the way's middle, to its right): beside the
     // way, so the camera flies past it, its outer edge clear of the fronts
     const lat = side * Math.max(w / 2 + 40, Math.min(w / 2 + 170, st.street.front - 120 - w / 2));
@@ -403,14 +412,19 @@ function layout() {
     // middle, by INTRO_LIFT of the free part, its top still in it (the
     // camera lower: the panel shows higher)
     const lift = i === 0 && !compact && n === 1 ? Math.max(0, Math.min(INTRO_LIFT * room, (room - tall) / 2 - 16)) : 0;
+    // at a job's panel (route.js aim), the camera turned toward what the
+    // city has round it: it goes round the panel's middle (orbit), so the
+    // panel stays where it was on the screen (not on a phone: its sheet)
+    const aim = compact ? null : st.aim;
     const views = Array.from({ length: n }, (_, j) => (n > 1 ? reach - 2 * reach * j / (n - 1) : 0))
-      .map((off) => ({ lat: camLat, y: camY + (off - lift) * distance / focal }));
+      .map((off) => orbit({ lat: camLat, y: Math.max(CAMERA_LOW, camY + (off - lift) * distance / focal) }, distance, groupLat, y, aim));
     // turned toward the camera, but not fully: it stays in perspective
     // (compact: fully, it fills the width: no edge nearer, larger)
     // (compact: square to the camera's line of sight, as flat as the sheet)
-    const yaw = compact ? st.yaw : st.yaw + Math.atan2(camLat - lat, distance) * 0.7;
+    const v0 = views[0];
+    const yaw = compact ? st.yaw : st.yaw + Math.atan2(v0.lat - lat, distance - (v0.ds ?? 0)) * 0.7 + (aim?.yaw ?? 0) * 0.3;
     // (compact: facing the camera squarely, as flat as the sheet)
-    const pitch = -LOOK_DOWN * (compact ? 1 : 0.7);
+    const pitch = compact ? -LOOK_DOWN : (-LOOK_DOWN + (aim?.pitch ?? 0)) * 0.7;
     return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, road: st.road, s: st.s + ahead - distance, views };
   });
   // the credits: the camera in front of the billboard, framing it (with
@@ -438,7 +452,7 @@ function layout() {
     const places = [], spans = new Map();
     for (const i of panelsOn) {
       const first = places.length;
-      for (const cam of stops[i].views) places.push({ s: stops[i].s, cam, panel: i });
+      for (const cam of stops[i].views) places.push({ s: stops[i].s + (cam.ds ?? 0), cam, panel: i });
       spans.set(i, [first, places.length - 1]);
     }
     return { key, road, main: road === 0, places, spans, branch: Infinity, rejoin: -1, rejoinMain: -1 };
@@ -576,6 +590,25 @@ let camShift = null;   // { lat, y, start }: what it still has to go
 
 // the camera's pose for a place along its path (p: 1.5, half way from
 // the second place to the third), with the mouse's sway
+// A camera place (cam: { lat, y }, `distance` before a panel whose middle
+// is at lat pLat, height pY) turned by aim ({ yaw: to the left, pitch: up },
+// or null: as it is) round the panel's middle: the panel seen at the same
+// place on the screen, what is beside it, over or under it, coming into
+// view. The place gains ds (how much further along the way it is) and the
+// turn (cameraPose adds it to where it looks).
+function orbit(cam, distance, pLat, pY, aim) {
+  if (!aim) return cam;
+  // from the camera to the panel's middle: ahead (a), to the right (l), up (u)
+  const a = distance, l = pLat - cam.lat, u = pY - cam.y;
+  const cy = Math.cos(aim.yaw), sy = Math.sin(aim.yaw);
+  const a1 = a * cy + l * sy, l1 = -a * sy + l * cy;          // turned to the left
+  const f = Math.hypot(a1, l1);
+  const cp = Math.cos(aim.pitch), sp = Math.sin(aim.pitch);
+  const f2 = f * cp - u * sp, u2 = f * sp + u * cp;             // turned up
+  const k = f2 / f;
+  return { lat: pLat - l1 * k, y: pY - u2, ds: distance - a1 * k, aimYaw: aim.yaw, aimPitch: aim.pitch };
+}
+
 function cameraPose(p, t) {
   const road = route.roads[view.active.road];
   const last = view.path.length - 1;
@@ -601,6 +634,10 @@ function cameraPose(p, t) {
   // before reaching it, smoothly
   const ahead = road.at(lerp(a.s, b.s, f) + 900);
   let yaw = Math.atan2(-(ahead.x - base.x), -(ahead.z - base.z)), pitch = -LOOK_DOWN;
+  // turned at a job's panel (orbit), and back, as the camera moves across
+  const turn = smoothstep(0.15, 0.85, f);
+  yaw += lerp(a.cam.aimYaw ?? 0, b.cam.aimYaw ?? 0, turn);
+  pitch += lerp(a.cam.aimPitch ?? 0, b.cam.aimPitch ?? 0, turn);
   if (!reduceMotion) {
     // The mouse turns the camera's head, as one looks around: toward the
     // right when it goes right, down when it goes down. The camera slides

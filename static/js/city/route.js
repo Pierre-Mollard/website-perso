@@ -17,14 +17,17 @@
   road with one detour in it (roads[1], [2]...); they are the same up to
   the corner where the detour turns off.
 
-  Four stops of the main road are special places, built for them by
+  Five stops of the main road are special places, built for them by
   generate.js:
-    bridge  under a footbridge between two towers: the panel hangs from it
-    mega    a megastructure's atrium and its giant screen
-    market  a night market on a square, seen from low down
-    roofs   the buildings round it low, roof terraces seen from above
-  and one of the first detour (hollow: inside a building open on
-  pillars, lit by a sign in it). After the last stop of the main road, the
+    bridge   under a footbridge between two towers: the panel hangs from it
+    rooftop  high on a sky deck off the roofs, the street far below, ahead
+    market   a night market on a square, seen from low down
+    roofs    the buildings round it low, roof terraces seen from above
+    mega     a megastructure's atrium and its giant screen
+  and three of the first detour: hollow (inside a building open on
+  pillars, lit by a sign in it), rooftop (high up on a sky deck off a
+  roof, the buildings round it low: the skyline) and ground (at street
+  level, among the shops, under the elevated metro). After the last stop of the main road, the
   way goes on a little to the credits: a pixel billboard on the side of a
   building, the site's copyright on it.
 
@@ -59,21 +62,53 @@ const FIRST = 400, LAST = 2200, STEP = 2200;
 // underside): cv.js puts it there whatever its size, and frames it from
 // the right distance. roofs: on both sides of the street, the buildings
 // round it stop well below it: roof terraces in glass seen from above
-// (generate.js). Past these, plain stops, on alternate sides.
+// (generate.js). rooftop: high on a sky deck off the roofs, the street far
+// below and ahead (ROOFTOP_Y). Past these, plain stops, on alternate sides.
+const ROOFTOP_Y = 6800;
 const MAIN_STOPS = [
   { side: -1, y: 3000, scene: 'street' },
   { side: 1, y: 2200, scene: 'bridge', hang: { ahead: 1300, y: 2750 } },
-  { side: -1, y: 3200, scene: 'mega' },
+  { side: -1, y: ROOFTOP_Y, scene: 'rooftop' },
   { side: 1, y: 1300, scene: 'market' },
   { side: -1, y: 2600, scene: 'street', roofs: true },
-  { side: 1, y: 2300, scene: 'street' },
+  { side: -1, y: 3200, scene: 'mega' },
 ];
 // the heights of a detour's panels, in turn
 const DETOUR_Y = [2600, 3200, 2300, 3400, 2500, 3000, 2200, 3300, 2700];
+// the first detour's special heights: its first panel high on a roof
+// (rooftop, as above), its first on the avenue at street level (ground:
+// among the shops, under the metro); cv.js keeps a panel's bottom above
+// the street
+const GROUND_Y = 560;
 // The credits: a billboard sticking out of a front on the main street,
 // AHEAD past the last stop, on the side of the way `side`; its middle y
 // high, its size. It faces the camera coming (+z).
 export const CREDITS = { ahead: 6000, side: -1, y: 2900, width: 1500, height: 640 };
+
+// At a job's panel (a ticker: generate.js "jobs' places") the camera
+// turns toward what the city has for it, round the panel (cv.js: the
+// panel stays where it is on the screen): across the street (its board),
+// up or down; at a rooftop stop of the main road, toward the far view. { yaw (to the left), pitch (up) }, in
+// radians, or null (straight down the way)
+const AIM_ACROSS = 0.12;
+const AIM_PITCH = {
+  rooftop: -0.14,   // down onto the sky deck, the roofs, the radar's sweep
+  ground: 0.17,     // up under the metro, to the ticker over the shop signs
+  hollow: -0.06,    // a little down: its board ahead, its lab under its ticker
+  sign: -0.03,      // its letters on a roof across, below
+  other: 0.16,      // up to its board over the street (its ad over its ticker)
+};
+// (a rooftop stop of the main road: turned toward its panel's side, the
+// street's far end, ahead, comes out from behind the panel: the far view)
+const AIM_FAR = { yaw: 0.28, pitch: -0.05 };
+function aimOf(st) {
+  if (st.scene === 'rooftop' && !st.ticker) return { yaw: -st.side * AIM_FAR.yaw, pitch: AIM_FAR.pitch };
+  if (!st.ticker) return null;
+  const pitch = AIM_PITCH[st.scene] ?? (st.sign ? AIM_PITCH.sign : AIM_PITCH.other);
+  // (on the roof: its deck and its radome are on the panel's side)
+  const yaw = st.scene === 'rooftop' ? 0 : st.side * AIM_ACROSS;
+  return { yaw, pitch };
+}
 
 // The way along corners (x, z) as pieces: straight lines, and quarter
 // circles at the corners.
@@ -165,13 +200,16 @@ function spread(length, k) {
 // it says about it: words (its neon signs, the first on its big sign),
 // screen (the pixel ad its screens play, generate.js SCREEN_CAPTIONS),
 // caption (the name they show), added ({ below, word }: a sign added
-// under each sign of `below`, generate.js addOn) and film ({ still, video }:
-// what its projector shows, generate.js drive-ins). Returns:
+// under each sign of `below`, generate.js addOn), film ({ still, video }:
+// what its projector shows, generate.js drive-ins), a job's ticker (the
+// text of its LED ticker), station (its metro station's name) and sign
+// (big letters on a roof by it) (generate.js jobs' places). Returns:
 //   roads    [main road, then one per detour]: { length, at(s), sOf(x, z) }
 //   stops    one per panel: { road (its index in roads), s (along it), x,
 //            z, yaw, side, y, scene, street, hang, roofs, room (how far its
 //            street goes on straight ahead of it: its panel stays short of
-//            the next corner), words, screen, caption, added, film (from its plan) }
+//            the next corner), words, screen, caption, added, film, ticker,
+//            station, sign (from its plan), aim (aimOf) }
 //   main     the panels of the main road, in order
 //   detours  [{ chapter (its list's panel), panels (in order), rejoin (the
 //            next panel of the main road, or -1), road, out, back (its side
@@ -247,12 +285,16 @@ export function makeRoute(plan) {
       };
     });
     // the first detour's special places: in the middle of its side
-    // streets, a building open on pillars (out), low roofs round it (back)
+    // streets, a building open on pillars (out), low roofs round it (back);
+    // its first panel on a roof, high up; its first on the avenue at
+    // street level
     if (k === 0) {
       const mid = (from, count) => (count > 1 ? d.panels[from + Math.floor(count / 2)] : -1);
       const hollow = mid(0, outN), roofs = mid(outN + aveN, backN);
       if (hollow >= 0) Object.assign(stops[hollow], { scene: 'hollow', y: 3400 });
       if (roofs >= 0) stops[roofs].roofs = true;
+      if (outN > 1) Object.assign(stops[d.panels[0]], { scene: 'rooftop', y: ROOFTOP_Y });
+      if (aveN > 0) Object.assign(stops[d.panels[outN]], { scene: 'ground', y: GROUND_Y });
     }
     delete d.counts;
   });
@@ -264,6 +306,9 @@ export function makeRoute(plan) {
   const cx = MAIN.c + CREDITS.side * (MAIN.front - 60 - CREDITS.width / 2);
   const credits = { s: roads[0].sOf(MAIN.c, cz), x: cx, y: CREDITS.y, z: cz, width: CREDITS.width, height: CREDITS.height, side: CREDITS.side };
   // what the city round each stop says about its panel (generate.js)
-  plan.forEach((p, i) => Object.assign(stops[i], { words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null, film: p.film ?? null }));
+  plan.forEach((p, i) => Object.assign(stops[i], { words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null, film: p.film ?? null,
+    ticker: p.ticker ?? null, station: p.station ?? null, sign: p.sign ?? null }));
+  // where the camera looks at a job's panel (aimOf)
+  stops.forEach((st) => { st.aim = aimOf(st); });
   return { roads, stops, main, detours, streets: [MAIN, AVENUE, ...sides], sides, credits };
 }

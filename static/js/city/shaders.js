@@ -595,6 +595,50 @@ float textAt(vec2 px, float scroll, float seed) {
   return glyph(cell, vec2(mod(px.x, 4.0), mod(px.y, 6.0)), seed);
 }
 
+// Program 18 (generate.js JOB_ADS, a job's: MBDA's): a multicore chip's
+// die, seen from above: its pads round the edge, four cores, the tasks
+// (squares of colour) in their slots. Every few seconds the tasks move
+// round the cores; now and then a core fails (red, blinking) and its
+// tasks go to the others' free slots: a dynamic reconfiguration.
+vec3 multicore(vec2 uv, float t, float seed) {
+  vec3 c = vec3(0.02, 0.035, 0.06);                       // the silicon
+  // the pads round the edge
+  vec2 e = min(uv, 1.0 - uv);
+  float ring = step(0.03, min(e.x, e.y)) * step(min(e.x, e.y), 0.07);
+  float pads = step(0.5, fract((uv.x + uv.y) * 22.0)) * ring;
+  c += vec3(0.85, 0.65, 0.25) * pads * 0.8;
+  // the cores: 2 x 2 between 0.12 and 0.88
+  vec2 q = (uv - 0.12) / 0.76;
+  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return c;
+  vec2 cell = floor(q * 2.0), f = fract(q * 2.0);
+  float core = cell.x + 2.0 * cell.y;
+  float cycle = floor(t / 9.0 + seed);
+  float failed = floor(hash11(cycle * 1.37) * 4.0);
+  float failing = step(4.5, mod(t + seed * 9.0, 9.0));    // the second half of each cycle
+  bool down = failing > 0.5 && abs(core - failed) < 0.5;
+  float edge = step(min(min(f.x, f.y), min(1.0 - f.x, 1.0 - f.y)), 0.04);
+  vec3 outline = down ? vec3(1.0, 0.15, 0.1) * step(0.5, fract(t * 2.0)) : vec3(0.2, 0.85, 1.0);
+  c += outline * edge * 0.9;
+  // its 3 x 3 slots; 8 tasks, each in a core and a slot
+  vec2 slot = floor((f - 0.1) / 0.8 * 3.0);
+  vec2 sf = fract((f - 0.1) / 0.8 * 3.0);
+  if (f.x < 0.1 || f.x > 0.9 || f.y < 0.1 || f.y > 0.9) return c;
+  float s = slot.x + 3.0 * slot.y;
+  float shift = floor(t / 3.0 + seed);
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    float at = mod(fi + shift, 4.0);
+    float sl = mod(fi * 2.0 + floor(shift / 4.0), 9.0);
+    // its core failed: to the next one, in a slot the others leave free
+    if (failing > 0.5 && abs(at - failed) < 0.5) { at = mod(at + 1.0 + mod(fi, 3.0), 4.0); if (abs(at - failed) < 0.5) at = mod(at + 1.0, 4.0); sl = mod(sl + 4.0, 9.0); }
+    if (abs(at - core) < 0.5 && abs(sl - s) < 0.5) {
+      float inside = step(0.15, min(min(sf.x, sf.y), min(1.0 - sf.x, 1.0 - sf.y)));
+      c = mix(c, hue(fi / 8.0) * 1.2, inside);
+    }
+  }
+  return c;
+}
+
 // one ad: uv 0..1 over its picture, res its size in pixels, t the time
 vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
   vec2 px = floor(uv * res);
@@ -762,7 +806,7 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     float fade = smoothstep(0.0, 0.8, fract(uv.x - t * 0.35 + 0.02));
     float digits = textAt(px, floor(t * 0.5), seed) * step(0.8, uv.y) * step(uv.x, 0.4);
     c = vec3(0.3, 1.0, 0.55) * trace * (0.3 + 0.7 * fade) + vec3(1.0, 0.3, 0.35) * digits;
-  } else {
+  } else if (program < 16.5) {
     // highlighted code (a test script, tree-sitter-ptuscript): lines
     // scrolling up, indented, each word in its colour (keywords purple,
     // types blue, strings green, numbers orange), a comment line in grey
@@ -777,6 +821,8 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     vec3 ink = h < 0.25 ? vec3(0.73, 0.6, 1.0) : h < 0.45 ? vec3(0.48, 0.64, 0.97) : h < 0.6 ? vec3(0.62, 0.81, 0.42) : h < 0.7 ? vec3(1.0, 0.62, 0.39) : vec3(0.75, 0.79, 0.96);
     if (hash11(row * 7.7 + seed) > 0.85) ink = vec3(0.4, 0.45, 0.6);
     c = ink * textAt(px, scroll, seed) * inLine * (1.0 - space) * 1.2;
+  } else {
+    c = multicore(uv, t, seed);
   }
   return c;
 }
@@ -866,6 +912,36 @@ vec3 credits(vec2 uv, float width, float on, float t) {
   return c * mix(0.75, smoothstep(0.5, 0.25, length(f - 0.5)) * 1.6, detail);
 }
 
+// Program 22 (generate.js ticker): an LED ticker, a job's text scrolling
+// right to left, in amber dots, TICK_ROWS of them high. Its text is a
+// strip of the atlas (atlas.js): STRIP_CHARS letters a row, row under
+// row, read as one long line that loops.
+const float TICK_ROWS = 16.0;          // LEDs high: a letter's cell
+const float TICK_CHARS = 130.0;        // atlas.js STRIP_CHARS
+const float TICK_CHAR = 15.6;          // a letter's width in the atlas (atlas.js STRIP_CHAR)
+const float TICK_CELL = 42.0;          // a row's height (atlas.js STRIP_H), its rows 4 apart
+const float TICK_SPEED = 4.0;          // letters a second
+vec3 ticker(vec2 uv, float width, float t) {
+  float pitch = vB.y / TICK_ROWS;
+  vec2 res = vec2(max(8.0, floor(width / pitch)), TICK_ROWS);
+  vec2 cell = floor(uv * res);
+  // a letter is TICK_CHAR / (TICK_CELL / TICK_ROWS) LEDs wide
+  float perChar = TICK_CHAR * TICK_ROWS / TICK_CELL;
+  vec2 atlasSize = vec2(textureSize(uAtlas, 0));
+  float rows = floor((vD.w * atlasSize.y + 4.0) / (TICK_CELL + 4.0) + 0.5);
+  float total = rows * TICK_CHARS;
+  float k = mod((cell.x + 0.5) / perChar + t * TICK_SPEED, total);
+  float row = floor(k / TICK_CHARS), col = k - row * TICK_CHARS;
+  vec2 texel = vec2(4.0 + col * TICK_CHAR, row * (TICK_CELL + 4.0) + (1.0 - (cell.y + 0.5) / res.y) * TICK_CELL);
+  float a = textureLod(uAtlas, vD.xy + texel / atlasSize, max(0.0, log2(TICK_CELL / TICK_ROWS) - 1.0)).b;
+  vec3 c = vC.rgb * (step(0.35, a) + 0.04);
+  // round LEDs up close, flat from afar
+  vec2 f = fract(uv * res);
+  vec2 fw = fwidth(uv * res);
+  float detail = 1.0 - smoothstep(0.25, 0.7, max(fw.x, fw.y));
+  return c * mix(0.75, smoothstep(0.5, 0.25, length(f - 0.5)) * 1.6, detail);
+}
+
 vec3 screenColor(vec3 p, vec3 n, vec3 v) {
   bool thinZ = vB.z < vB.x;
   bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
@@ -874,6 +950,7 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
                   : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
   float width = thinZ ? vB.x : vB.z;
   vec2 uv = vec2(u, vLocal.y);
+  if (vC.w > 21.5) return ticker(uv, width, uTime) * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
   if (vC.w > 19.5) return credits(uv, width, stateOf(vB.w), uTime) * 3.0 + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
   // an LED matrix: big pixels, about 46 across its short side (fewer on
   // a small screen, whose LEDs can't be smaller than 14 units)
@@ -884,7 +961,7 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
   float t = uTime + seed;
   // its top: the caption, from the atlas (a thinner band on a tall banner)
   // (none on the one flicking through the ads: no word for them all)
-  bool surf = vC.w > 16.5;
+  bool surf = vC.w > 16.5 && vC.w < 17.5;
   float CAPTION = surf ? 0.0 : vB.y > width * 1.3 ? 0.1 : 0.2;
   vec3 c;
   if (cellUv.y > 1.0 - CAPTION) {
@@ -972,6 +1049,7 @@ vec3 filmColor(vec3 p, vec3 n, vec3 v) {
 // tilt, vD.z the clouds' height.
 uniform float uSearchSpin;
 const float SEARCH_GLOW = 0.5;   // how bright
+const float RADAR_GLOW = 0.6;    // ... a radar's sweep
 vec3 searchColor(vec3 p) {
   vec3 rd = normalize(p - uCamPos);
   vec3 o = vC.xyz;
@@ -984,6 +1062,12 @@ vec3 searchColor(vec3 p) {
   float sc = (e - b * dd) / den;
   if (tc <= 0.0 || sc <= 0.0 || sc > (vD.z - o.y) / d.y) return vec3(0.0);
   float dist = length(w0 + rd * tc - d * sc);
+  if (vD.w > 0.5) {
+    // a radar's sweep (generate.js radome): green, thinner, fading out
+    // along its reach (vD.z: the height where it ends)
+    float rw = 26.0 + sc * 0.02;
+    return vec3(0.25, 1.0, 0.5) * exp(-dist * dist / (rw * rw)) * (26.0 / rw) * exp(-sc / 2500.0) * RADAR_GLOW;
+  }
   float width = 45.0 + sc * 0.035;
   return vec3(0.75, 0.82, 1.0) * exp(-dist * dist / (width * width)) * (45.0 / width) * exp(-sc / 14000.0) * SEARCH_GLOW;
 }
