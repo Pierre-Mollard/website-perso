@@ -997,6 +997,8 @@ function placePanels(cam, t) {
         const goal = aim ?? Math.round(window.scrollY / view.step);
         const shown = p.arrived >= 1 && off < 0.03 && !!span && goal >= span[0] && goal <= span[1];
         if (shown && panel.cvStyle?.opacity !== '1') { panel.scrollTop = 0; panel.cvShownAt = t; }
+        // (in or out: a glitch, not a fade, swapGlitch)
+        if (shown !== !!panel.cvShown) { panel.cvShown = shown; swapGlitch(panel, shown); }
         panel.style.transform = 'none';
         clear(panel);
         // (in: fading in over its twin, SHEET_IN s, while the camera
@@ -1455,7 +1457,23 @@ function go(i) {
   else scroll();
 }
 const SHEET_OUT = 0.2;
-const SHEET_IN = 0.25;
+const SHEET_IN = 0.34;   // (cv.css cv-swap-in: its twin stays under it until then)
+
+// A phone: a sheet coming in over its twin, or going, glitches (cv.css
+// cv-swap-in, cv-swap-out) for SHEET_IN or SHEET_OUT s; then its class
+// goes (the animation's last frame must not stay over the sheet's own
+// opacity). Started again on the next frame if it was already on (a
+// class taken off and put back in the same frame restarts nothing).
+function swapGlitch(panel, shown) {
+  if (reduceMotion) return;
+  const name = shown ? 'cv-swap-in' : 'cv-swap-out';
+  panel.classList.remove('cv-swap-in', 'cv-swap-out');
+  clearTimeout(panel.cvSwapTimer);
+  requestAnimationFrame(() => {
+    panel.classList.add(name);
+    panel.cvSwapTimer = setTimeout(() => panel.classList.remove(name), (shown ? SHEET_IN : SHEET_OUT) * 1000 + 40);
+  });
+}
 
 // A phone's sheet: each panel's twin in the street (cv.css cv-previews),
 // where it hangs on a computer: seen as the camera comes, it gives way to

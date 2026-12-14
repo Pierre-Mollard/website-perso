@@ -395,6 +395,9 @@
   }
   /* what is not in a panel fades */
   .cv-night .cv-draft, .cv-night .site-footer { opacity: 0; transition: opacity 0.8s ease; }
+  /* selected text: the site's own selection (theme.css, orange), not the
+     paper's ink inverted (light on light in the night); no glow round it */
+  .cv-night .cv ::selection { background: var(--selection-bg); color: var(--selection-text); text-shadow: none; }
   /* the header over the city: no blur of what is behind it (the city
      changes every frame: the blur would be made again every frame); its
      background is 85% opaque, the city shows through barely */
@@ -1131,7 +1134,39 @@
     /* a menu's row under the mouse: its text shakes once, split in
        orange and cyan (glitch.css), like the cards of the home page */
     .cv-toc a:hover .cv-toc-text, .cv-toc a:focus-visible .cv-toc-text { animation: glitch-shake 0.35s steps(1, end) 1; }
+    /* A phone: the hand-over between a panel's twin in the street and its
+       sheet (cv.js swapGlitch), a glitch rather than a fade. In: the sheet
+       comes in torn, in slices over its twin (the same place: the gaps
+       show the street's copy), jolting, its colours split, then still; a
+       scan line sweeps down it. Out: torn the same way, gone in SHEET_OUT.
+       (Only what the graphics chip moves by itself, and the text's
+       colours a few times: cheap on a phone.) */
+    .cv-3d.cv-sheet .cv-camera .cv-section.cv-swap-in { animation: cv-swap-in 0.34s steps(1, end); }
+    .cv-3d.cv-sheet .cv-camera .cv-section.cv-swap-out { animation: cv-swap-out 0.2s steps(1, end); }
+    .cv-3d.cv-sheet .cv-camera .cv-swap-in .cv-scan { display: block; }
+    .cv-3d.cv-sheet .cv-camera .cv-swap-in .cv-scan::after { opacity: 1; animation: cv-sweep 0.34s ease-out both; }
   }
+}
+
+/* the sheet coming in (a phone, cv.js swapGlitch): slices, jolts, colours
+   split, each step held (steps), still from 85% */
+@keyframes cv-swap-in {
+  0%   { opacity: 0.9; translate: -10px 0; clip-path: inset(8% 0 64% 0); text-shadow: -4px 0 rgba(255, 61, 139, 0.85), 4px 0 rgba(42, 195, 222, 0.85); }
+  12%  { opacity: 0.5; translate: 8px 0; clip-path: inset(52% 0 22% 0); text-shadow: 4px 0 rgba(255, 61, 139, 0.85), -4px 0 rgba(42, 195, 222, 0.85); }
+  24%  { opacity: 1; translate: -5px 0; clip-path: inset(0 0 46% 0); text-shadow: -3px 0 rgba(255, 61, 139, 0.8), 3px 0 rgba(42, 195, 222, 0.8); }
+  38%  { opacity: 0.7; translate: 4px 0; clip-path: inset(30% 0 0 0); text-shadow: 3px 0 rgba(255, 61, 139, 0.7), -3px 0 rgba(42, 195, 222, 0.7); }
+  52%  { opacity: 1; translate: -2px 0; clip-path: inset(0); text-shadow: -2px 0 rgba(255, 61, 139, 0.6), 2px 0 rgba(42, 195, 222, 0.6); }
+  70%  { opacity: 1; translate: 1px 0; clip-path: inset(0); text-shadow: -1px 0 rgba(255, 61, 139, 0.5), 1px 0 rgba(42, 195, 222, 0.5); }
+  85%, 100% { opacity: 1; translate: 0 0; clip-path: inset(0); text-shadow: none; }
+}
+/* ...and going: torn, then gone */
+@keyframes cv-swap-out {
+  0%   { opacity: 1; translate: 0 0; clip-path: inset(0); text-shadow: -2px 0 rgba(255, 61, 139, 0.7), 2px 0 rgba(42, 195, 222, 0.7); }
+  20%  { opacity: 1; translate: 7px 0; clip-path: inset(0 0 40% 0); text-shadow: -5px 0 rgba(255, 61, 139, 0.85), 5px 0 rgba(42, 195, 222, 0.85); }
+  40%  { opacity: 0.6; translate: -9px 0; clip-path: inset(45% 0 10% 0); text-shadow: 5px 0 rgba(255, 61, 139, 0.85), -5px 0 rgba(42, 195, 222, 0.85); }
+  60%  { opacity: 0.8; translate: 4px 0; clip-path: inset(20% 0 60% 0); text-shadow: -3px 0 rgba(255, 61, 139, 0.8), 3px 0 rgba(42, 195, 222, 0.8); }
+  80%  { opacity: 0.3; translate: -3px 0; clip-path: inset(70% 0 5% 0); text-shadow: 2px 0 rgba(255, 61, 139, 0.7), -2px 0 rgba(42, 195, 222, 0.7); }
+  100% { opacity: 0; translate: 0 0; clip-path: inset(0); text-shadow: none; }
 }
 
 @keyframes cv-load {
