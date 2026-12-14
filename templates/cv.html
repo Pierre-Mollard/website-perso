@@ -53,7 +53,6 @@
   {# in the night look, the "camera" of the 3D scene: the sections are
      placed in it by cv.js; in the plain look, it changes nothing #}
   <div class="cv-camera">
-  {% if cv.draft | default(false) %}<p class="badge badge-draft cv-draft">{{ t.projects.draft }}</p>{% endif %}
 
   {# each .cv-section is one panel of the night look #}
   <section class="cv-section cv-intro">

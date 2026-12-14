@@ -1068,7 +1068,7 @@ export class CityRenderer {
     gl.uniform1f(cu.uDecode, 1 / this.encode);
     gl.uniform1f(cu.uTime, t);
     gl.uniform1f(cu.uGlitch, glitch);
-    gl.uniform1f(cu.uDesaturate, 0.45 * reading);   // at most: 45 % toward grey
+    gl.uniform1f(cu.uDesaturate, 0.8 * reading);    // at most: 80 % toward grey
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }

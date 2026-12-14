@@ -11,3 +11,11 @@
 "/others/" = "/#projects"
 "/others/braille-snake/" = "/braille-snake/"
 "/others/terminal-anim/" = "/terminal-anim/"
+
+# Written as they are: one page only, no /fr/ copy (addresses of no
+# language). Keep this table last: every key after it belongs to it.
+[as_written]
+# never a page: the old Astro site's script that turned links French held
+# the string "/en/", which Google tried as an address (Search Console: 404,
+# crawled 2026-10-23); old links or bookmarks land on the home page
+"/en/" = "/"

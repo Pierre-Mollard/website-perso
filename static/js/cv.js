@@ -802,12 +802,21 @@ function setStyle(panel, name, value) {
 let exposure = 0, exposureTarget = 0;
 let placesChanged = true;   // the panels' resting places changed since their shadows were drawn
 let finale = 0;   // how much the credits are on
-// Reading: the camera at rest at a panel. The city behind loses some of its
-// colour (renderer.js render's `reading`) so the panel stands out; it fades
-// out slowly when the camera stops there, and back in quickly when it moves
+// Reading: the mouse over a panel (its text). The city behind loses some
+// of its colour (renderer.js render's `reading`) so the panel stands out;
+// it fades to grey (most of its colour gone, renderer.js) over a second
+// or so, and the colour comes back a little quicker when the mouse leaves
+// it. (Not on a phone: its sheet covers the city anyway.)
 let reading = 0;
-const READ_FADE_IN = 0.8;    // s, time constant of the fade to grey
-const READ_FADE_OUT = 0.2;   // s, ... and of the colour coming back
+const READ_FADE_IN = 0.45;   // s, time constant of the fade to grey
+const READ_FADE_OUT = 0.25;  // s, ... and of the colour coming back
+let overPanel = false;       // the mouse over a panel (a real one, not a phone's twin)
+for (const type of ['pointerover', 'pointermove']) {
+  window.addEventListener(type, (event) => {
+    if (event.pointerType === 'mouse') overPanel = !!event.target.closest?.('.cv-camera .cv-section');
+  }, { passive: true });
+}
+document.addEventListener('mouseleave', () => { overPanel = false; });
 let nextGlitch = 0;
 const startTime = performance.now() / 1000;
 const clock = () => performance.now() / 1000 - startTime;
@@ -876,11 +885,10 @@ function frame(now) {
   finale = reduceMotion ? atEnd : Math.max(0, Math.min(1, finale + (atEnd ? dt / 1.5 : -dt / 0.3)));
   renderer.setFinale(finale);
 
-  // reading: at rest, on a place that has a panel (not between two, not the credits)
-  const place = view.path[Math.round(progress)];
-  const atPanel = resting && Math.abs(progress - Math.round(progress)) < 0.01 && place && place.panel != null;
-  if (reduceMotion) reading = atPanel ? 1 : 0;
-  else reading += ((atPanel ? 1 : 0) - reading) * (1 - Math.exp(-dt / (atPanel ? READ_FADE_IN : READ_FADE_OUT)));
+  // reading: the mouse over a panel, in the street (not a phone's sheet)
+  const onText = overPanel && !view.compact && root.classList.contains('cv-3d');
+  if (reduceMotion) reading = onText ? 1 : 0;
+  else reading += ((onText ? 1 : 0) - reading) * (1 - Math.exp(-dt / (onText ? READ_FADE_IN : READ_FADE_OUT)));
 
   const cam = cameraPose(progress, t);
   renderer.setCamera(cam.matrix, FOV);

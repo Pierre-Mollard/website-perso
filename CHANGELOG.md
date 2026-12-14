@@ -154,7 +154,12 @@ its section below becomes the notes of the GitHub release (see README.md).
   On a phone, a panel's sheet takes over from its twin in the street with
   a short glitch instead of a fade (torn slices over the twin, a jolt,
   colours split, a scan line sweeping down), and tears away the same way
-  when the camera moves on. Pressed again, the
+  when the camera moves on. With the mouse over a panel, the city behind
+  it fades to almost grey over a second or so, so the text stands out,
+  and gets its colour back when the mouse leaves (not on a phone, whose
+  sheet covers the city). The "draft" badge is gone from the CV. On the
+  side projects' rooftop, Claude (the Claude Code mascot) stands on a sun
+  lounger in sunglasses, a glowing cocktail on a table beside it. Pressed again, the
   power comes back the same way, each light stuttering on. The
   projects' streets are an alley of screens, the jobs' are thick with
   their keyword signs. A panel the camera leaves fades by its nearest
@@ -177,6 +182,10 @@ its section below becomes the notes of the GitHub release (see README.md).
   out comments and indentation (`rjsmin`, `rcssmin`, and the same for the
   shaders' GLSL), the sources in `static/` keep them. About 40% less to
   download: the CV page goes from 165 KB to 117 KB.
+- `/en/` sends the visitor to the home page (`content/redirects.toml`, a
+  new `[as_written]` table: one page, no `/fr/` copy). It was never a page,
+  but Google tried it (the old site's script held the string) and Search
+  Console listed it as a 404.
 
 ## [2.0.4] - 2026-12-09
 

@@ -658,7 +658,13 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects, 
                      structured=structured)
             )
         for old, new in redirects.items():
+            if old == "as_written":
+                continue
             pages.append(Page(old, lang, "redirect.html", new, {"target": new}))
+    # (redirects.toml [as_written]: once, in the default language, its path
+    # as it is, no language prefix)
+    for old, new in redirects.get("as_written", {}).items():
+        pages.append(Page(old, default, "redirect.html", new, {"target": new}))
     return pages
 
 

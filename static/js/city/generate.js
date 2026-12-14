@@ -162,6 +162,7 @@ const SHOPS = ['NOODLES', 'SOLDER', 'PCB', 'RAM', 'CHIPS', 'LEDs', 'REPAIR', 'BA
 const GLASS_COOL = [0.45, 0.75, 0.9];
 const GLASS_PALE = [0.6, 0.78, 0.9];
 const WARM = [1, 0.78, 0.5];
+const CLAUDE = linearColor('#d97757');   // Claude's orange (claudeOnHoliday)
 
 // Heights for flying lanes and things across a street, not where the
 // panels of the way hang in it (with room round them): `levels` picks
@@ -2462,6 +2463,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const [mx, mz] = street.axis === 'z' ? [street.c + F.sideW * front * 0.5, (d0 + d1) / 2] : [(d0 + d1) / 2, street.c + F.sideW * front * 0.5];
     lights.push({ pos: [mx, deckY + 260, mz], color: WARM, power: 1.4e5, range: 1500, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
 
+    // the side projects' deck (no job's: no radome): Claude on holiday
+    if (!st.ticker) claudeOnHoliday(edge, put, F, deckY, on);
+
     // the radome (a job's: LMDC's radars): on the roof by the deck that has
     // room for it, nearest a little ahead of the panel and into the
     // building; else on the deck
@@ -2476,6 +2480,60 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       const far = F.along(DECK_TO - 400);
       radome(street.axis === 'z' ? street.c + F.sideW * (front - 330) : far, deckY, street.axis === 'z' ? far : street.c + F.sideW * (front - 330));
     }
+  }
+
+  // Claude on holiday, on the side projects' sky deck: the mascot of
+  // Claude Code (an orange block, four stubby legs, two stubby arms),
+  // standing on a sun lounger in black sunglasses, a cocktail glowing on a
+  // side table, a lamp in front of them. In blocks, like the rest of the
+  // city: the lounger's back in steps. Where the camera
+  // at that panel sees it: right of the panel, by the deck's street rail
+  // (lat: from the street's middle toward the wall; k: ahead of the stop;
+  // y: above the deck). The lounger along the street, Claude facing the camera. On the
+  // deck's room (taken by the deck), no random number drawn: the rest of
+  // the city stays the same.
+  function claudeOnHoliday(edge, put, F, deckY, on) {
+    const at = (lat0, lat1, k0, k1, y0, y1) => edge(lat0, lat1, F.along(k0), F.along(k1), deckY + y0, deckY + y1);
+    const L0 = 120, L1 = 240;          // the lounger across the deck (its street side, by the rail; its wall side)
+    const K0 = 1600, K1 = 1930;        // along: its feet end (the camera's side), its head end
+    const teak = [0.22, 0.1, 0.04], white = [0.75, 0.74, 0.7], teal = [0.04, 0.42, 0.48];
+    // the lounger: four legs, a teak frame, a striped cushion, its back in
+    // five steps rising to its head end
+    for (const l of [[L0 + 8, L0 + 20], [L1 - 20, L1 - 8]]) for (const k of [[K0 + 10, K0 + 22], [K1 - 22, K1 - 10]]) put(at(...l, ...k, 0, 36), KIND.SOLID, 0, ...teak, 0.3);
+    put(at(L0, L1, K0, K1, 36, 46), KIND.SOLID, 0, ...teak, 0.4);
+    for (let k = K0, n = 0; k < K1 - 110; k += 30, n++) put(at(L0 + 6, L1 - 6, k, Math.min(k + 30, K1 - 110), 46, 58), KIND.SOLID, 0, ...(n % 2 ? teal : white), 0.2);
+    for (let j = 0; j < 5; j++) put(at(L0 + 6, L1 - 6, K1 - 110 + 22 * j, K1 - 88 + 22 * j, 46, 82 + 24 * j), KIND.SOLID, 0, ...(j % 2 ? teal : white), 0.2);
+    // Claude, as its mascot is: a block of orange, a stubby arm each side,
+    // four short legs, standing on the lounger's seat, its face to the
+    // camera; in black sunglasses, a glint on one
+    const c0 = L0 + 10, c1 = L1 - 10;                       // its width across
+    const f0 = (K0 + K1 - 110) / 2 - 30, f1 = f0 + 60;      // its depth along (f0: its face)
+    for (const l of [[c0 + 6, c0 + 22], [c0 + 30, c0 + 46], [c1 - 46, c1 - 30], [c1 - 22, c1 - 6]]) put(at(...l, f0 + 15, f1 - 15, 58, 82), KIND.SOLID, 0, ...CLAUDE, 0.15);
+    put(at(c0, c1, f0, f1, 82, 182), KIND.SOLID, 0, ...CLAUDE, 0.15);
+    put(at(c0 - 20, c0, f0 + 15, f1 - 15, 112, 136), KIND.SOLID, 0, ...CLAUDE, 0.15);
+    put(at(c1, c1 + 20, f0 + 15, f1 - 15, 112, 136), KIND.SOLID, 0, ...CLAUDE, 0.15);
+    for (const l of [[c0 + 10, c0 + 44], [c1 - 44, c1 - 10]]) put(at(...l, f0 - 6, f0, 140, 160), KIND.SOLID, 0, 0.01, 0.01, 0.012, 0.9);
+    put(at(c0 + 44, c1 - 44, f0 - 5, f0, 152, 157), KIND.SOLID, 0, 0.01, 0.01, 0.012, 0.9);
+    put(at(c0 + 14, c0 + 20, f0 - 8, f0 - 6, 153, 158), KIND.GLOW, on, 1, 1, 1, 3);
+    // the side table by the lounger (on the wall's side), a cocktail on it: a
+    // glass, its drink glowing orange, a straw, a slice of lemon, a little
+    // umbrella
+    const t0 = L1 + 40, t1 = L1 + 110, tk0 = K1 - 175, tk1 = K1 - 105;
+    put(at((t0 + t1) / 2 - 6, (t0 + t1) / 2 + 6, (tk0 + tk1) / 2 - 6, (tk0 + tk1) / 2 + 6, 0, 80), KIND.SOLID, 0, ...white, 0.4);
+    put(at(t0 + 20, t1 - 20, tk0 + 20, tk1 - 20, 0, 4), KIND.SOLID, 0, ...white, 0.4);
+    put(at(t0, t1, tk0, tk1, 80, 88), KIND.SOLID, 0, ...teak, 0.5);
+    const gl = (t0 + t1) / 2, gk = (tk0 + tk1) / 2;
+    const g = at(gl - 12, gl + 12, gk - 12, gk + 12, 88, 150);
+    glassBox((g.x0 + g.x1) / 2, g.y0, (g.z0 + g.z1) / 2, g.x1 - g.x0, g.y1 - g.y0, g.z1 - g.z0, GLASS_COOL, 0.18, 1000, 0, 0.05);
+    put(at(gl - 9, gl + 9, gk - 9, gk + 9, 90, 132), KIND.GLOW, on, 1, 0.45, 0.08, 1.4);
+    put(at(gl + 4, gl + 7, gk - 2, gk + 1, 110, 178), KIND.SOLID, 0, 0.9, 0.2, 0.45, 0.3);       // the straw
+    put(at(gl - 16, gl - 10, gk - 9, gk + 9, 136, 152), KIND.SOLID, 0, 0.95, 0.85, 0.15, 0.3);   // the lemon
+    put(at(gl - 3, gl - 1, gk + 2, gk + 4, 132, 190), KIND.SOLID, 0, ...white, 0.3);             // the umbrella: its stick...
+    put(at(gl - 22, gl + 18, gk - 17, gk + 23, 190, 196), KIND.SOLID, 0, 0.95, 0.3, 0.55, 0.3);  // ...and its top
+    // a warm lamp in front of them, a little up (the camera sees them at
+    // night, Claude's face lit)
+    const m = at(L0, L1, K1 - 330, K1 - 330, 300, 300);
+    if (!quiet) lights.push({ pos: [(m.x0 + m.x1) / 2, m.y0, (m.z0 + m.z1) / 2], color: WARM, power: 1.6e5, range: 900, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
   }
 
   // A radome on a roof (x, y its base, z): a drum, a dome of white panels in

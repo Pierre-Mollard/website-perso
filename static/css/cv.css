@@ -71,7 +71,6 @@
 .cv ::selection { background: var(--ink); color: var(--paper); }
 .cv a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 0.2em; }
 .cv a:hover { text-decoration-color: currentColor; color: inherit; }
-.cv-draft { position: absolute; top: 1rem; right: 1rem; margin: 0; }
 
 /* the head: photo, name, role, the ways to reach me */
 .cv-head { display: flex; gap: 1.75rem; align-items: center; }
@@ -394,7 +393,7 @@
     transition: max-height 0.9s ease, margin 0.9s ease, padding 0.9s ease, border-width 0.9s ease, opacity 0.4s ease;
   }
   /* what is not in a panel fades */
-  .cv-night .cv-draft, .cv-night .site-footer { opacity: 0; transition: opacity 0.8s ease; }
+  .cv-night .site-footer { opacity: 0; transition: opacity 0.8s ease; }
   /* selected text: the site's own selection (theme.css, orange), not the
      paper's ink inverted (light on light in the night); no glow round it */
   .cv-night .cv ::selection { background: var(--selection-bg); color: var(--selection-text); text-shadow: none; }
@@ -486,7 +485,6 @@
     height: 100%;
     transform-style: preserve-3d;
   }
-  .cv-3d .cv-draft { display: none; }
   /* a project's own panel: hidden on paper, in the street like the others */
   .cv-3d .cv-proj[hidden] { display: block; }
   .cv-3d .cv-section {
@@ -1114,7 +1112,7 @@
   .cv-quick .cv { transition-duration: 0.5s; }
   /* a link to a scene (#cv-skills...): the visitor came for it, the paper
      goes in 0.6 s (cv.js goNight, until the lift-off) */
-  .cv-swift :is(.cv, .cv-photo, .cv-scene, .cv-section, .cv-aside, .cv-draft, .site-footer) { transition-duration: 0.6s; }
+  .cv-swift :is(.cv, .cv-photo, .cv-scene, .cv-section, .cv-aside, .site-footer) { transition-duration: 0.6s; }
 
   @media (prefers-reduced-motion: no-preference) {
     /* now and then the name glitches (once every 9 s), in white and grey
@@ -1217,7 +1215,7 @@
 /* always the plain CV, on white, without the site around it */
 @media print {
   @page { margin: 14mm; }
-  .site-header, .site-footer, .cv-scene, .cv-scroll, .cv-controls, .cv-draft, .cv-hangers { display: none !important; }
+  .site-header, .site-footer, .cv-scene, .cv-scroll, .cv-controls, .cv-hangers { display: none !important; }
   body { background: #fff; }
   main { max-width: none; padding: 0; }
   .cv {
