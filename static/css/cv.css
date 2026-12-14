@@ -1101,6 +1101,9 @@
   .cv-leaving .cv-scene { opacity: 0; transition-duration: 0.45s; }
   /* back to plain: quicker than the way in */
   .cv-quick .cv { transition-duration: 0.5s; }
+  /* a link to a scene (#cv-skills...): the visitor came for it, the paper
+     goes in 0.6 s (cv.js goNight, until the lift-off) */
+  .cv-swift :is(.cv, .cv-photo, .cv-scene, .cv-section, .cv-aside, .cv-draft, .site-footer) { transition-duration: 0.6s; }
 
   @media (prefers-reduced-motion: no-preference) {
     /* now and then the name glitches (once every 9 s), in white and grey

@@ -586,7 +586,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // little. It must not jump (the city and the panels with it): it starts
 // from where it was and glides there, CAM_SHIFT s, while the panels fly.
 const CAM_SHIFT = 1.6;
-let camShift = null;   // { lat, y, start }: what it still has to go
+let camShift = null;   // { lat, y, start, duration }: what it still has to go
 
 // the camera's pose for a place along its path (p: 1.5, half way from
 // the second place to the third), with the mouse's sway
@@ -624,7 +624,7 @@ function cameraPose(p, t) {
   let y = lerp(a.cam.y, b.cam.y, smoothstep(a.riseFrom ?? 0, 1, f));
   // just after the lift-off: from where it was, gliding to its place
   if (camShift) {
-    const k = smoothstep(0, 1, (t - camShift.start) / CAM_SHIFT);
+    const k = smoothstep(0, 1, (t - camShift.start) / camShift.duration);
     if (k >= 1) camShift = null;
     else { lat += camShift.lat * (1 - k); y += camShift.y * (1 - k); }
   }
@@ -720,7 +720,7 @@ function fromRail(rail, s, o) {
 // and last moments eased). On the way it keeps an offset from the rail,
 // which goes from where it started to where it ends: it rises early from
 // below the page, and keeps within the street's width.
-function makeFlight(i, from, start) {
+function makeFlight(i, from, start, shortest = FLIGHT_MIN) {
   const st = view.stops[i];
   const rail = view.rails[st.road];
   const still = pose(st.x, st.y, st.z, st.yaw, st.pitch);
@@ -729,7 +729,7 @@ function makeFlight(i, from, start) {
   const s1 = st.s + st.distance;
   const o0 = toRail(rail, s0, [from.x, from.y, from.z]);
   const o1 = toRail(rail, s1, [top[12], top[13], top[14]]);
-  const duration = Math.min(FLIGHT_MAX, Math.max(FLIGHT_MIN, 0.6 + Math.abs(s1 - s0) / SPEED));
+  const duration = Math.min(FLIGHT_MAX, Math.max(shortest, 0.6 + Math.abs(s1 - s0) / SPEED));
   return {
     rail, start, duration, s0, s1, o0, o1, w: st.w, arc: ARCS[i % ARCS.length] * (i < ARCS.length ? 1 : 0.5),
     yaw0: from.yaw - rail.road.at(s0).yaw, yaw1: st.yaw - rail.road.at(s1).yaw,
@@ -841,7 +841,8 @@ function frame(now) {
   const work = performance.now();
 
   // the camera glides after the scroll (glide) and the mouse
-  const target = view.step ? Math.min(view.path.length - 1, window.scrollY / view.step) : 0;
+  // (only in the street: before, the scroll is the paper's)
+  const target = !root.classList.contains('cv-3d') ? progress : view.step ? Math.min(view.path.length - 1, window.scrollY / view.step) : 0;
   glide(target, dt);
   // on a detour: back on the main road's path where they are the same
   // place again, once the camera is there and the scroll at rest
@@ -1139,8 +1140,7 @@ function clip(panel, i, p, cam) {
 
 // which panel is in front, between the ‹ › buttons: "2 / 6" on the main
 // road, "Experience 3/9" on a detour (cv-detour: the ↩ button shows).
-// On a detour entered from its list (openPanel), the address follows the
-// panel: #cv-exp-3 (the browser's back then goes back to the list).
+// The address follows the scene (address): #cv-skills, #cv-exp-3...
 let shown = '';
 function showWhere() {
   if (!root.classList.contains('cv-3d')) return;
@@ -1165,7 +1165,6 @@ function showWhere() {
     // (the chapter's name: not shown on a narrow screen's bar, cv.css,
     // still read out; shown on a phone's sheet)
     where.replaceChildren(label(panels[d.chapter].dataset.name), `${d.panels.indexOf(i) + 1}/${d.panels.length}`);
-    if (Number.isInteger(history.state?.cvPanel)) history.replaceState({ cvPanel: i }, '', `#${panels[i].id}`);
   } else {
     const m = i >= 0 ? route.main.indexOf(i) : route.main.length - 1;
     // (a phone's sheet: on the main road just its name, "Skills", the
@@ -1174,7 +1173,60 @@ function showWhere() {
     if (view.compact) where.textContent = i >= 0 ? sectionName(panels[i]) || document.querySelector('.cv-name')?.textContent || '' : '';
     else where.textContent = `${m + 1} / ${route.main.length}`;
   }
+  address(i);
 }
+
+// ---- the scenes' addresses
+// Each scene has its own address, so it can be linked to, and a reload
+// comes back to it: a panel's id (#cv-skills, #cv-exp-3, #cv-p-maxicom),
+// #cv-end for the credits, none for the intro (the CV's own address).
+// The address is replaced as the camera goes, not added to the browser's
+// history: its back button still leaves the page (or, on a detour entered
+// from its list, goes back to the list: openPanel).
+const END = '#cv-end';
+// the scene an address names: a panel's index, -1 the credits, null none
+function sceneOf(hash) {
+  if (hash === END) return -1;
+  const i = hash.length > 1 ? panels.findIndex((panel) => panel.id && `#${panel.id}` === hash) : -1;
+  return i > 0 ? i : null;   // (0, the intro: no address of its own)
+}
+// the address of the scene at panel i (-1: the credits), now
+function address(i) {
+  const hash = i < 0 ? END : i > 0 && panels[i].id ? `#${panels[i].id}` : '';
+  if (hash === location.hash) return;
+  // (on a detour entered from its list, its step in the history keeps saying so)
+  const state = Number.isInteger(history.state?.cvPanel) && i >= 0 && detourOf(i) ? { cvPanel: i } : history.state;
+  history.replaceState(state, '', location.pathname + location.search + hash);
+}
+// the camera to a scene (sceneOf)
+function flyToScene(scene) {
+  if (scene === -1) { pending = null; goMain(view.paths[0].places.length - 1); } else flyToPanel(scene ?? 0);
+}
+// Where the camera starts (goNight): at the scene the address names, if
+// any (a link to it, or the page reloaded there), not at the intro: no
+// flight down the whole street first. Sets the path (activeKey: the
+// scene's detour, if it is on one), lays the panels out (layout);
+// returns its place on it. Its lights
+// are on from the start (renderer.powerOn: they power on in a wave from
+// the intro, generate.js waveDelay, LIGHT_SPEED 7000 units a second):
+// the wave goes on from there.
+function startScene() {
+  const scene = sceneOf(location.hash);
+  const d = scene > 0 ? detourOf(scene) : null;
+  activeKey = d ? `detour${d.road}` : 'main';
+  layout();
+  if (scene === null) return { at: 0, lead: 0, named: false };
+  const at = scene < 0 ? view.path.length - 1 : view.active.spans.get(scene)[0];
+  const lead = Math.min(4.5, Math.max(0, view.path[at].s - route.stops[0].s - 800) / 7000);
+  return { at, lead, named: true };
+}
+let start0 = { at: 0, lead: 0, named: false };   // (startScene, at the night's start)
+// Started at a scene the address names: quicker. The paper goes in
+// SWIFT_PAPER s, not 1.7 (cv.css cv-swift); the panel in front of the
+// camera lands in SWIFT_FLIGHT s at least (it is near: its flight is
+// short), and the camera settles as quickly (camShift).
+const SWIFT_PAPER = 0.6;
+const SWIFT_FLIGHT = 0.8;
 
 // a section's name: a chapter's (data-name), or its heading's words
 // ("Skills", without its number); the intro has none
@@ -1211,19 +1263,19 @@ async function goNight() {
     return;
   }
   if (look !== 'night') return;   // plain chosen meanwhile
-  activeKey = 'main';
-  layout();
-  progress = 0;
+  start0 = startScene();   // (and the layout)
+  progress = start0.at;
   speed = 0;
   finale = 0;
   const instant = reduceMotion;
-  renderer.setCamera(cameraPose(0, clock()).matrix, FOV);
+  renderer.setCamera(cameraPose(progress, clock()).matrix, FOV);
   start();
 
   // 1. the paper fades, the city appears behind it; the sections turn into
   // panels where they are (cv.css), their side panels tuck away (from
   // their height to none: set, then 0 at the next frame)
   root.classList.remove('cv-quick');
+  root.classList.toggle('cv-swift', start0.named);
   root.classList.add('cv-night');
   exposureTarget = 0.55;
   // the quality is not judged while the page changes (its frames are slow)
@@ -1237,7 +1289,7 @@ async function goNight() {
     });
   }
   // 2. the panels lift off the page, as they are there (and the city lights up as they fly)
-  later(instant ? 0 : 1700, liftOff);
+  later(instant ? 0 : start0.named ? SWIFT_PAPER * 1000 : 1700, liftOff);
   // 3. the glitches, the first one a few seconds later
   later(instant ? 0 : 7000, () => {
     nextGlitch = clock() + 3;
@@ -1257,7 +1309,8 @@ async function liftOff() {
   await Promise.all(changing.map((a) => a.finished.catch(() => {})));
   if (look !== 'night' || root.classList.contains('cv-3d')) return;
   const t = clock();
-  const before = view.path[0].cam;   // where the camera is (the layout of the page)
+  const { at, lead, named } = start0;   // the place the camera is at (startScene)
+  const before = view.path[at].cam;  // where the camera is (the layout of the page)
   const rects = panels.map((panel) => panel.getBoundingClientRect());
   // their text keeps its width (content-box: the width of the text); one
   // not on the page (a project's own panel: hidden on paper) is as wide
@@ -1267,7 +1320,7 @@ async function liftOff() {
     panel.style.width = rects[i].height ? widths[i] : widths[detourOf(i)?.chapter ?? 0];
     panel.classList.add('is-open');
   });
-  root.classList.remove('cv-tuck');
+  root.classList.remove('cv-tuck', 'cv-swift');
   document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
   root.classList.add('cv-3d');
   wheelSteps(true);
@@ -1275,26 +1328,26 @@ async function liftOff() {
   // must not put back one it kept when its back button is used (popstate)
   history.scrollRestoration = 'manual';
   window.scrollTo({ top: 0, behavior: 'instant' });
-  progress = 0;
+  progress = at;
   layout();
+  if (at) window.scrollTo({ top: at * view.step, behavior: 'instant' });
   // the camera stays where it was, for now (camShift)
-  const after = view.path[0].cam;
-  camShift = reduceMotion ? null : { lat: before.lat - after.lat, y: before.y - after.y, start: t };
-  const cam = cameraPose(0, t);
-  // (one not on the page: in its place at once, out of sight down its detour)
-  flights = panels.map((_, i) => (reduceMotion || !rects[i].height ? null : makeFlight(i, pagePose(rects[i], cam), t + i * 0.12)));
+  const after = view.path[at].cam;
+  camShift = reduceMotion ? null : { lat: before.lat - after.lat, y: before.y - after.y, start: t, duration: named ? SWIFT_FLIGHT : CAM_SHIFT };
+  const cam = cameraPose(at, t);
+  // (one not on the page: in its place at once, out of sight down its
+  // detour; they leave one after the other, the camera's first)
+  const first = view.path[at].panel ?? panels.length - 1;
+  flights = panels.map((_, i) => (reduceMotion || !rects[i].height ? null : makeFlight(i, pagePose(rects[i], cam), t + Math.abs(i - first) * 0.12, named && i === first ? SWIFT_FLIGHT : FLIGHT_MIN)));
   shown = '';
   // the city's lights power on now, in a wave along the way, as the panels
   // fly by (generate.js powerDelay): they seem to switch it on
-  renderer.powerOn(t);
+  // (started at a scene further on: from there, lit already)
+  renderer.powerOn(t - lead);
   // in place now, before the browser draws: no jump
   placePanels(cam, t);
   showWhere();
   exposureTarget = 1;
-  // an address naming a panel (#cv-exp-3: a link to it, or the page
-  // reloaded there): the camera goes there once the panels have landed
-  const named = panels.findIndex((panel) => panel.id && `#${panel.id}` === location.hash);
-  if (named > 0) later(reduceMotion ? 0 : 2400, () => flyToPanel(named));
 }
 
 function goPlain() {
@@ -1305,7 +1358,7 @@ function goPlain() {
   if (!root.classList.contains('cv-3d')) {
     // the sections never left the page: just bring the paper back
     root.classList.add('cv-quick');
-    root.classList.remove('cv-night', 'cv-glitch', 'cv-tuck');
+    root.classList.remove('cv-night', 'cv-glitch', 'cv-tuck', 'cv-swift');
     document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
     return;
   }
@@ -1313,7 +1366,8 @@ function goPlain() {
   root.classList.add('cv-leaving');
   pending = null;
   mainNext = null;
-  if (Number.isInteger(history.state?.cvPanel)) history.replaceState(null, '', location.pathname + location.search);
+  // (the plain CV opens at its top: the address no longer names a scene)
+  history.replaceState(Number.isInteger(history.state?.cvPanel) ? null : history.state, '', location.pathname + location.search);
   later(reduceMotion ? 0 : 420, () => {
     root.classList.add('cv-quick');
     root.classList.remove('cv-3d', 'cv-night', 'cv-glitch', 'cv-leaving', 'cv-at-end', 'cv-detour');
@@ -1547,7 +1601,11 @@ function backToList() {
 window.addEventListener('popstate', (event) => {
   if (!root.classList.contains('cv-3d') || !view) return;
   const i = event.state?.cvPanel;
-  if (Number.isInteger(i)) flyToPanel(i);
+  if (Number.isInteger(i)) { flyToPanel(i); return; }
+  // (an address typed, or a step back to the list: its address)
+  const scene = sceneOf(location.hash);
+  if (scene !== null) flyToScene(scene);
+  else if (location.hash === '' && view.active.main) flyToScene(0);
   else backToList();
 });
 // (where the browser has no scrollend event, Safari before 26.2: when no
@@ -1719,8 +1777,10 @@ if (!('WebGL2RenderingContext' in window)) {
   if (!reduceMotion && !slowNet && remembered() !== 'plain') {
     look = 'night';  // the button offers "Plain version" from the start
     const opened = performance.now();
+    // (an address naming a scene: as soon as ready, the visitor came for it)
+    const soonest = sceneOf(location.hash) === null ? 2200 : 0;
     afterLoad().then(prepare).then(
-      () => { if (look === 'night') later(Math.max(0, 2200 - (performance.now() - opened)), goNight); },
+      () => { if (look === 'night') later(Math.max(0, soonest - (performance.now() - opened)), goNight); },
       () => goNight(),   // it says why, and hides the button
     );
   } else {

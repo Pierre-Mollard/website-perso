@@ -28,8 +28,13 @@ its section below becomes the notes of the GitHub release (see README.md).
   next entry (after the last, the next chapter); scrolling goes on from
   one to the next and, past the last, back onto the main street at the
   next panel; "Back to the list" (in the side box, the ↩ button, Esc,
-  the browser's back) flies back to the list, and the address follows
-  the panel (`#cv-exp-3`; a link to it opens the night there). Each list
+  the browser's back) flies back to the list. The address follows every
+  scene, the main street's too (`#cv-skills`, `#cv-exp-3`, `#cv-end` for
+  the credits, none for the intro), without adding steps to the browser's
+  history; a link to one, or a reload there, opens the night right at
+  that scene (no flight down the street first, its lights already on,
+  the paper fading in 0.6 s and its panel landing in 0.8 s).
+  Each list
   has its "In numbers" box (roles, companies, technologies; projects,
   technologies); in the night look, the jobs' box adds where they were,
   as a metro line (a station per place, newest at the top, the current
