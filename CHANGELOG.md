@@ -131,6 +131,18 @@ its section below becomes the notes of the GitHub release (see README.md).
   own pixel animation (the serial console for maxicom, the LED strip,
   the snake, a turning cube for the mobile apps, highlighted code
   scrolling for tree-sitter-ptuscript) captioned with its name. The
+  screens' animations are drawn in whole LEDs, as a real LED matrix
+  shows them: lines one LED thick and joined at every screen size
+  (oscilloscope, heart monitor, radar, cube, steam, frames), shapes on
+  the LED grid (microcontroller pins, spectrum bars, sale blocks, the
+  multicore die), tickers sliding a whole LED at a time with letters
+  that keep their shape; the snake plays a real game on its grid (a
+  step a tick, quarter turns only, to each apple in turn, growing as it
+  eats, never running into itself, game over and a new game); the heart
+  monitor is rewritten by a sweep, as on a real one. Ahead of the
+  intro, in view from it, a giant screen across the fronts of two
+  buildings flicks through every ad, a burst of white noise between
+  two (the signs it would cover move up over it). The
   projects' streets are an alley of screens, the jobs' are thick with
   their keyword signs. A panel the camera leaves fades by its nearest
   edge (its side box too), so passing close by it never fills the screen.

@@ -133,8 +133,17 @@ const CLOUDS = 7500;   // the clouds' height (shaders.js SKY_FS)
 // the screen by the CV's first panel that flicks through them all
 // (shaders.js: program SURF, right after the ads)
 const SURF = SCREEN_CAPTIONS.length;
-const SURF_WIDTH = 700;    // a big one (dressFace: high up)
+const SURF_WIDTH = 550;    // a big one (dressFace: high up)
 const SURF_AHEAD = 4500;   // at most this far ahead of the first panel
+// ... and in view from about where the camera looks at that panel
+// (cv.js: at its height, about SURF_EYE behind it, looking down a little,
+// LOOK_DOWN): its middle at most SURF_UP up or down from the view's
+// middle (the view's edge: 25 degrees), SURF_SIDE to the side
+const SURF_EYE = 2000;
+// ... and made big: up to SURF_BIG wide, SURF_TALL high, across the
+// fronts of the buildings there (enlargeSurf)
+const SURF_BIG = 1700, SURF_TALL = 950;
+const SURF_UP = 0.3, SURF_SIDE = 0.6;   // radians
 
 // past the CV's last stop: the street's city for this long, then a
 // plainer city for EXTRA more, into the haze; out to FAR_X on both sides
@@ -1624,8 +1633,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // The big screen the visitor sees first, past the CV's first panel: it
   // flicks through every ad (shaders.js surfing), no caption. Of the big
   // ones ahead of that panel on its street (within SURF_AHEAD), the
-  // nearest to it; chosen once the city is made (finishing, below)
-  const surfCandidates = [];   // { offset of its box, x, z }
+  // nearest to it that the camera sees there (SURF_EYE); chosen once the
+  // city is made (finishing, below)
+  const surfCandidates = [];   // { offset of its box, x, y (its middle), z }
   const first = route.stops[route.main[0]];
   const isFirstView = (x, z) => z < first.z && z > first.z - SURF_AHEAD && Math.abs(x - first.x) < 2 * FRONT;
   function mixedAd(x, z, r) {
@@ -1668,7 +1678,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       const st = power(z, x);
       const offset = box(KIND.SCREEN, x, y, z, sx, height, sz, st, ...tint, program);
       if (offset >= 0) words.push({ offset, word: { text: caption, vertical: false } });
-      if (offset >= 0 && own < 0 && width >= SURF_WIDTH && isFirstView(x, z)) surfCandidates.push({ offset, x, z });
+      if (offset >= 0 && own < 0 && width >= SURF_WIDTH && isFirstView(x, z)) surfCandidates.push({ offset, x, y: y + height / 2, z });
       const [fx, fz] = onFace(face, along, 4), [fsx, fsz] = sizeOn(face, 20, width + 60);
       box(KIND.SOLID, fx, y - 30, fz, fsx, height + 60, fsz, 0, 0.03, 0.03, 0.035, 0.3);
       const [lx, lz] = onFace(face, along, 300);
@@ -2994,11 +3004,84 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // ------------------------------------------------------------ finishing
 
   // the screen that flicks through the ads (surfCandidates): its program,
-  // and no caption
-  const surf = surfCandidates.sort((a, b) => Math.hypot(a.x - first.x, a.z - first.z) - Math.hypot(b.x - first.x, b.z - first.z))[0];
+  // and no caption. The nearest seen from the camera at the first panel
+  // (if none is, the nearest)
+  const seen = (c) => {
+    const ahead = first.z + SURF_EYE - c.z;
+    return Math.abs(Math.atan2(c.y - first.y, ahead) + 0.07) < SURF_UP && Math.abs(Math.atan2(c.x - first.x, ahead)) < SURF_SIDE;
+  };
+  const nearFirst = (a, b) => Math.hypot(a.x - first.x, a.z - first.z) - Math.hypot(b.x - first.x, b.z - first.z);
+  const surf = surfCandidates.filter(seen).sort(nearFirst)[0] ?? surfCandidates.sort(nearFirst)[0];
   if (surf) {
     data[surf.offset + 11] = SURF;
     words.splice(words.findIndex((w) => w.offset === surf.offset), 1);
+    enlargeSurf(surf.offset);
+  }
+
+  // The screen that flicks through the ads, made big (SURF_BIG wide,
+  // SURF_TALL high): from its near end, it grows ahead along its front,
+  // across the buildings there, as far as a front high enough to hang it
+  // on goes (an alley up to SURF_ALLEY wide bridged). What hangs in front
+  // of it goes, but for a flat sign, which moves up over it if a front is
+  // there for it and nothing in its way. Its light, one for its new size.
+  // (After all is made, nothing random drawn: the rest of the city stays
+  // the same.)
+  function enlargeSurf(o) {
+    const SURF_ALLEY = 200, STEP = 25;
+    const frame = o + FLOATS;   // (screenOn: its frame, right after it)
+    // (only on a front along the main street, thin across x)
+    if (data[o + 4] > data[o + 6] || data[frame + 3] !== KIND.SOLID || Math.abs(data[frame + 2] - data[o + 2]) > 1) return;
+    const x = data[o];
+    const out = Math.sign(x - data[frame]);                 // toward the street
+    const wallX = data[frame] - out * data[frame + 4] / 2;  // the front, behind its frame
+    const y0 = data[o + 1] - 100, y1 = y0 + SURF_TALL;
+    const near = data[o + 2] + data[o + 6] / 2 * Math.sign(first.z - data[o + 2]);
+    const ahead = -Math.sign(first.z - data[o + 2]) || -1;  // along the street, away from the first panel
+    // is there a front at z up to `high`: the blocks on this front, stacked from the ground
+    const onWall = footprints.filter((f) => Math.abs((out < 0 ? f.x0 : f.x1) - wallX) < 40);
+    const frontUpTo = (zz) => {
+      let h = 0;
+      for (const f of onWall.filter((b) => b.z0 <= zz && b.z1 >= zz).sort((a, b) => a.y0 - b.y0)) if (f.y0 <= h + 1) h = Math.max(h, f.top);
+      return h;
+    };
+    let far = near, gap = 0;
+    for (let zz = near; Math.abs(zz - near) <= SURF_BIG; zz += ahead * STEP) {
+      if (frontUpTo(zz) >= y1 + 60) { far = zz; gap = 0; } else if ((gap += STEP) > SURF_ALLEY) break;
+    }
+    const width = Math.abs(far - near);
+    if (width < data[o + 6] + 300) return;   // (no room to grow: as it is)
+    const zc = (near + far) / 2;
+    // a box in front of it: across x between the front and SURF_REACH out
+    const box6 = (p) => [data[p] - data[p + 4] / 2, data[p] + data[p + 4] / 2, data[p + 1], data[p + 1] + data[p + 5], data[p + 2] - data[p + 6] / 2, data[p + 2] + data[p + 6] / 2];
+    const lo = Math.min(wallX, wallX + out * 450), hi = Math.max(wallX, wallX + out * 450);
+    const hits = (b, ya, yb, za, zb) => b[0] < hi && b[1] > lo && b[2] < yb && b[3] > ya && b[4] < zb && b[5] > za;
+    const z0 = Math.min(near, far) - 30, z1 = Math.max(near, far) + 30;
+    const gone = (p) => { data[p + 1] = -1e4; data[p + 4] = data[p + 5] = data[p + 6] = 0; };
+    const others = [];
+    for (let p = 0; p < data.length; p += FLOATS) {
+      const k = data[p + 3];
+      if (p === o || p === frame || k === KIND.BUILDING || k === KIND.GROUND || k === KIND.MOVER) continue;
+      others.push(p);
+    }
+    const lifts = [];
+    for (const p of others) {
+      if (!hits(box6(p), y0 - 30, y1 + 5, z0, z1)) continue;   // (a blade just over it stays)
+      if (data[p + 3] === KIND.SIGN && data[p + 4] < data[p + 6]) lifts.push(p); else gone(p);
+    }
+    for (const p of lifts) {
+      const b = box6(p), ny = y1 + 120, nh = data[p + 5];
+      const wall = [b[4], data[p + 2], b[5]].every((zz) => frontUpTo(zz) >= ny + nh + 60);
+      const free = others.every((q) => q === p || lifts.includes(q) || !hits(box6(q), ny - 20, ny + nh + 20, b[4] - 20, b[5] + 20));
+      if (wall && free) data[p + 1] = ny; else gone(p);
+    }
+    // the lights of what was there (not the big signs'), out; its own
+    for (let i = lights.length - 1; i >= 0; i--) {
+      const l = lights[i];
+      if (l.hero < 0 && Math.abs(l.pos[0] - (wallX + out * 300)) < 120 && l.pos[1] > y0 - 400 && l.pos[1] < y1 + 400 && l.pos[2] > z0 - 200 && l.pos[2] < z1 + 200) lights.splice(i, 1);
+    }
+    lights.push({ pos: [wallX + out * 300, (y0 + y1) / 2, zc], color: [data[o + 8], data[o + 9], data[o + 10]], power: 5e5 * width / 1000, range: 4200, dir: [out, -0.3, 0], cone: -0.1, state: data[o + 7], hero: -1 });
+    data[o + 1] = y0; data[o + 2] = zc; data[o + 5] = SURF_TALL; data[o + 6] = width;
+    data[frame + 1] = y0 - 30; data[frame + 2] = zc; data[frame + 5] = SURF_TALL + 60; data[frame + 6] = width + 60;
   }
 
   // where each word is in the atlas (the picture is painted where there is

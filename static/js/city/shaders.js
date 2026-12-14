@@ -637,29 +637,37 @@ float textAt(vec2 px, float scroll, float seed) {
 // (squares of colour) in their slots. Every few seconds the tasks move
 // round the cores; now and then a core fails (red, blinking) and its
 // tasks go to the others' free slots: a dynamic reconfiguration.
-vec3 multicore(vec2 uv, float t, float seed) {
+vec3 multicore(vec2 px, vec2 res, float t, float seed) {
   vec3 c = vec3(0.02, 0.035, 0.06);                       // the silicon
-  // the pads round the edge
-  vec2 e = min(uv, 1.0 - uv);
-  float ring = step(0.03, min(e.x, e.y)) * step(min(e.x, e.y), 0.07);
-  float pads = step(0.5, fract((uv.x + uv.y) * 22.0)) * ring;
-  c += vec3(0.85, 0.65, 0.25) * pads * 0.8;
-  // the cores: 2 x 2 between 0.12 and 0.88
-  vec2 q = (uv - 0.12) / 0.76;
-  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return c;
-  vec2 cell = floor(q * 2.0), f = fract(q * 2.0);
+  // (in LEDs) the pads round the edge: a ring 1 LED in, 2 wide (1 on a
+  // small die), in diagonal dashes
+  float e = min(min(px.x, px.y), min(res.x - 1.0 - px.x, res.y - 1.0 - px.y));   // LEDs from the edge
+  float ringW = res.y >= 30.0 ? 2.0 : 1.0;
+  c += vec3(0.85, 0.65, 0.25) * step(1.0, e) * step(e, ringW) * step(mod(px.x + px.y, 4.0), 1.5) * 0.8;
+  // the cores: 2 x 2 boxes of whole LEDs (cs each), a dark LED between
+  // them, centred inside the pads with 2 LEDs to spare
+  float margin = ringW + 3.0;
+  vec2 inner = res - 2.0 * margin;
+  vec2 cs = max(vec2(3.0), floor((inner - 1.0) / 2.0));
+  vec2 q = px - margin - floor((inner - (2.0 * cs + 1.0)) / 2.0);
+  vec2 cell = floor(q / (cs + 1.0));
+  vec2 f = q - cell * (cs + 1.0);                         // the LED in its core
+  if (q.x < 0.0 || q.y < 0.0 || cell.x > 1.5 || cell.y > 1.5 || f.x > cs.x - 0.5 || f.y > cs.y - 0.5) return c;
   float core = cell.x + 2.0 * cell.y;
   float cycle = floor(t / 9.0 + seed);
   float failed = floor(hash11(cycle * 1.37) * 4.0);
   float failing = step(4.5, mod(t + seed * 9.0, 9.0));    // the second half of each cycle
   bool down = failing > 0.5 && abs(core - failed) < 0.5;
-  float edge = step(min(min(f.x, f.y), min(1.0 - f.x, 1.0 - f.y)), 0.04);
+  float edge = float(f.x < 0.5 || f.y < 0.5 || f.x > cs.x - 1.5 || f.y > cs.y - 1.5);   // its outline, an LED wide
   vec3 outline = down ? vec3(1.0, 0.15, 0.1) * step(0.5, fract(t * 2.0)) : vec3(0.2, 0.85, 1.0);
   c += outline * edge * 0.9;
-  // its 3 x 3 slots; 8 tasks, each in a core and a slot
-  vec2 slot = floor((f - 0.1) / 0.8 * 3.0);
-  vec2 sf = fract((f - 0.1) / 0.8 * 3.0);
-  if (f.x < 0.1 || f.x > 0.9 || f.y < 0.1 || f.y > 0.9) return c;
+  // its 3 x 3 slots (ss LEDs each, 2 in from the outline), a task
+  // filling one but its last row and column (a dark LED between two);
+  // 8 tasks, each in a core and a slot
+  float ss = max(2.0, floor((min(cs.x, cs.y) - 4.0) / 3.0));
+  vec2 g = f - floor((cs - 3.0 * ss) / 2.0);
+  vec2 slot = floor(g / ss), sf = g - slot * ss;
+  if (g.x < 0.0 || g.y < 0.0 || slot.x > 2.5 || slot.y > 2.5) return c;
   float s = slot.x + 3.0 * slot.y;
   float shift = floor(t / 3.0 + seed);
   for (int i = 0; i < 8; i++) {
@@ -669,23 +677,109 @@ vec3 multicore(vec2 uv, float t, float seed) {
     // its core failed: to the next one, in a slot the others leave free
     if (failing > 0.5 && abs(at - failed) < 0.5) { at = mod(at + 1.0 + mod(fi, 3.0), 4.0); if (abs(at - failed) < 0.5) at = mod(at + 1.0, 4.0); sl = mod(sl + 4.0, 9.0); }
     if (abs(at - core) < 0.5 && abs(sl - s) < 0.5) {
-      float inside = step(0.15, min(min(sf.x, sf.y), min(1.0 - sf.x, 1.0 - sf.y)));
+      float inside = float(sf.x < ss - 1.5 && sf.y < ss - 1.5);
       c = mix(c, hue(fi / 8.0) * 1.2, inside);
     }
   }
   return c;
 }
 
-// one ad: uv 0..1 over its picture, res its size in pixels, t the time
+// The ads are drawn in LEDs (px: the LED, whole numbers; res: how many),
+// as a real LED matrix shows them: lines at least one LED thick and
+// joined, things moving a whole LED at a time.
+
+// A curve on the LEDs, as an oscilloscope draws it: in each column, lit
+// from the lowest to the highest the curve goes across that column (lo,
+// hi: in rows), so a steep part, a jump, stays one joined line.
+float onCurve(float row, float lo, float hi) {
+  return step(floor(lo), row) * step(row, floor(hi));
+}
+
+// a heart's trace over one beat (phase 0..1), 0..1 high: the P wave, the
+// QRS spike, the T wave
+float ecg(float p) {
+  float g1 = (p - 0.12) / 0.035, q = (p - 0.27) / 0.012, r = (p - 0.3) / 0.012, s2 = (p - 0.33) / 0.012, g2 = (p - 0.55) / 0.05;
+  return 0.3 + 0.08 * exp(-g1 * g1) - 0.06 * exp(-q * q) + 0.62 * exp(-r * r) - 0.14 * exp(-s2 * s2) + 0.13 * exp(-g2 * g2);
+}
+
+// Snake, on a grid of cells (gsize of them, a wall round),
+// one step a tick, 8 a second, as the game: its head goes to the apple,
+// across then up or down (each turn a quarter turn: it never turns back
+// on itself), eats it and grows by 2 (its tail waits 2 ticks), up to
+// 4 m long. Each apple is at least m cells from the head across and up
+// or down: each straight run of its way is m long at least, so a loop
+// back to its own body is 4 m long at least, longer than it: it never
+// runs into itself (m: 4, less on a small screen). A game
+// lasts SNAKE_PLAY ticks, its body then blinks (game over), and a new
+// game starts, its apples elsewhere. The way is worked out from the
+// game's start, apple after apple (each one where a hash says), so any
+// tick of it is known at once. Returns the body (1: its head, brighter)
+// and whether the apple is here.
+const float SNAKE_TPS = 8.0;     // ticks a second
+const float SNAKE_PLAY = 264.0;  // ticks of a game (33 s)
+const float SNAKE_GAME = 288.0;  // ... and of the game over after it (3 s)
+// one axis of the next apple: m cells or more from the head, on the side
+// a hash says if there is room there (either way, the other side has)
+float snakeAim(float from, float roomLow, float roomHigh, float h, float side, float m) {
+  bool high = side > 0.5 ? roomHigh >= m : roomLow < m;
+  float off = m + floor(h * ((high ? roomHigh : roomLow) - m + 1.0));
+  return from + (high ? off : -off);
+}
+vec2 snake(vec2 cell, vec2 gsize, float t, float seed) {
+  float tick = floor(t * SNAKE_TPS);
+  float game = floor(tick / SNAKE_GAME);
+  float n = min(tick - game * SNAKE_GAME, SNAKE_PLAY - 1.0);
+  float gs = fract(seed * 0.173) * 61.0 + mod(game, 97.0) * 7.31;
+  vec2 lo = vec2(1.0), hi = gsize - 2.0;           // inside the wall
+  vec2 from = floor((lo + hi) * 0.5);              // it starts in the middle
+  float m = clamp(floor((min(hi.x - lo.x, hi.y - lo.y) + 1.0) / 2.0), 1.0, 4.0);
+  float start = 0.0;                               // the tick it leaves from
+  float age = cell == from ? n : 1e9;              // ticks since the head was here
+  float grown = 0.0;
+  vec2 apple = vec2(-9.0);
+  for (int i = 0; i < 32; i++) {
+    float fi = float(i);
+    vec2 to = vec2(snakeAim(from.x, from.x - lo.x, hi.x - from.x, hash11(gs + fi * 1.73), hash11(gs + fi * 3.37 + 9.0), m),
+                   snakeAim(from.y, from.y - lo.y, hi.y - from.y, hash11(gs + fi * 2.91 + 5.0), hash11(gs + fi * 4.13 + 2.0), m));
+    vec2 d = to - from, ad = abs(d);
+    // this cell on its way there: along from's row, then along to's column
+    float sx = (cell.x - from.x) * sign(d.x), sy = (cell.y - from.y) * sign(d.y);
+    float k = -1.0;
+    if (cell.y == from.y && sx >= 1.0 && sx <= ad.x) k = start + sx;
+    else if (cell.x == to.x && sy >= 1.0 && sy <= ad.y) k = start + ad.x + sy;
+    if (k >= 0.0 && k <= n) age = min(age, n - k);
+    float eat = start + ad.x + ad.y;
+    if (n < eat) { apple = to; break; }
+    grown += min(2.0, n - eat);
+    from = to;
+    start = eat;
+  }
+  float len = min(4.0 + grown, 4.0 * m);
+  float body = age < len ? (age < 0.5 ? 1.5 : 1.0 - 0.45 * age / len) : 0.0;
+  if (tick - game * SNAKE_GAME >= SNAKE_PLAY) { body *= step(0.5, fract(t * 3.0)); apple = vec2(-9.0); }
+  return vec2(body, apple == cell ? 1.0 : 0.0);
+}
+
+// one ad: uv 0..1 over its picture (the middle of an LED), res its size
+// in LEDs, t the time
 vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
   vec2 px = floor(uv * res);
   vec3 c = vec3(0.0);
   if (program < 0.5) {
-    // an oscilloscope: a trace running over a grid
-    vec2 g = fract(uv * vec2(8.0, 4.0));
-    float grid = (step(g.x, 8.0 / res.x) + step(g.y, 4.0 / res.y)) * 0.15;
-    float wave = 0.5 + 0.26 * sin(uv.x * 17.0 - t * 4.0) * (0.6 + 0.4 * sin(t * 0.7)) + 0.1 * sign(sin(uv.x * 5.0 - t * 2.0));
-    c = vec3(0.25, 1.0, 0.55) * (grid + step(abs(uv.y - wave) * res.y, 1.2));
+    // an oscilloscope: a trace sliding over a grid, a whole LED at a time,
+    // a sine with a square wave on it; its height swells and ebbs, in steps
+    vec2 div = max(vec2(4.0, 3.0), floor(res / vec2(8.0, 4.0)));
+    float grid = (step(mod(px.x, div.x), 0.5) + step(mod(px.y, div.y), 0.5)) * 0.15;
+    float shift = floor(t * res.x * 0.2);
+    float amp = 0.6 + 0.4 * sin(floor(t * 10.0) * 0.07);
+    float lo = 1e9, hi = -1e9;
+    for (int k = 0; k <= 4; k++) {
+      float x = (px.x + shift + float(k) * 0.25) / res.x;
+      float y = (0.5 + 0.26 * sin(x * 17.0) * amp + 0.1 * sign(sin(x * 5.0 + 1.0))) * res.y;
+      lo = min(lo, y);
+      hi = max(hi, y);
+    }
+    c = vec3(0.25, 1.0, 0.55) * (grid + onCurve(px.y, lo, hi));
   } else if (program < 1.5) {
     // a serial console: lines of text scrolling up, a few errors in red
     float scroll = floor(t * 3.0);
@@ -702,51 +796,67 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     c = hue(fract(i / res.x * 4.5 - t * 0.35)) * strip1 * 1.4
       + vec3(1.0) * strip2 * step(0.6, fract(i * 0.08 - t * 1.2)) * 0.9;
   } else if (program < 3.5) {
-    // snake
-    vec2 gsize = floor(res / 2.0);
-    vec2 cell = floor(px / 2.0);
-    // its body: where its head was over the last moments, one cell apart
-    float now = floor(t * 10.0) / 10.0;
-    float body = 0.0;
-    for (int k = 0; k < 28; k++) {
-      float tk = now - float(k) * 0.06;
-      vec2 pos = floor((0.5 + 0.4 * vec2(sin(tk * 0.9 + seed), sin(tk * 1.4 + seed * 0.3))) * gsize);
-      if (pos == cell) body = max(body, 1.0 - float(k) / 40.0);
-    }
-    float a = floor(t * 0.25);
-    vec2 apple = floor(vec2(hash11(a + seed), hash11(a + seed + 3.0)) * (gsize - 2.0)) + 1.0;
+    // snake (above), on cells of 2 x 2 LEDs (1 on a small screen: room to play)
+    float size = res.y >= 16.0 ? 2.0 : 1.0;
+    vec2 gsize = floor(res / size);
+    vec2 cell = floor(px / size);
+    vec2 game = snake(cell, gsize, t, seed);
     float border = float(cell.x < 0.5 || cell.y < 0.5 || cell.x > gsize.x - 1.5 || cell.y > gsize.y - 1.5) * 0.35;
-    c = vec3(0.35, 1.0, 0.45) * max(body, border) + vec3(1.0, 0.2, 0.25) * float(apple == cell);
+    c = vec3(0.35, 1.0, 0.45) * max(game.x, border) + vec3(1.0, 0.2, 0.25) * game.y;
   } else if (program < 4.5) {
     // flashing firmware: a line of text, a progress bar, then a green blink
+    // (in LEDs: the bar's middle row, hb; the frame one LED
+    // round it, a dark LED between)
     float k = fract(t * 0.11);
-    float inBar = step(abs(uv.y - 0.38), 0.07) * step(0.06, uv.x);
-    float bar = inBar * step(uv.x, 0.06 + 0.88 * min(k / 0.9, 1.0));
-    float frame = step(abs(uv.y - 0.38), 0.1) * (1.0 - step(abs(uv.y - 0.38), 0.08)) * step(0.04, uv.x) * step(uv.x, 0.96);
-    float txt = textAt(px, floor(t * 2.0), seed) * step(abs(uv.y - 0.72), 0.07) * step(0.05, uv.x) * step(uv.x, 0.75);
+    float mid = floor(res.y * 0.38), hb = floor(res.y * 0.06);   // (hb: half its height)
+    float x0 = max(1.0, floor(res.x * 0.05)), x1 = res.x - 1.0 - x0;
+    float dy = abs(px.y - mid);
+    float inBar = step(dy, hb) * step(x0 + 2.0, px.x) * step(px.x, x1 - 2.0);
+    float bar = inBar * step(px.x, x0 + 1.0 + floor((x1 - x0 - 3.0) * min(k / 0.9, 1.0)));
+    float frame = min(1.0, step(abs(dy - hb - 2.0), 0.5) * step(x0, px.x) * step(px.x, x1)
+                         + step(dy, hb + 2.0) * (step(abs(px.x - x0), 0.5) + step(abs(px.x - x1), 0.5)));
+    // a line of text above it: one row of letters, whole
+    float row = floor(res.y * 0.72 / 6.0);
+    float txt = textAt(px, floor(t * 2.0), seed) * step(row * 6.0, px.y) * step(px.y, row * 6.0 + 5.0) * step(mid + hb + 3.0, row * 6.0)
+              * step(row * 6.0 + 5.0, res.y - 1.0) * step(x0, px.x) * step(px.x, res.x * 0.75);
     c = vec3(0.3, 0.85, 1.0) * (bar + frame) + vec3(0.85) * txt;
     if (k > 0.9) c = vec3(0.3, 1.0, 0.5) * (inBar + frame) * step(0.5, fract(t * 3.0));
   } else if (program < 5.5) {
     // a logic analyzer: 4 channels of bits sliding by
-    float ch = floor(uv.y * 4.0);
-    float y = fract(uv.y * 4.0) * res.y / 4.0;  // pixels within the channel
-    float slot = floor((px.x + floor(t * 30.0)) / 4.0);
+    // (each channel h rows high; its low and high rows; a bit 4 LEDs long)
+    float h = max(2.0, floor(res.y / 4.0));
+    float ch = floor(px.y / h);
+    float y = px.y - ch * h;                    // the row within the channel
+    float lo = floor(h * 0.2), hi = h - 1.0 - floor(h * 0.2);
+    float shift = floor(t * 30.0);
+    float slot = floor((px.x + shift) / 4.0);
     float level = step(0.5, hash11(slot + ch * 91.0 + seed));
     float before = step(0.5, hash11(slot - 1.0 + ch * 91.0 + seed));
-    float yLevel = mix(res.y * 0.06, res.y * 0.18, level);
-    float trace = step(abs(y - yLevel), 0.6);
-    float edge = step(mod(px.x + floor(t * 30.0), 4.0), 0.5) * abs(level - before) * step(res.y * 0.06, y) * step(y, res.y * 0.18);
-    c = (hue(ch * 0.23 + 0.05) * 0.7 + 0.3) * max(trace, edge);
+    float trace = step(abs(y - mix(lo, hi, level)), 0.5);
+    float edge = step(mod(px.x + shift, 4.0), 0.5) * abs(level - before) * step(lo, y) * step(y, hi);
+    c = (hue(ch * 0.23 + 0.05) * 0.7 + 0.3) * max(trace, edge) * step(ch, 3.5);
   } else if (program < 6.5) {
     // a microcontroller: its pins lighting one after the other
-    vec2 q = (px + 0.5 - res * 0.5) / res.y;
-    float body = step(max(abs(q.x), abs(q.y)), 0.24);
-    float pinI = 0.0, pin = 0.0;
-    if (abs(q.y) > 0.25 && abs(q.y) < 0.34 && abs(q.x) < 0.21) { pin = step(fract(q.x * 14.0), 0.5); pinI = floor(q.x * 14.0) + (q.y > 0.0 ? 40.0 : 0.0); }
-    if (abs(q.x) > 0.25 && abs(q.x) < 0.34 && abs(q.y) < 0.21) { pin = step(fract(q.y * 14.0), 0.5); pinI = floor(q.y * 14.0) + (q.x > 0.0 ? 80.0 : 120.0); }
-    float lit = step(0.6, fract(pinI * 0.137 + t * 0.6));
-    float dot1 = step(length(q - vec2(-0.16, 0.16)), 0.025);
-    c = vec3(0.12) * body + vec3(0.9) * dot1 * body + mix(vec3(0.35), vec3(1.0, 0.75, 0.3), lit) * pin;
+    // (in LEDs: its body 2B square; on each side, from one LED in, a pin
+    // every other LED, L long; the pins numbered round it, the lit ones
+    // going round)
+    float B = max(2.0, floor(res.y * 0.22));
+    vec2 d = px - floor(res / 2.0);              // -B .. B-1 on the body
+    float body = step(-B, d.x) * step(d.x, B - 1.0) * step(-B, d.y) * step(d.y, B - 1.0);
+    float L = max(1.0, floor(B * 0.45));
+    float m = B - 1.0;                           // pins a side
+    float idx = -1.0;
+    vec2 j = (d + B - 1.0) / 2.0;                // a pin's number along a side
+    bool alongX = d.x >= -B + 1.0 && d.x <= B - 2.0 && mod(d.x + B - 1.0, 2.0) < 0.5;
+    bool alongY = d.y >= -B + 1.0 && d.y <= B - 2.0 && mod(d.y + B - 1.0, 2.0) < 0.5;
+    if (alongX && d.y < -B + 0.5 && d.y >= -B - L) idx = j.x;                     // bottom, left to right
+    else if (alongY && d.x > B - 1.5 && d.x <= B - 1.0 + L) idx = m + j.y;        // right, upward
+    else if (alongX && d.y > B - 1.5 && d.y <= B - 1.0 + L) idx = 3.0 * m - 1.0 - j.x;   // top, right to left
+    else if (alongY && d.x < -B + 0.5 && d.x >= -B - L) idx = 4.0 * m - 1.0 - j.y;  // left, downward
+    float pin = idx >= 0.0 ? 1.0 : 0.0;
+    float lit = step(mod(floor(t * 10.0) - idx, 4.0 * m), 2.5);
+    float dot1 = B >= 3.0 && d.x == -B + 1.0 && d.y == B - 2.0 ? 1.0 : 0.0;   // pin 1's mark
+    c = vec3(0.12) * body + vec3(0.9) * dot1 + mix(vec3(0.35), vec3(1.0, 0.75, 0.3), lit) * pin;
   } else if (program < 7.5) {
     // a hex dump: columns of bytes scrolling, one highlighted
     float scroll = floor(t * 1.5);
@@ -758,24 +868,35 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     c = mix(vec3(0.55, 0.85, 1.0), vec3(1.0, 0.45, 0.7), hot) * on * (hot > 0.5 ? 1.6 : 1.0);
   } else if (program < 8.5) {
     // a spectrum: bars bouncing to some music, their peaks falling slowly
-    float bars = max(6.0, floor(res.x / 3.0));
-    float b = floor(uv.x * bars);
-    float inBar = step(fract(uv.x * bars), 0.75);
+    // (a bar 2 LEDs wide, a dark one between; its level and its peak in rows)
+    float b = floor(px.x / 3.0);
+    float inBar = step(mod(px.x, 3.0), 1.5);
     float level = 0.15 + 0.75 * pow(hash11(b * 7.3 + floor(t * 8.0) + seed), 1.5) * (0.6 + 0.4 * sin(b * 0.5 - t * 3.0));
     float peak = 0.2 + 0.75 * hash11(b * 7.3 + floor(t * 2.0) + seed);
-    c = hue(0.55 - uv.y * 0.55) * inBar * (step(uv.y, level) + step(abs(uv.y - max(level, peak)), 1.0 / res.y) * 1.5);
+    float top = floor(level * res.y);
+    float peakRow = min(res.y - 1.0, floor(max(level, peak) * res.y));
+    c = hue(0.55 - uv.y * 0.55) * inBar * (step(px.y, top - 1.0) + step(abs(px.y - peakRow), 0.5) * 1.5);
   } else if (program < 9.5) {
     // a radar: a sweep going round, blips lighting up as it passes
-    vec2 q = (uv - 0.5) * vec2(res.x / res.y, 1.0) * 2.2;
-    float r = length(q);
-    float a = atan(q.y, q.x);
+    // (in LEDs, from its middle LED: R its radius; its rings LEDs whose
+    // middle is within half an LED of the circle; the axes the middle
+    // row and column; a blip now and then in the middle of a 3 x 3 block)
+    vec2 d = px - floor(res / 2.0);
+    float R = max(3.0, floor(min(res.x, res.y) * 0.46));
+    float r = length(d);
+    float inside = step(r, R + 0.5);
+    float a = atan(d.y, d.x);
     float sweep = fract((a + t * 1.6) / 6.2832);
-    float trail = pow(sweep, 6.0) * step(r, 1.0);
-    float rings = step(abs(fract(r * 3.0) - 0.5), 0.5 * 3.0 * 2.2 / res.y) * step(r, 1.0) * 0.35;
-    float axes = (step(abs(q.x), 1.1 / res.y) + step(abs(q.y), 1.1 / res.y)) * step(r, 1.0) * 0.3;
-    vec2 cell = floor(q * 4.0);
-    float blip = step(0.9, hash21(cell + seed)) * step(length(fract(q * 4.0) - 0.5), 0.25) * pow(sweep, 2.0) * step(r, 1.0);
-    c = vec3(0.3, 1.0, 0.5) * (trail * 0.6 + rings + axes + blip * 1.8);
+    float trail = pow(sweep, 6.0) * inside;
+    float rings = 0.0;
+    for (int k = 1; k <= 3; k++) {
+      float rk = floor(R * float(k) / 3.0 + 0.5);
+      if (rk >= 3.0) rings = max(rings, step(abs(r - rk), 0.5));
+    }
+    float axes = (step(abs(d.x), 0.5) + step(abs(d.y), 0.5)) * inside * 0.3;
+    vec2 block = floor((d + 1.0) / 3.0);
+    float blip = step(0.9, hash21(block + seed)) * float(d == block * 3.0) * pow(sweep, 2.0) * step(r, R - 0.5) * step(1.5, r);
+    c = vec3(0.3, 1.0, 0.5) * (trail * 0.6 + rings * 0.35 * inside + axes + blip * 1.8);
   } else if (program < 10.5) {
     // falling digits: columns of hex dropping, a bright head on each
     float colI = floor(px.x / 4.0);
@@ -797,21 +918,25 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     // noodles: a bowl, chopsticks, steam rising and swaying
     vec2 q = (uv - vec2(0.5, 0.0)) * vec2(res.x / res.y, 1.0);
     float bowl = step(length(q - vec2(0.0, 0.42)), 0.3) * step(q.y, 0.42) * step(0.14, q.y);
-    float rim = step(abs(q.y - 0.42), 0.02) * step(abs(q.x), 0.32);
-    float sticks = step(abs(q.y - 0.55 - (q.x - 0.05) * 0.9), 0.012) * step(-0.05, q.x) * step(q.x, 0.38);
-    sticks += step(abs(q.y - 0.5 - (q.x - 0.05) * 0.7), 0.012) * step(-0.05, q.x) * step(q.x, 0.38);
+    // (lines an LED thick: their widths in LEDs, 1 / res.y)
+    float led = 1.0 / res.y;
+    float rim = step(abs(px.y - floor(0.42 * res.y)), 0.5) * step(abs(q.x), 0.32);
+    float sticks = step(abs(q.y - 0.55 - (q.x - 0.05) * 0.9), 0.75 * led) * step(-0.05, q.x) * step(q.x, 0.38);
+    sticks += step(abs(q.y - 0.5 - (q.x - 0.05) * 0.7), 0.75 * led) * step(-0.05, q.x) * step(q.x, 0.38);
     float steam = 0.0;
     for (int k = -1; k <= 1; k++) {
       float sx = float(k) * 0.1 + 0.04 * sin(q.y * 14.0 - t * 2.5 + float(k) * 2.0);
-      steam += step(abs(q.x - sx), 0.012) * step(0.47, q.y) * step(q.y, 0.85) * step(0.4, fract(q.y * 6.0 - t));
+      steam += step(abs(q.x - sx), 0.75 * led) * step(0.47, q.y) * step(q.y, 0.85) * step(0.4, fract(q.y * 6.0 - floor(t * 8.0) / 8.0));
     }
     c = vec3(1.0, 0.35, 0.25) * bowl + vec3(1.0, 0.85, 0.5) * (rim + sticks) + vec3(0.8) * steam;
   } else if (program < 13.5) {
     // a sale: a price in big blocks, the background flashing
     float flash = step(0.5, fract(t * 1.2));
-    vec2 q = floor(uv * vec2(9.0, 5.0));
+    // (9 x 5 blocks of whole LEDs, centred; the frame its outer LEDs)
+    vec2 bs = max(vec2(1.0), floor(res / vec2(9.0, 5.0)));
+    vec2 q = floor((px - floor((res - bs * vec2(9.0, 5.0)) / 2.0)) / bs);
     float block = step(0.45, hash21(q + floor(t * 0.4) + seed)) * step(1.0, q.y) * step(q.y, 3.0) * step(1.0, q.x) * step(q.x, 7.0);
-    float frame = step(min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)), 1.5 / res.y);
+    float frame = float(px.x < 0.5 || px.y < 0.5 || px.x > res.x - 1.5 || px.y > res.y - 1.5);
     c = mix(vec3(1.0, 0.85, 0.2), vec3(1.0, 0.2, 0.45), flash) * (block * 1.3 + frame) + vec3(0.25, 0.04, 0.1) * flash;
   } else if (program < 14.5) {
     // a turning cube, in lines
@@ -831,18 +956,29 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
       vec2 a2 = a3.xy / (2.5 - a3.z) * 2.2, b2 = b3.xy / (2.5 - b3.z) * 2.2;
       vec2 pa = q - a2, ba = b2 - a2;
       float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-      lines = max(lines, step(length(pa - ba * h), 2.6 * 1.6 / res.y));
+      lines = max(lines, step(length(pa - ba * h), 2.6 * 0.72 / res.y));   // (0.72 LED: thin, still joined)
     }
     c = hue(fract(t * 0.07 + 0.5)) * lines * 1.4;
   } else if (program < 15.5) {
-    // a heart monitor: a trace running, its beats, the rate in blocks
-    float x = fract(uv.x - t * 0.35);
-    float beat = fract(x * 3.0);
-    float wave = 0.45 + 0.35 * exp(-pow((beat - 0.3) * 40.0, 2.0)) - 0.12 * exp(-pow((beat - 0.36) * 40.0, 2.0)) + 0.06 * exp(-pow((beat - 0.6) * 12.0, 2.0));
-    float trace = step(abs(uv.y * 0.8 - wave * 0.8), 1.4 / res.y);
-    float fade = smoothstep(0.0, 0.8, fract(uv.x - t * 0.35 + 0.02));
-    float digits = textAt(px, floor(t * 0.5), seed) * step(0.8, uv.y) * step(uv.x, 0.4);
-    c = vec3(0.3, 1.0, 0.55) * trace * (0.3 + 0.7 * fade) + vec3(1.0, 0.3, 0.35) * digits;
+    // a heart monitor, as a real one: the trace stays, a sweep rewrites it
+    // left to right, a column at a time (the whole width in 3 s), the
+    // heart at 72 a minute; just ahead of the sweep, a gap; the older the
+    // trace, the dimmer. Each column shows the heart when the sweep wrote
+    // it. The rate in letters, in the top row.
+    float row = floor(res.y / 6.0) - 1.0;        // the letters' row (if there is room)
+    float top = res.y >= 14.0 ? row * 6.0 - 1.0 : res.y;   // the trace under it
+    float cps = res.x / 3.0;                     // columns a second
+    float tick = floor(t * cps);
+    float age = mod(mod(tick, res.x) - px.x, res.x);   // columns since the sweep was here
+    float lo = 1e9, hi = -1e9;
+    for (int k = 0; k <= 8; k++) {
+      float y = (0.08 + 0.84 * ecg(fract((tick - age + float(k) * 0.125) / cps * 1.2))) * top;
+      lo = min(lo, y);
+      hi = max(hi, y);
+    }
+    float trace = onCurve(px.y, lo, hi) * step(age, res.x - 4.0) * step(px.y, top - 1.0);
+    float digits = res.y >= 14.0 ? textAt(px, floor(t * 0.5), seed) * step(row * 6.0, px.y) * step(px.y, row * 6.0 + 5.0) * step(px.x, res.x * 0.4) : 0.0;
+    c = vec3(0.3, 1.0, 0.55) * trace * (age < 0.5 ? 1.6 : 1.0 - 0.6 * age / res.x) + vec3(1.0, 0.3, 0.35) * digits;
   } else if (program < 16.5) {
     // highlighted code (a test script, tree-sitter-ptuscript): lines
     // scrolling up, indented, each word in its colour (keywords purple,
@@ -859,7 +995,7 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     if (hash11(row * 7.7 + seed) > 0.85) ink = vec3(0.4, 0.45, 0.6);
     c = ink * textAt(px, scroll, seed) * inLine * (1.0 - space) * 1.2;
   } else {
-    c = multicore(uv, t, seed);
+    c = multicore(px, res, t, seed);
   }
   return c;
 }
@@ -958,18 +1094,22 @@ const float TICK_CHARS = 130.0;        // atlas.js STRIP_CHARS
 const float TICK_CHAR = 15.6;          // a letter's width in the atlas (atlas.js STRIP_CHAR)
 const float TICK_CELL = 42.0;          // a row's height (atlas.js STRIP_H), its rows 4 apart
 const float TICK_SPEED = 4.0;          // letters a second
+const float TICK_LEDS = 6.0;           // LEDs a letter (TICK_CHAR / (TICK_CELL / TICK_ROWS) = 5.9, made whole)
 vec3 ticker(vec2 uv, float width, float t) {
   float pitch = vB.y / TICK_ROWS;
   vec2 res = vec2(max(8.0, floor(width / pitch)), TICK_ROWS);
   vec2 cell = floor(uv * res);
-  // a letter is TICK_CHAR / (TICK_CELL / TICK_ROWS) LEDs wide
-  float perChar = TICK_CHAR * TICK_ROWS / TICK_CELL;
+  // a letter is TICK_LEDS LEDs wide (whole LEDs: each letter's LEDs
+  // always read the same texels, so it keeps its shape as it slides, a
+  // whole LED at a time, as on a real ticker)
   vec2 atlasSize = vec2(textureSize(uAtlas, 0));
   float rows = floor((vD.w * atlasSize.y + 4.0) / (TICK_CELL + 4.0) + 0.5);
   float total = rows * TICK_CHARS;
-  float k = mod((cell.x + 0.5) / perChar + t * TICK_SPEED, total);
+  float led = cell.x + floor(t * TICK_SPEED * TICK_LEDS);   // the LED along the whole text
+  float k = mod(floor(led / TICK_LEDS), total);              // its letter
+  float inner = mod(led, TICK_LEDS);                         // its column in the letter
   float row = floor(k / TICK_CHARS), col = k - row * TICK_CHARS;
-  vec2 texel = vec2(4.0 + col * TICK_CHAR, row * (TICK_CELL + 4.0) + (1.0 - (cell.y + 0.5) / res.y) * TICK_CELL);
+  vec2 texel = vec2(4.0 + col * TICK_CHAR + (inner + 0.5) * TICK_CHAR / TICK_LEDS, row * (TICK_CELL + 4.0) + (1.0 - (cell.y + 0.5) / res.y) * TICK_CELL);
   float a = textureLod(uAtlas, vD.xy + texel / atlasSize, max(0.0, log2(TICK_CELL / TICK_ROWS) - 1.0)).b;
   vec3 c = vC.rgb * (step(0.35, a) + 0.04);
   // round LEDs up close, flat from afar
