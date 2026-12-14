@@ -77,168 +77,217 @@ function across(poly, u) {
 //     the region to work out, in its pixels from its top-left corner
 //     (u0, u1 across, v0, v1 down) }
 // and gives null (all seen), 'hidden' (none), or a CSS polygon() or path().
+//
+// The blocks are found through a grid on the ground (GRID units a cell,
+// each cell listing the blocks over it): only those in the cells under the
+// space between the camera and the panel are looked at, a few dozen of
+// the thousands of the city (this runs for every panel, every frame).
+// And a panel seen from where it was last time, as it was, gets the same
+// answer again without working it out (the camera at rest: most frames).
+const GRID = 2000;
+const heights = new Float64Array(8);   // (work space: a block's corners over a panel's plane)
 export function makeOcclusion(solids) {
+  let gx = Infinity, gz = Infinity, gx1 = -Infinity, gz1 = -Infinity;
+  for (const f of solids) { gx = Math.min(gx, f.x0); gz = Math.min(gz, f.z0); gx1 = Math.max(gx1, f.x1); gz1 = Math.max(gz1, f.z1); }
+  const nx = Math.max(1, Math.ceil((gx1 - gx) / GRID)), nz = Math.max(1, Math.ceil((gz1 - gz) / GRID));
+  const cellX = (x) => Math.min(nx - 1, Math.max(0, Math.floor((x - gx) / GRID)));
+  const cellZ = (z) => Math.min(nz - 1, Math.max(0, Math.floor((z - gz) / GRID)));
+  const grid = Array.from({ length: nx * nz }, () => []);
+  solids.forEach((f, i) => {
+    for (let z = cellZ(f.z0); z <= cellZ(f.z1); z++) for (let x = cellX(f.x0); x <= cellX(f.x1); x++) grid[z * nx + x].push(i);
+  });
+  // (a block over several cells is looked at once: marked with the query's number)
+  const seenAt = new Int32Array(solids.length);
+  let query = 0;
+  const found = [];
+  // the blocks whose cells meet the box lo..hi, in their order in `solids`
+  const near = (lo, hi) => {
+    query++;
+    found.length = 0;
+    for (let z = cellZ(lo[2]); z <= cellZ(hi[2]); z++) {
+      for (let x = cellX(lo[0]); x <= cellX(hi[0]); x++) {
+        for (const i of grid[z * nx + x]) if (seenAt[i] !== query) { seenAt[i] = query; found.push(i); }
+      }
+    }
+    return found.sort((a, b) => a - b);
+  };
+  const memo = new Map();   // panel index -> { key, value }: the last answer
   return function visible(camera, panel) {
-    const { origin: O, right: R, up: U, normal: N, width, index = -1, pad = 0, u0, u1, v0, v1 } = panel;
-    const C = camera;
-    let sC = dot(N, [C[0] - O[0], C[1] - O[1], C[2] - O[2]]);
-    if (Math.abs(sC) < 1) return null;
-    const flip = Math.sign(sC);
-    sC *= flip;
-    const sMax = 0.995 * sC;   // nearer the camera than that: no matter (it would spread to infinity)
-    // the region's corners in the world
-    const at = (u, v) => [0, 1, 2].map((k) => O[k] + R[k] * (u - width / 2) - U[k] * v);
-    const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1), C];
-    const lo = [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k])));
-    const hi = [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k])));
+    const key = `${camera.join()}|${panel.origin.join()}|${panel.right.join()}|${panel.up.join()}|${panel.normal.join()}|${panel.width}|${panel.pad}|${panel.u0}|${panel.u1}|${panel.v0}|${panel.v1}`;
+    const last = memo.get(panel.index);
+    if (last && last.key === key) return last.value;
+    const value = work(camera, panel);
+    memo.set(panel.index, { key, value });
+    return value;
+  };
+  function work(camera, panel) {
+  const { origin: O, right: R, up: U, normal: N, width, index = -1, pad = 0, u0, u1, v0, v1 } = panel;
+  const C = camera;
+  let sC = dot(N, [C[0] - O[0], C[1] - O[1], C[2] - O[2]]);
+  if (Math.abs(sC) < 1) return null;
+  const flip = Math.sign(sC);
+  sC *= flip;
+  const sMax = 0.995 * sC;   // nearer the camera than that: no matter (it would spread to infinity)
+  // the region's corners in the world
+  const at = (u, v) => [0, 1, 2].map((k) => O[k] + R[k] * (u - width / 2) - U[k] * v);
+  const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1), C];
+  const lo = [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k])));
+  const hi = [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k])));
 
-    const shadows = [];
-    for (const f of solids) {
-      // only blocks in the space between the camera and the region
-      if (f.x0 > hi[0] || f.x1 < lo[0] || f.y0 > hi[1] || f.top < lo[1] || f.z0 > hi[2] || f.z1 < lo[2]) continue;
-      if (f.panel !== undefined && f.panel === index) continue;
-      const P = [];
-      const s = [];
-      for (let i = 0; i < 8; i++) {
-        const p = [i & 1 ? f.x1 : f.x0, i & 2 ? f.top : f.y0, i & 4 ? f.z1 : f.z0];
-        P.push(p);
-        s.push(flip * dot(N, [p[0] - O[0], p[1] - O[1], p[2] - O[2]]));
-      }
-      if (Math.max(...s) <= 0 || Math.min(...s) >= sMax) continue;
-      // the part of the block between the panel's plane and the camera:
-      // its corners there, and where its edges cross the two limits
-      const kept = [];
-      for (let i = 0; i < 8; i++) if (s[i] >= 0 && s[i] <= sMax) kept.push(P[i]);
-      for (const [i, j] of EDGES) {
-        for (const limit of [0, sMax]) {
-          if ((s[i] - limit) * (s[j] - limit) < 0) {
-            const t = (limit - s[i]) / (s[j] - s[i]);
-            kept.push([0, 1, 2].map((k) => P[i][k] + (P[j][k] - P[i][k]) * t));
-          }
+  const shadows = [];
+  for (const n of near(lo, hi)) {
+    const f = solids[n];
+    // only blocks in the space between the camera and the region
+    if (f.x0 > hi[0] || f.x1 < lo[0] || f.y0 > hi[1] || f.top < lo[1] || f.z0 > hi[2] || f.z1 < lo[2]) continue;
+    if (f.panel !== undefined && f.panel === index) continue;
+    // (each corner's height over the panel's plane, first without making
+    // any array: most blocks stop here, wholly behind it or beyond the camera)
+    let sLo = Infinity, sHi = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const px = i & 1 ? f.x1 : f.x0, py = i & 2 ? f.top : f.y0, pz = i & 4 ? f.z1 : f.z0;
+      const h = flip * (N[0] * (px - O[0]) + N[1] * (py - O[1]) + N[2] * (pz - O[2]));
+      heights[i] = h;
+      if (h < sLo) sLo = h;
+      if (h > sHi) sHi = h;
+    }
+    if (sHi <= 0 || sLo >= sMax) continue;
+    const s = heights;
+    const P = [];
+    for (let i = 0; i < 8; i++) P.push([i & 1 ? f.x1 : f.x0, i & 2 ? f.top : f.y0, i & 4 ? f.z1 : f.z0]);
+    // the part of the block between the panel's plane and the camera:
+    // its corners there, and where its edges cross the two limits
+    const kept = [];
+    for (let i = 0; i < 8; i++) if (s[i] >= 0 && s[i] <= sMax) kept.push(P[i]);
+    for (const [i, j] of EDGES) {
+      for (const limit of [0, sMax]) {
+        if ((s[i] - limit) * (s[j] - limit) < 0) {
+          const t = (limit - s[i]) / (s[j] - s[i]);
+          kept.push([0, 1, 2].map((k) => P[i][k] + (P[j][k] - P[i][k]) * t));
         }
       }
-      // their shadows on the plane, from the camera, in the panel's pixels
-      const flat = kept.map((p) => {
-        const sp = flip * dot(N, [p[0] - O[0], p[1] - O[1], p[2] - O[2]]);
-        const k = sC / (sC - sp);
-        const x = [0, 1, 2].map((m) => C[m] + (p[m] - C[m]) * k - O[m]);
-        return [dot(R, x) + width / 2, -dot(U, x)];
-      });
-      const poly = hull(flat);
-      if (poly.length < 3) continue;
-      const us = poly.map((p) => p[0]), vs = poly.map((p) => p[1]);
-      const minU = Math.min(...us), maxU = Math.max(...us);
-      if (minU - pad > u1 || maxU + pad < u0 || Math.min(...vs) - pad > v1 || Math.max(...vs) + pad < v0) continue;
-      shadows.push({ poly, minU, maxU });
     }
-    if (!shadows.length) return null;
+    // their shadows on the plane, from the camera, in the panel's pixels
+    const flat = kept.map((p) => {
+      const sp = flip * dot(N, [p[0] - O[0], p[1] - O[1], p[2] - O[2]]);
+      const k = sC / (sC - sp);
+      const x = [0, 1, 2].map((m) => C[m] + (p[m] - C[m]) * k - O[m]);
+      return [dot(R, x) + width / 2, -dot(U, x)];
+    });
+    const poly = hull(flat);
+    if (poly.length < 3) continue;
+    const us = poly.map((p) => p[0]), vs = poly.map((p) => p[1]);
+    const minU = Math.min(...us), maxU = Math.max(...us);
+    if (minU - pad > u1 || maxU + pad < u0 || Math.min(...vs) - pad > v1 || Math.max(...vs) + pad < v0) continue;
+    shadows.push({ poly, minU, maxU });
+  }
+  if (!shadows.length) return null;
 
-    // the columns: evenly, and on both sides of each shadow's edges (sharp
-    // corners; its edges `pad` further out)
-    const xs = [];
-    for (let i = 0; i <= COLUMNS; i++) xs.push(u0 + (u1 - u0) * i / COLUMNS);
+  // the columns: evenly, and on both sides of each shadow's edges (sharp
+  // corners; its edges `pad` further out)
+  const xs = [];
+  for (let i = 0; i <= COLUMNS; i++) xs.push(u0 + (u1 - u0) * i / COLUMNS);
+  for (const sh of shadows) {
+    const a = sh.minU - pad, b = sh.maxU + pad;
+    for (const u of [a - 0.5, a + 0.5, b - 0.5, b + 0.5]) if (u > u0 && u < u1) xs.push(u);
+  }
+  xs.sort((a, b) => a - b);
+  // a column at u: hidden from the top down to a, from the bottom up to b,
+  // and its floating hidden parts in between (merged, in order)
+  const column = (u) => {
+    const spans = [];
     for (const sh of shadows) {
-      const a = sh.minU - pad, b = sh.maxU + pad;
-      for (const u of [a - 0.5, a + 0.5, b - 0.5, b + 0.5]) if (u > u0 && u < u1) xs.push(u);
+      if (u < sh.minU - pad || u > sh.maxU + pad) continue;
+      // (in the `pad` beside it: as at its edge)
+      const span = across(sh.poly, Math.min(Math.max(u, sh.minU), sh.maxU));
+      if (span) spans.push([span[0] - pad, span[1] + pad]);
     }
-    xs.sort((a, b) => a - b);
-    // a column at u: hidden from the top down to a, from the bottom up to b,
-    // and its floating hidden parts in between (merged, in order)
-    const column = (u) => {
-      const spans = [];
-      for (const sh of shadows) {
-        if (u < sh.minU - pad || u > sh.maxU + pad) continue;
-        // (in the `pad` beside it: as at its edge)
-        const span = across(sh.poly, Math.min(Math.max(u, sh.minU), sh.maxU));
-        if (span) spans.push([span[0] - pad, span[1] + pad]);
+    let a = v0, b = v1, grew = true;
+    while (grew) {
+      grew = false;
+      for (const [lo2, hi2] of spans) {
+        if (lo2 <= a + 0.5 && hi2 > a) { a = hi2; grew = true; }
+        if (hi2 >= b - 0.5 && lo2 < b) { b = lo2; grew = true; }
       }
-      let a = v0, b = v1, grew = true;
-      while (grew) {
-        grew = false;
-        for (const [lo2, hi2] of spans) {
-          if (lo2 <= a + 0.5 && hi2 > a) { a = hi2; grew = true; }
-          if (hi2 >= b - 0.5 && lo2 < b) { b = lo2; grew = true; }
-        }
-      }
-      const band = [];
-      if (a < b) {
-        const inside = spans.map(([l, h]) => [Math.max(l, a), Math.min(h, b)]).filter(([l, h]) => h > l).sort((p, q) => p[0] - q[0]);
-        for (const [l, h] of inside) {
-          const last = band[band.length - 1];
-          if (last && l <= last[1] + 0.5) last[1] = Math.max(last[1], h);
-          else band.push([l, h]);
-        }
-      }
-      return { u, a, b, band };
-    };
-    // The holes join each floating part to the same one of the next column;
-    // where two columns don't have the same parts (one floating here, there
-    // already joined to the top: a bridge's edge crossing the panel's), the
-    // strip between them would have none: more columns there, halving the
-    // gap, until it is under a pixel.
-    const alike = (p, q) => p.band.length === q.band.length && p.band.every(([l, h], j) => l < q.band[j][1] && q.band[j][0] < h);
-    let cols = xs.map(column);
-    for (let pass = 0; pass < 8; pass++) {
-      const more = [];
-      for (let k = 0; k + 1 < cols.length; k++) {
-        if (cols[k + 1].u - cols[k].u > 1 && !alike(cols[k], cols[k + 1])) more.push((cols[k].u + cols[k + 1].u) / 2);
-      }
-      if (!more.length) break;
-      cols = cols.concat(more.map(column)).sort((p, q) => p.u - q.u);
     }
-    xs.length = 0;
-    let open = 0, shut = 0, floating = 0;
-    const tops = [], bottoms = [];
-    const bands = [];   // per column: its floating hidden parts
-    for (const { u, a: a0, b: b0, band } of cols) {
-      let a = a0, b = b0;
-      xs.push(u);
-      if (band.length) floating++;
-      bands.push(band);
-      if (a >= b) { a = b = Math.min(Math.max((a + b) / 2, v0), v1); shut++; }
-      else if (a <= v0 && b >= v1 && !band.length) open++;
-      tops.push([u, Math.max(a, v0)]);
-      bottoms.push([u, Math.min(b, v1)]);
+    const band = [];
+    if (a < b) {
+      const inside = spans.map(([l, h]) => [Math.max(l, a), Math.min(h, b)]).filter(([l, h]) => h > l).sort((p, q) => p[0] - q[0]);
+      for (const [l, h] of inside) {
+        const last = band[band.length - 1];
+        if (last && l <= last[1] + 0.5) last[1] = Math.max(last[1], h);
+        else band.push([l, h]);
+      }
     }
-    if (open === xs.length) return null;
-    if (shut === xs.length) return 'hidden';
-    // (without the points in the middle of a straight edge)
-    const all = tops.concat(bottoms.reverse()).map(([u, v]) => [Math.round(u), Math.round(v)]);
-    const points = all.filter((q, i) => {
-      const a = all[(i + all.length - 1) % all.length], b = all[(i + 1) % all.length];
+    return { u, a, b, band };
+  };
+  // The holes join each floating part to the same one of the next column;
+  // where two columns don't have the same parts (one floating here, there
+  // already joined to the top: a bridge's edge crossing the panel's), the
+  // strip between them would have none: more columns there, halving the
+  // gap, until it is under a pixel.
+  const alike = (p, q) => p.band.length === q.band.length && p.band.every(([l, h], j) => l < q.band[j][1] && q.band[j][0] < h);
+  let cols = xs.map(column);
+  for (let pass = 0; pass < 8; pass++) {
+    const more = [];
+    for (let k = 0; k + 1 < cols.length; k++) {
+      if (cols[k + 1].u - cols[k].u > 1 && !alike(cols[k], cols[k + 1])) more.push((cols[k].u + cols[k + 1].u) / 2);
+    }
+    if (!more.length) break;
+    cols = cols.concat(more.map(column)).sort((p, q) => p.u - q.u);
+  }
+  xs.length = 0;
+  let open = 0, shut = 0, floating = 0;
+  const tops = [], bottoms = [];
+  const bands = [];   // per column: its floating hidden parts
+  for (const { u, a: a0, b: b0, band } of cols) {
+    let a = a0, b = b0;
+    xs.push(u);
+    if (band.length) floating++;
+    bands.push(band);
+    if (a >= b) { a = b = Math.min(Math.max((a + b) / 2, v0), v1); shut++; }
+    else if (a <= v0 && b >= v1 && !band.length) open++;
+    tops.push([u, Math.max(a, v0)]);
+    bottoms.push([u, Math.min(b, v1)]);
+  }
+  if (open === xs.length) return null;
+  if (shut === xs.length) return 'hidden';
+  // (without the points in the middle of a straight edge)
+  const all = tops.concat(bottoms.reverse()).map(([u, v]) => [Math.round(u), Math.round(v)]);
+  const points = all.filter((q, i) => {
+    const a = all[(i + all.length - 1) % all.length], b = all[(i + 1) % all.length];
+    return !(a[1] === q[1] && b[1] === q[1]) && !(a[0] === q[0] && b[0] === q[0]);
+  });
+  if (!floating) return `polygon(${points.map(([u, v]) => `${u}px ${v}px`).join(',')})`;
+  // the holes: along a run of columns with as many floating parts (a
+  // shadow's edge between two runs has a column on each side, half a
+  // pixel off: no hole there), the j-th part of each joined to the
+  // next's: its top edge along, its bottom edge back
+  const r = (x) => Math.round(x * 10) / 10;
+  const ring = (pts) => {
+    // (without the points in the middle of a straight edge, flat or upright)
+    const kept = pts.filter((q, i) => {
+      const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
       return !(a[1] === q[1] && b[1] === q[1]) && !(a[0] === q[0] && b[0] === q[0]);
     });
-    if (!floating) return `polygon(${points.map(([u, v]) => `${u}px ${v}px`).join(',')})`;
-    // the holes: along a run of columns with as many floating parts (a
-    // shadow's edge between two runs has a column on each side, half a
-    // pixel off: no hole there), the j-th part of each joined to the
-    // next's: its top edge along, its bottom edge back
-    const r = (x) => Math.round(x * 10) / 10;
-    const ring = (pts) => {
-      // (without the points in the middle of a straight edge, flat or upright)
-      const kept = pts.filter((q, i) => {
-        const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
-        return !(a[1] === q[1] && b[1] === q[1]) && !(a[0] === q[0] && b[0] === q[0]);
-      });
-      return `M${kept.map(([u, v]) => `${u} ${v}`).join('L')}Z`;
-    };
-    let d = ring(points);
-    for (let k = 0; k < xs.length;) {
-      const n = bands[k].length;
-      let m = k;
-      while (m + 1 < xs.length && bands[m + 1].length === n && alike({ band: bands[m] }, { band: bands[m + 1] })) m++;
-      if (n && m > k) {
-        for (let j = 0; j < n; j++) {
-          const top = [], bottom = [];
-          for (let c = k; c <= m; c++) {
-            top.push([r(xs[c]), r(bands[c][j][0])]);
-            bottom.push([r(xs[c]), r(bands[c][j][1])]);
-          }
-          d += ring(top.concat(bottom.reverse()));
-        }
-      }
-      k = m + 1;
-    }
-    return `path(evenodd, "${d}")`;
+    return `M${kept.map(([u, v]) => `${u} ${v}`).join('L')}Z`;
   };
+  let d = ring(points);
+  for (let k = 0; k < xs.length;) {
+    const n = bands[k].length;
+    let m = k;
+    while (m + 1 < xs.length && bands[m + 1].length === n && alike({ band: bands[m] }, { band: bands[m + 1] })) m++;
+    if (n && m > k) {
+      for (let j = 0; j < n; j++) {
+        const top = [], bottom = [];
+        for (let c = k; c <= m; c++) {
+          top.push([r(xs[c]), r(bands[c][j][0])]);
+          bottom.push([r(xs[c]), r(bands[c][j][1])]);
+        }
+        d += ring(top.concat(bottom.reverse()));
+      }
+    }
+    k = m + 1;
+  }
+  return `path(evenodd, "${d}")`;
+  }
 }

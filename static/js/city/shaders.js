@@ -29,6 +29,9 @@ float noise2(vec2 p) {
   float a = hash21(i), b = hash21(i + vec2(1, 0)), c = hash21(i + vec2(0, 1)), d = hash21(i + vec2(1, 1));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+// x to the 5th (Schlick's fresnel), with multiplications: pow() is two
+// transcendental functions on most graphics cards, for every pixel
+float pow5(float x) { float x2 = x * x; return x2 * x2 * x; }
 float fbm(vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 4; i++) { s += a * noise2(p); p = p * 2.03 + 17.0; a *= 0.5; }
@@ -61,15 +64,20 @@ float opticalDepth(vec3 ro, vec3 rd, float t) {
 // as 1 / distance², whose integral along a line is an arctangent. Only
 // the FOG_LIGHTS strongest (they come first: renderer.js pickLights): the
 // others' glow hardly shows, and this runs for every pixel.
+// (fewer at the lowest quality levels: uFogLights, renderer.js LEVELS)
 const int FOG_LIGHTS = 8;
+uniform int uFogLights;
 vec3 inscatter(vec3 ro, vec3 rd, float t) {
   vec3 sum = vec3(0.0);
   for (int i = 0; i < FOG_LIGHTS; i++) {
-    if (i >= uLightCount || i >= MAX_LIGHTS) break;
+    if (i >= uLightCount || i >= uFogLights || i >= MAX_LIGHTS) break;
     vec3 d = uLightPos[i].xyz - ro;
     float tc = dot(d, rd);
     float h = sqrt(max(dot(d, d) - tc * tc, 900.0));
-    float along = (atan((t - tc) / h) + atan(tc / h)) / h;
+    // atan(a) + atan(b), as one arctangent: atan2(a + b, 1 - a b), the
+    // same angle (this runs for every light of every pixel)
+    float a = (t - tc) / h, b = tc / h;
+    float along = atan(a + b, 1.0 - a * b) / h;
     float density = uFog.x * exp(-uFog.y * uLightPos[i].y);
     float fade = exp(-uFog.x * 0.6 * clamp(tc, 0.0, t));
     sum += uLightColor[i].rgb * (along * density * fade);
@@ -117,6 +125,7 @@ uniform mat4 uViewProj;
 uniform float uTime;
 uniform bool uShadowPass;
 uniform float uPixel;   // a pixel's size at one unit in front of the camera (renderer.js render; 0: nothing grown)
+uniform vec4 uEye;      // where the view is from (w 1), or toward (w 0: the moon, far away): the faces turned to it (facing)
 out vec3 vWorld;
 out vec3 vLocal;
 flat out vec3 vNormal;
@@ -126,15 +135,39 @@ flat out vec4 vC;
 flat out vec4 vD;
 flat out vec3 vMid;     // a small light's middle (its true size: vB.xyz)
 
+// The box's three faces (gl.js unitBox: +x, +y, +z) turned round to the
+// side of each axis the eye is on (uEye): the three that can face it. A
+// face turned round is mirrored along its axis and along one of its own
+// sides too (two mirrors: its corners keep their turning order, so it
+// still faces out), which leaves it covering the same square.
+// local: a corner (x, z from -0.5 to 0.5, y from 0 to 1), normal: its
+// face's; toEye: from the box's middle to the eye, in the box's own axes
+// (or the direction to the eye, for an eye at infinity: the moon).
+void facing(inout vec3 local, inout vec3 normal, vec3 toEye) {
+  vec3 side = vec3(toEye.x < 0.0 ? -1.0 : 1.0, toEye.y < 0.0 ? -1.0 : 1.0, toEye.z < 0.0 ? -1.0 : 1.0);
+  float f = dot(normal, side);
+  if (f > 0.0) return;
+  // mirrored along the face's axis and a side of it: x with z, y with x, z with x
+  vec3 mirror = normal + (normal.x > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0));
+  vec3 q = vec3(local.x, local.y - 0.5, local.z) * (1.0 - 2.0 * mirror);
+  local = vec3(q.x, q.y + 0.5, q.z);
+  normal = -normal;
+}
+
 void main() {
   float kind = iA.w;
   vec3 p;
+  vec3 local = aLocal;
   vec3 n = aNormal;
   if (kind == 6.0) {
     // a CV panel (shadows only): turned by its yaw around its middle
-    vec3 q = aLocal * iB.xyz;
     float c = cos(iD.x), s = sin(iD.x);
+    vec3 mid = iA.xyz + vec3(0.0, iB.y * 0.5, 0.0);
+    vec3 e = uEye.xyz - mid * uEye.w;
+    facing(local, n, vec3(c * e.x - s * e.z, e.y, s * e.x + c * e.z));
+    vec3 q = local * iB.xyz;
     p = iA.xyz + vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z);
+    n = vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
     vMid = iA.xyz;
   } else {
     vec3 base = iA.xyz;
@@ -156,10 +189,11 @@ void main() {
       size += uPixel * max((uViewProj * vec4(vMid, 1.0)).w, 1.0);
       base.y = vMid.y - size.y * 0.5;
     }
-    p = base + aLocal * size;
+    facing(local, n, uEye.xyz - vMid * uEye.w);
+    p = base + local * size;
   }
   vWorld = p;
-  vLocal = aLocal;
+  vLocal = local;
   vNormal = n;
   vA = iA; vB = iB; vC = iC; vD = iD;
   gl_Position = uViewProj * vec4(p, 1.0);
@@ -268,7 +302,8 @@ vec3 lightOne(vec3 p, vec3 n, vec3 v, vec3 r, vec3 across, vec3 albedo, float sp
   if (d2 > range * range) return vec3(0.0);
   float d = sqrt(d2);
   l /= d;
-  float window = clamp(1.0 - pow(d / range, 4.0), 0.0, 1.0);
+  float q = d2 / (range * range);   // (d / range)², squared again: its 4th power, without pow()
+  float window = clamp(1.0 - q * q, 0.0, 1.0);
   float att = window * window / (d2 + 3600.0);
   if (dir.w > -1.5) att *= smoothstep(dir.w, dir.w + 0.3, dot(-l, dir.xyz));
   if (att <= 0.0) return vec3(0.0);
@@ -303,7 +338,8 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float w
   if (moon > 0.0) color += albedo * uMoonColor * moon * moonShadow(p, n);
 
   vec3 r = reflect(-v, n);
-  vec3 across = acrossOf(r);
+  // (sideways to the mirrored view: only a wet street's streaks need it, lightOne)
+  vec3 across = wet > 0.0 ? acrossOf(r) : vec3(0.0);
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= uLightCount) break;
     if ((uLightMask & (1u << uint(i))) == 0u) continue;
@@ -320,7 +356,8 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float w
 // flickers here too.
 vec3 lampLight(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float wet) {
   vec3 r = reflect(-v, n);
-  vec3 across = acrossOf(r);
+  // (sideways to the mirrored view: only a wet street's streaks need it, lightOne)
+  vec3 across = wet > 0.0 ? acrossOf(r) : vec3(0.0);
   vec3 sum = vec3(0.0);
   for (int i = 0; i < LAMP_ROWS; i++) {
     if (i >= uLampRows) break;
@@ -475,7 +512,7 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
     emit = mix(average, isLit * window * glass, detail);
 
     // glass mirrors the sky, more at a grazing view: a glass tower most
-    float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    float fresnel = 0.04 + 0.96 * pow5(1.0 - max(dot(n, v), 0.0));
     float mirror = tower ? 1.0 : (style > 0.5 && style < 1.5) ? 0.6 : 0.3;
     emit += skyReflect(reflect(-v, n)) * fresnel * mirror * mix(share, glass, detail) * step(220.0, p.y);
 
@@ -556,7 +593,7 @@ vec3 groundColor(vec3 p, vec3 n, vec3 v) {
   vec3 color = shade(p, n, v, albedo, mix(0.05, 1.0, wet), mix(16.0, 400.0, wet), wet);
   if (type < 2.5 || type > 3.5) color += lampLight(p, n, v, albedo, mix(0.05, 1.0, wet), mix(16.0, 400.0, wet), wet);
   // ...and mirrors the sky's haze
-  float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  float fresnel = pow5(1.0 - max(dot(n, v), 0.0));
   return color + uFogColor * wet * (0.12 + 0.8 * fresnel);
 }
 
@@ -1073,6 +1110,7 @@ vec3 searchColor(vec3 p) {
 }
 
 const float BEAM = 0.0006;   // how bright the beam is in the haze
+uniform int uBeamSteps;      // its steps through the beam (renderer.js LEVELS)
 vec3 beamColor(vec3 p) {
   vec3 rd = normalize(p - uCamPos);
   vec3 lo = vA.xyz - vec3(vB.x * 0.5, 0.0, vB.z * 0.5), hi = lo + vB.xyz;
@@ -1087,11 +1125,14 @@ vec3 beamColor(vec3 p) {
   bool alongZ = vC.w > 0.0;           // the screen faces along x: it stands along z
   float slot = abs(vC.w) - 1.0;
   float hw = vD.w, hh = vD.w * 9.0 / 16.0;
+  // (20 steps; fewer at the lowest quality levels: uBeamSteps, renderer.js)
   const int STEPS = 20;
-  float ds = (tOut - tIn) / float(STEPS);
+  int steps = min(uBeamSteps, STEPS);
+  float ds = (tOut - tIn) / float(steps);
   float jitter = hash21(gl_FragCoord.xy + fract(uTime) * 37.0);
   vec3 sum = vec3(0.0);
   for (int i = 0; i < STEPS; i++) {
+    if (i >= steps) break;
     vec3 q = uCamPos + rd * (tIn + (float(i) + jitter) * ds);
     float la = alongZ ? L.x : L.z, qa = alongZ ? q.x : q.z;
     float s = (qa - la) / (vD.x - la);      // 0 at the lens, 1 at the screen
@@ -1115,7 +1156,7 @@ vec3 beamColor(vec3 p) {
 // edges and a grid of mullions) opaque. Returns the light it sends and
 // how much it hides of what is behind (it is drawn over the rest).
 vec4 glassColor(vec3 p, vec3 n, vec3 v) {
-  float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  float fresnel = 0.04 + 0.96 * pow5(1.0 - max(dot(n, v), 0.0));
   vec3 q = vLocal * vB.xyz;  // on the box, in world units: x, z from its middle, y from its base
   vec2 a, lo, hi;            // on this face: where, and its edges
   if (abs(n.x) > 0.5) { a = q.zy; lo = vec2(-0.5 * vB.z, 0.0); hi = vec2(0.5 * vB.z, vB.y); }

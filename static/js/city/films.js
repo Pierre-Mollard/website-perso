@@ -3,7 +3,8 @@
   thrown by a projector on a screen across the street from its panel).
 
   - The stills: one texture of 2 x 2 slots of 16:9 (1024 x 576 each), each
-    image fitted in its slot, bars round it; black until it is loaded.
+    image fitted in its slot, bars round it; black until it is loaded
+    (then sent into its slot alone).
   - The video: of the screen nearest the camera, once the camera is within
     NEAR of it: one <video>, muted, looping, its frames copied into a
     texture of their own as they come; its still shows until it plays.
@@ -31,7 +32,7 @@ export class Films {
     this.stills = this.makeTexture(1, 1, true);
     this.liveTex = this.makeTexture(1, 1, false);
     if (!films.length) return;
-    // the stills: a canvas, painted as each image comes, sent again each time
+    // the stills: black at first (a canvas the size of the whole, sent once)
     this.canvas = document.createElement('canvas');
     this.canvas.width = 2 * SLOT_W;
     this.canvas.height = 2 * SLOT_H;
@@ -39,6 +40,14 @@ export class Films {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.upload();
+    this.canvas = null;   // (black, sent: its memory freed; the images come through `slot`)
+    // each image, as it comes, painted in a canvas of one slot and sent
+    // into its slot only: a quarter of the whole sent again (an image may
+    // come while the camera flies: less of a stall then)
+    const slot = document.createElement('canvas');
+    slot.width = SLOT_W;
+    slot.height = SLOT_H;
+    const slotCtx = slot.getContext('2d');
     for (const film of films) {
       const image = new Image();
       image.decoding = 'async';
@@ -48,8 +57,10 @@ export class Films {
         const x = (film.slot % 2) * SLOT_W, y = Math.floor(film.slot / 2) * SLOT_H;
         const k = Math.min(SLOT_W / image.naturalWidth, SLOT_H / image.naturalHeight);
         const w = image.naturalWidth * k, h = image.naturalHeight * k;
-        ctx.drawImage(image, x + (SLOT_W - w) / 2, y + (SLOT_H - h) / 2, w, h);
-        this.upload();
+        slotCtx.fillStyle = '#000';
+        slotCtx.fillRect(0, 0, SLOT_W, SLOT_H);
+        slotCtx.drawImage(image, (SLOT_W - w) / 2, (SLOT_H - h) / 2, w, h);
+        this.uploadSlot(slot, x, y);
       }, () => {});   // (not there: its slot stays black)
     }
   }
@@ -79,6 +90,15 @@ export class Films {
     const gl = this.gl;
     this.use(this.stills);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  // one slot's canvas into its place (x, y: its top-left in the stills),
+  // the smaller copies made again
+  uploadSlot(slot, x, y) {
+    const gl = this.gl;
+    this.use(this.stills);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, slot);
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 

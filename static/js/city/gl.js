@@ -177,15 +177,19 @@ export function deleteFramebuffer(gl, fb) {
 // the ground), with a normal per face. Every building, sign, lamp... of
 // the city is this box, stretched and moved ("instancing": one draw for
 // thousands of boxes, each with its own data).
+//
+// Only three of its faces: +x, +y and +z. Of a box, at most three faces
+// can face a viewpoint, one per axis, on the side of the axis the viewpoint
+// is (the other three face away: never drawn). So the vertex shader
+// (shaders.js SCENE_VS, uEye) turns each of these three faces round to the
+// side the eye is on: half the corners and triangles of a whole box to
+// work out, for every box, in every pass, for the same picture.
 export function unitBox() {
   const faces = [
-    // normal, then the 4 corners
+    // normal, then the 4 corners (counter-clockwise seen from outside)
     [[1, 0, 0], [[0.5, 0, 0.5], [0.5, 0, -0.5], [0.5, 1, -0.5], [0.5, 1, 0.5]]],
-    [[-1, 0, 0], [[-0.5, 0, -0.5], [-0.5, 0, 0.5], [-0.5, 1, 0.5], [-0.5, 1, -0.5]]],
     [[0, 1, 0], [[-0.5, 1, 0.5], [0.5, 1, 0.5], [0.5, 1, -0.5], [-0.5, 1, -0.5]]],
-    [[0, -1, 0], [[-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5]]],
     [[0, 0, 1], [[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 1, 0.5], [-0.5, 1, 0.5]]],
-    [[0, 0, -1], [[0.5, 0, -0.5], [-0.5, 0, -0.5], [-0.5, 1, -0.5], [0.5, 1, -0.5]]],
   ];
   const vertices = [];
   const indices = [];
@@ -194,5 +198,5 @@ export function unitBox() {
     const i = f * 4;
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   });
-  return { vertices: new Float32Array(vertices), indices: new Uint16Array(indices) };
+  return { vertices: new Float32Array(vertices), indices: new Uint16Array(indices), count: indices.length };
 }

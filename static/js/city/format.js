@@ -14,3 +14,6 @@ export const FLOATS = 16;
 // the ground, and the sizes by which a far cell leaves out its smallest
 export const CELL = 6000;
 export const STEPS = [1600, 800, 400, 200, 100, 50, 25];
+// the depth pre-pass draws only the boxes at least this big (prepare.js
+// importance): what hides much of what is behind
+export const OCCLUDER = 400;

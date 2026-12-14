@@ -828,7 +828,12 @@ function frame(now) {
   // (resting at a quality that can't hold 60 a second: a steady 30 rather
   // than an uneven 35 to 50)
   const slowRest = resting && renderer.restMs > 14 && renderer.restLevel < renderer.level;
-  const gap = (settled || slowRest ? 1 / 30 : 1 / 60) - 0.004;   // (a little less: a frame may come a little early)
+  // (a phone with a sheet fully in: the city is only seen through its
+  // glass, nine tenths opaque, and round its edges: 20 a second, even while
+  // a finger scrolls the sheet's text, which then gets the graphics chip
+  // to itself and scrolls smoothly; the phone stays cooler)
+  const behindSheet = resting && sheetCovers && Math.abs(mouse.tx - mouse.x) < 0.002;
+  const gap = (behindSheet ? 1 / 20 : settled || slowRest ? 1 / 30 : 1 / 60) - 0.004;   // (a little less: a frame may come a little early)
   if (now / 1000 - lastDrawn < gap) { requestAnimationFrame(frame); return; }
   lastDrawn = now / 1000;
   const dt = Math.min(0.25, Math.max(0, t - lastTime));
@@ -893,6 +898,7 @@ function frame(now) {
 }
 
 let lastDrawn = -1;      // when the last frame was drawn (s, the browser's frame clock)
+let sheetCovers = false; // a phone: a sheet is fully in over the street (placePanels; frame: 20 a second)
 let lastMove = 0;        // when the mouse or a finger last moved (clock)
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove']) {
   window.addEventListener(type, () => { lastMove = clock(); }, { passive: true });
@@ -931,7 +937,7 @@ function showDebug(t, panelsMs) {
     `render (cpu) ${s.cpu.toFixed(1)} ms   gpu ${s.gpu === null ? 'n/a' : s.gpu.toFixed(1) + ' ms'}`,
     `panels ${panelsMs.toFixed(1)} ms`,
     `level ${s.level} moving, ${s.rest} resting   ${renderer.width}x${renderer.height} (x${s.scale.toFixed(2)})`,
-    `runs ${s.runs}   boxes ${s.boxes}`,
+    `runs ${s.runs}   boxes ${s.boxes}   draws ${s.draws}`,
   ].join('\n');
   debugNext = t + 0.25;
   debugLast = t;
@@ -942,6 +948,7 @@ function showDebug(t, panelsMs) {
 // edge). Called by each frame, and at once when they leave the page, so
 // that no frame shows them before they are in place.
 function placePanels(cam, t) {
+  sheetCovers = false;
   if (root.classList.contains('cv-3d')) {
     // the camera of the CSS scene: the inverse of the camera's pose
     const viewM = invertPose(cam.matrix);
@@ -951,6 +958,9 @@ function placePanels(cam, t) {
     previewBox.style.transform = view.compact ? lens : 'none';
     if (view.compact && !previews) makePreviews();
     const forShadows = [], lights = [], lines = [];
+    // (a phone: the sheet shown, if any, and the opacity of each other twin)
+    let sheetUp = -1, covers = false;
+    const twinOpacity = [];
     panels.forEach((panel, i) => {
       const p = panelPose(i, t);
       const st = view.stops[i];
@@ -999,6 +1009,8 @@ function placePanels(cam, t) {
         // sheet takes its place
         const twin = previews[i];
         const covered = shown && t - panel.cvShownAt > SHEET_IN;   // (the sheet fully in over it)
+        if (shown) sheetUp = i;
+        if (covered) covers = true;
         if (covered) setStyle(twin, 'opacity', '0');
         else {
           twin.style.transform = cssObject(m);
@@ -1008,7 +1020,7 @@ function placePanels(cam, t) {
           // the camera comes close: it would fill the screen, blurred)
           const going = !!span && goal >= span[0] && goal <= span[1];
           const keep = p.flying || going ? 1 : smoothstep(0.7 * own, 1.2 * own, nearest);
-          setStyle(twin, 'opacity', seen ? (far * keep).toFixed(2) : '0');
+          twinOpacity[i] = seen ? (far * keep).toFixed(2) : '0';
         }
       }
       if (!view.compact) panel.style.transform = cssObject(m);
@@ -1057,6 +1069,11 @@ function placePanels(cam, t) {
         if (glow) setStyle(glow, 'opacity', (g.level * p.arrived).toFixed(2));
       }
     });
+    // (a phone: while a sheet is shown, the twins of the other panels are
+    // hidden: in the street behind its glass, the next panel's text would
+    // show through the sheet's own; its own twin is under it, fading in)
+    twinOpacity.forEach((value, i) => setStyle(previews[i], 'opacity', sheetUp >= 0 && sheetUp !== i ? '0' : value));
+    sheetCovers = covers;
     // their shadows (in their resting places) are redrawn only when those
     // change; their own lights; the light trails of those flying
     if (placesChanged) { renderer.setPanels(forShadows); placesChanged = false; }
@@ -1394,7 +1411,8 @@ const SHEET_IN = 0.25;
 const previewBox = document.createElement('div');
 previewBox.className = 'cv-previews';
 previewBox.setAttribute('aria-hidden', 'true');
-camera.after(previewBox);
+// (before the camera's layer: under the sheets, which are in it)
+camera.before(previewBox);
 let previews = null;
 function makePreviews() {
   previews = panels.map((panel) => {

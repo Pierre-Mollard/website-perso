@@ -10,13 +10,16 @@
   the boxes go from the biggest to the smallest, so "the n first" are its
   n biggest (`lod`: how many are at least STEPS[k] units big).
 
-  Some boxes are in no cell (`always`, drawn every frame): those that move
-  (the cars: they cross many cells), and the huge ones (the ground, the
-  streets).
+  The boxes that move (the cars: they cross many cells) are in cells of
+  their own, by lane (prepareCity). Some boxes are in no cell (`always`,
+  drawn every frame): the huge ones (the ground, the streets).
+
+  The depth pre-pass (renderer.js) draws of each cell only its boxes at
+  least OCCLUDER big (`occluders`: its first ones), and no car.
 */
 
 import { generateCity } from './generate.js';
-import { FLOATS, KIND, CELL, STEPS } from './format.js';
+import { FLOATS, KIND, CELL, STEPS, OCCLUDER } from './format.js';
 import { makeRoute } from './route.js';
 
 // how big a box looks, for choosing what to leave out far away: its
@@ -28,16 +31,52 @@ function importance(src, i) {
   return kind === KIND.GLOW || kind === KIND.SIGN || kind === KIND.SCREEN ? size * 4 : size;
 }
 
+// where a moving box (a car, an elevator's cab: shaders.js SCENE_VS) can
+// be, all its run long: [min [x, y, z], max]; grown by MOVER_PAD for its
+// lights, grown on screen by a pixel far away
+const MOVER_PAD = 120;
+function moverReach(src, i) {
+  const o = i * FLOATS;
+  const [x, y, z, , w, h, d] = src.subarray(o, o + 7);
+  const axis = src[o + 12], run = src[o + 14];
+  const min = [x - w / 2, y, z - d / 2], max = [x + w / 2, y + h, z + d / 2];
+  if (axis > 1.5) max[1] += run;                       // up and down its shaft
+  else { const k = axis < 0.5 ? 0 : 2; min[k] -= run / 2; max[k] += run / 2; }   // along x or z
+  return [min.map((v) => v - MOVER_PAD), max.map((v) => v + MOVER_PAD)];
+}
+
 // instances (Float32Array), count -> { instances (in their new order),
-// cells: [{ start, count, min [x, y, z], max, lod [count per STEPS] }],
-// always: { start, count } }
+// cells: [{ start, count, min [x, y, z], max, lod [count per STEPS],
+// occluders (how many of its first the depth pre-pass draws), moving
+// (true: cars, no shadow) }],
+// always: { start, count, occluders (all of them) } }
+//
+// The moving boxes (7 000 or so cars) are in cells of their own too, by
+// the lane they drive in: the boxes of the lanes that go the same way, side
+// by side (CELL apart at most), one cell, as big as the space they drive
+// through. A lane out of view (a side street behind the camera, the
+// traffic up high) is then not drawn. A far one is drawn whole (no lod:
+// its lights are seen from afar), and never in the depth pre-pass.
 export function prepareCity(instances, count) {
   const cells = new Map();   // "cx,cz" -> [indices]
+  const lanes = new Map();   // "m axis,across,along" -> [indices]
   const always = [];
   for (let i = 0; i < count; i++) {
     const o = i * FLOATS;
     const kind = instances[o + 3], w = instances[o + 4], d = instances[o + 6];
-    if (kind === KIND.MOVER || w > 2 * CELL || d > 2 * CELL) { always.push(i); continue; }
+    if (kind === KIND.MOVER) {
+      // along x: grouped by its z (across) and its run's middle (along), and so on
+      const axis = instances[o + 12];
+      const across = axis < 0.5 ? instances[o + 2] : instances[o];
+      const along = axis < 0.5 ? instances[o] : axis < 1.5 ? instances[o + 2] : instances[o + 1];
+      const key = axis > 1.5
+        ? `m2,${Math.floor(instances[o] / CELL)},${Math.floor(instances[o + 2] / CELL)}`
+        : `m${axis},${Math.floor(across / CELL)},${Math.floor(along / (4 * CELL))},${Math.floor(instances[o + 1] / 1500)}`;
+      if (!lanes.has(key)) lanes.set(key, []);
+      lanes.get(key).push(i);
+      continue;
+    }
+    if (w > 2 * CELL || d > 2 * CELL) { always.push(i); continue; }
     const key = `${Math.floor(instances[o] / CELL)},${Math.floor(instances[o + 2] / CELL)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(i);
@@ -58,12 +97,22 @@ export function prepareCity(instances, count) {
       min[2] = Math.min(min[2], z - d / 2); max[2] = Math.max(max[2], z + d / 2);
     }
     const lod = STEPS.map((step) => indices.filter((i) => sizes.get(i) >= step).length);
-    list.push({ start: at, count: indices.length, min, max, lod });
+    list.push({ start: at, count: indices.length, min, max, lod, occluders: indices.filter((i) => sizes.get(i) >= OCCLUDER).length });
     indices.forEach(put);
   }
+  for (const indices of lanes.values()) {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const i of indices) {
+      const [lo, hi] = moverReach(instances, i);
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], lo[k]); max[k] = Math.max(max[k], hi[k]); }
+    }
+    list.push({ start: at, count: indices.length, min, max, lod: STEPS.map(() => indices.length), occluders: 0, moving: true });
+    indices.forEach(put);
+  }
+  // (what is in no cell: the huge things, the ground and the streets)
   const alwaysStart = at;
   always.forEach(put);
-  return { instances: out, cells: list, always: { start: alwaysStart, count: always.length } };
+  return { instances: out, cells: list, always: { start: alwaysStart, count: always.length, occluders: always.length } };
 }
 
 // The whole city, ready to draw: generated (generate.js) for the ways of

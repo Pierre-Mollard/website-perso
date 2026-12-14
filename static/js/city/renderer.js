@@ -56,16 +56,24 @@ const ALL_LIGHTS = 0xffffffff;   // a light mask with every light in it (lightMa
 // first; the lights only on slow devices, at the bottom (measured: fewer
 // pixels save the most for what they cost to the eye). The rooms behind
 // the windows, the soft shadows, the whole bloom and the far details stay
-// at every level: leaving them out saved 1% or less of a frame.
+// at every level: leaving them out saved 1% or less of a frame on a
+// computer's graphics card. At the bottom only (a weak phone, a computer
+// without a graphics card), where the boxes themselves weigh: `lod`, the
+// smallest thing drawn far away in pixels (visibleRuns: 1 elsewhere), and
+// the lights glowing in the fog follow the share of the lights (LIGHTS
+// inscatter: 8 at most), and a drive-in's beam takes half its steps (from
+// level 6, shaders.js beamColor). The last level lets such a device show the night
+// rather than the plain CV (cv.js: too slow at the last level, plain).
 const LEVELS = [
-  { scale: 1, samples: true, lights: 1 },
-  { scale: 1, samples: false, lights: 1 },
-  { scale: 0.85, samples: false, lights: 1 },
-  { scale: 0.72, samples: false, lights: 1 },
-  { scale: 0.66, samples: false, lights: 1 },
-  { scale: 0.6, samples: false, lights: 0.8 },
-  { scale: 0.5, samples: false, lights: 0.6 },
-  { scale: 0.42, samples: false, lights: 0.45 },
+  { scale: 1, samples: true, lights: 1, lod: 1 },
+  { scale: 1, samples: false, lights: 1, lod: 1 },
+  { scale: 0.85, samples: false, lights: 1, lod: 1 },
+  { scale: 0.72, samples: false, lights: 1, lod: 1 },
+  { scale: 0.66, samples: false, lights: 1, lod: 1 },
+  { scale: 0.6, samples: false, lights: 0.8, lod: 1 },
+  { scale: 0.5, samples: false, lights: 0.6, lod: 1.5 },
+  { scale: 0.42, samples: false, lights: 0.45, lod: 2 },
+  { scale: 0.36, samples: false, lights: 0.35, lod: 3 },
 ];
 
 export class CityRenderer {
@@ -99,7 +107,7 @@ export class CityRenderer {
     // the most pixels drawn: a 1440p screen on a computer, about a phone's
     // screen at twice its CSS size (render: a level draws a share of them)
     this.maxPixels = light ? 1.2e6 : 3.7e6;
-    this.lodPixels = 1;   // the smallest thing drawn far away, in pixels on screen (visibleRuns)
+    this.lodPixels = 1;   // the smallest thing drawn far away, in pixels on screen (visibleRuns; LEVELS lod)
     // the quality levels (LEVELS): measured by pickLevel, from the best
     // (a phone has no multisampling: its best is level 1)
     this.level = light ? 1 : 0;
@@ -127,7 +135,8 @@ export class CityRenderer {
     this.queries = [];
     this.gpuTimes = this.timer ? [] : null;
     // what the last frame took (cv.js ?debug)
-    this.stats = { cpu: 0, gpu: null, runs: 0, boxes: 0, level: 0, rest: 0, scale: 1 };
+    this.stats = { cpu: 0, gpu: null, runs: 0, boxes: 0, draws: 0, level: 0, rest: 0, scale: 1 };
+    this.draws = 0;
     this.resize();
   }
 
@@ -165,6 +174,7 @@ export class CityRenderer {
 
     // ---- geometry: the unit box, the city's instances, the panels' instances
     const boxMesh = unitBox();
+    this.boxIndices = boxMesh.count;   // (three faces of a box: gl.js unitBox)
     const boxBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, boxBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, boxMesh.vertices, gl.STATIC_DRAW);
@@ -298,7 +308,26 @@ export class CityRenderer {
     this.assignSpots();
     this.spotQueue = [...this.tileOf.keys()];
     while (this.moonDirty || this.spotQueue.length) this.renderShadows(0);
+    // and one light trail, just ahead, unlit (unseen too), kept for the
+    // frames of pickLevel: the trails draw over the city without writing
+    // depth, a way of drawing the city's own program has nowhere else,
+    // which some drivers prepare at its first use, for each kind of
+    // picture (with multisampling or not): a freeze at the first flight
+    // between two panels (seconds when the processor draws). Now, before
+    // the night shows. (cv.js gives the real trails every frame after.)
+    const [x, y, z] = this.camPos, ahead = [-this.view[2], -this.view[6], -this.view[10]];
+    const at = [x + 400 * ahead[0], y + 400 * ahead[1], z + 400 * ahead[2]];
+    this.setTrails([[at[0] - 50, at[1], at[2], at[0] + 50, at[1], at[2], 0, 0, 0, 0]]);
     this.render(0, { exposure: 0, adapt: false });
+    // (multisampled: one frame without too (LEVELS[1], the same size), the
+    // kind of picture the first drop of quality brings (adapt): its ways of
+    // drawing prepared now, not at that drop, when frames are already late)
+    if (this.msaaFb && LEVELS[this.level].samples) {
+      const level = this.level;
+      this.level = 1;
+      this.render(0, { exposure: 0, adapt: false });
+      this.level = level;
+    }
     this.frameTimes = [];
     this.lastT = undefined;
   }
@@ -346,13 +375,43 @@ export class CityRenderer {
       const ms = Math.min(await this.timeFrame(), await this.timeFrame());
       measured[this.level] = ms;
       if (ms <= budget || this.level === LEVELS.length - 1) break;
-      // how many levels down: the pixels drawn go as the square of the scale
-      this.level = Math.min(LEVELS.length - 1, this.level + (ms > 3 * budget ? 2 : 1));
+      // how many levels down: the pixels drawn go as the square of the
+      // scale; straight to the first level whose pixels would fit the
+      // budget, were the frame all pixels (it isn't: a part stays, so
+      // that level is tried, and the next if it is still too slow). A slow
+      // device measures two or three levels, not eight (each costs it
+      // nine frames, before the night shows).
+      const scale = LEVELS[this.level].scale;
+      let next = this.level + 1;
+      while (next < LEVELS.length - 1 && ms * (LEVELS[next].scale / scale) ** 2 > budget) next++;
+      this.level = next;
+    }
+    // the resting level: levels skipped above may hold restBudget; the
+    // best of them by the same guess (from the nearest level measured
+    // above it) is measured too
+    const moving = this.level;
+    const above = (L) => { for (let k = L - 1; k >= 0; k--) if (measured[k] !== undefined) return k; return -1; };
+    const guess = LEVELS.findIndex((q, L) => {
+      if (L >= moving || measured[L] !== undefined) return false;
+      const k = above(L);
+      return k >= 0 && measured[k] * (q.scale / LEVELS[k].scale) ** 2 <= restBudget;
+    });
+    const fits = measured.findIndex((ms) => ms !== undefined && ms <= restBudget);
+    if (guess >= 0 && (fits < 0 || fits > guess)) {
+      this.level = guess;
+      this.applyLevel();
+      this.scaleNow = LEVELS[this.level].scale;
+      await this.timeFrame();
+      measured[guess] = Math.min(await this.timeFrame(), await this.timeFrame());
+      this.level = moving;
+      this.applyLevel();
+      this.scaleNow = LEVELS[this.level].scale;
     }
     const rest = measured.findIndex((ms) => ms !== undefined && ms <= restBudget);
     this.restLevel = rest >= 0 && rest < this.level ? rest : this.level;
     this.restMs = measured[this.restLevel];
     this.views = null;
+    this.setTrails([]);   // (warm's unseen trail)
     this.frameTimes = [];
     this.lastT = undefined;
     return measured[this.level];
@@ -364,6 +423,7 @@ export class CityRenderer {
   applyLevel() {
     this.lightShare = LEVELS[this.level].lights;
     if (this.restLevel > this.level) this.restLevel = this.level;
+    this.lodPixels = LEVELS[this.level].lod;
   }
 
   // ------------------------------------------------------------ sizes
@@ -664,11 +724,18 @@ export class CityRenderer {
     const gl = this.gl;
     gl.uniformMatrix4fv(this.depth.u.uViewProj, false, viewProj);
     gl.bindVertexArray(this.cityVao);
-    if (eye) for (const [start, count] of this.visibleRuns(viewProj, eye, false)) this.drawRun(start, count);
-    else this.drawRun(0, this.count);
+    // (not the cars: they cast no shadow, SCENE_VS)
+    if (eye) {
+      const runs = this.visibleRuns(viewProj, eye, false).filter(([, , , cell]) => !cell?.moving).map(([start, count, distance]) => [start, count, distance, 0]);
+      for (const [start, count] of mergeRuns(runs)) this.drawRun(start, count);
+    } else {
+      const all = this.cells.filter((cell) => !cell.moving).map((cell) => [cell.start, cell.count, 0, 0]);
+      all.push([this.always.start, this.always.count, 0, 0]);
+      for (const [start, count] of mergeRuns(all)) this.drawRun(start, count);
+    }
     if (this.panelCount && this.panelsCast) {
       gl.bindVertexArray(this.panelVao);
-      gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, this.panelCount);
+      gl.drawElementsInstanced(gl.TRIANGLES, this.boxIndices, gl.UNSIGNED_SHORT, 0, this.panelCount);
     }
   }
 
@@ -689,6 +756,8 @@ export class CityRenderer {
       gl.viewport(0, 0, this.moonFb.width, this.moonFb.height);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.panelsCast = false;   // the moon: the city only
+      // (seen from the moon, far away: the faces turned toward it)
+      gl.uniform4f(this.depth.u.uEye, this.moonDir[0], this.moonDir[1], this.moonDir[2], 0);
       this.drawCasters(this.moonVP);
       this.panelsCast = true;
       this.moonDirty = false;
@@ -710,6 +779,7 @@ export class CityRenderer {
       const target = [hero.pos[0] + hero.dir[0], hero.pos[1] + hero.dir[1], hero.pos[2] + hero.dir[2]];
       const vp = multiply(perspective(140 * Math.PI / 180, 1, 30, hero.range), lookAt(hero.pos, target));
       this.spotVP.set(vp, tile * 16);
+      gl.uniform4f(this.depth.u.uEye, hero.pos[0], hero.pos[1], hero.pos[2], 1);
       this.drawCasters(vp, hero.pos);
       this.spotReady.add(i);
     }
@@ -726,6 +796,7 @@ export class CityRenderer {
     if (this.lost || !this.viewProj || !this.city) return;
     const gl = this.gl;
     const cpuStart = performance.now();
+    this.draws = 0;   // the city's draws this frame (drawRun; stats, cv.js ?debug)
     if (adapt) this.adapt(t); else this.lastT = undefined;
     this.checkRest(t, resting);
     const query = this.timerStart();
@@ -771,21 +842,34 @@ export class CityRenderer {
     gl.uniform1f(this.depth.u.uPixel, pixel);
     gl.uniform1f(this.depth.u.uTime, t);
     gl.uniformMatrix4fv(this.depth.u.uViewProj, false, this.viewProj);
+    gl.uniform4f(this.depth.u.uEye, this.camPos[0], this.camPos[1], this.camPos[2], 1);
     gl.colorMask(false, false, false, false);
     gl.depthFunc(gl.LESS);
     const runs = this.visibleRuns();
     this.stats.runs = runs.length;
     this.stats.boxes = runs.reduce((sum, r) => sum + r[1], 0);
+    // (only what hides much: of each cell, its boxes OCCLUDER units big or
+    // more, its first ones (format.js, prepare.js); no car. The
+    // small things, half the boxes, hide little: drawn here they cost more
+    // than the pixels they would spare. They write their depth in the
+    // colour pass instead.)
     gl.bindVertexArray(this.cityVao);
-    for (const [start, count] of runs) this.drawRun(start, count);
+    const occluders = [];
+    for (const [start, count, distance, cell] of runs) {
+      const n = Math.min(count, cell ? cell.occluders : this.always.occluders);
+      if (n) occluders.push([start, n, distance, 0]);
+    }
+    for (const [start, count] of mergeRuns(occluders)) this.drawRun(start, count);
 
-    // ...then the colour of what is in front only
+    // ...then the colour of what is in front only (the rest of the boxes
+    // writing their depth now)
     gl.colorMask(true, true, true, true);
     gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(false);
+    gl.depthMask(true);
     const s = this.scene, u = s.u;
     gl.useProgram(s);
     gl.uniformMatrix4fv(u.uViewProj, false, this.viewProj);
+    gl.uniform4f(u.uEye, this.camPos[0], this.camPos[1], this.camPos[2], 1);
     gl.uniform1f(u.uTime, t);
     gl.uniform1i(u.uShadowPass, 0);
     gl.uniform1f(u.uPixel, pixel);
@@ -812,18 +896,23 @@ export class CityRenderer {
     this.bindTexture(s, 'uMoonShadow', this.moonMap, 3);
     this.films.bind(this, s, 4, 5);
     gl.uniform1f(u.uSearchSpin, this.calm ? 0 : 1);
+    // a drive-in's beam: 20 steps through it, 10 at the levels with fewer lights
+    gl.uniform1i(u.uBeamSteps, this.lightShare < 0.7 ? 10 : 20);
     // each cell with the lights that can reach it
-    for (const [start, count, , cell] of runs) {
-      gl.uniform1ui(u.uLightMask, this.lightMask(cell, lights));
+    // (cells side by side in the buffer with the same lights: one draw)
+    let lastMask = -1;
+    for (const [start, count, , mask] of mergeRuns(runs.map(([start, count, distance, cell]) => [start, count, distance, this.lightMask(cell, lights)]))) {
+      if (mask !== lastMask) { gl.uniform1ui(u.uLightMask, mask); lastMask = mask; }
       this.drawRun(start, count);
     }
-    // (what follows, with every light)
+    // (what follows, with every light, over the city: no depth written)
     gl.uniform1ui(u.uLightMask, ALL_LIGHTS);
+    gl.depthMask(false);
 
     // the light trails, glowing, hidden where the city is in front
     if (this.trailCount) {
       gl.bindVertexArray(this.trailVao);
-      gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, this.trailCount);
+      gl.drawElementsInstanced(gl.TRIANGLES, this.boxIndices, gl.UNSIGNED_SHORT, 0, this.trailCount);
     }
 
     // ---- the sky, where nothing was drawn
@@ -855,7 +944,7 @@ export class CityRenderer {
       // which way the camera looks, mostly
       const fx = -this.view[2], fz = -this.view[10];
       gl.bindVertexArray(this.glassVaos[Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? '+x' : '-x') : (fz > 0 ? '+z' : '-z')]);
-      gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, this.glassCount);
+      gl.drawElementsInstanced(gl.TRIANGLES, this.boxIndices, gl.UNSIGNED_SHORT, 0, this.glassCount);
       gl.disable(gl.BLEND);
       gl.disable(gl.CULL_FACE);
     }
@@ -922,6 +1011,7 @@ export class CityRenderer {
     if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }
     const cpu = performance.now() - cpuStart;
     this.stats.cpu = cpu;
+    this.stats.draws = this.draws;
     this.stats.level = this.level;
     this.stats.rest = this.restLevel;
     this.stats.scale = this.scaleNow;
@@ -934,6 +1024,7 @@ export class CityRenderer {
     gl.uniform4fv(u.uLightColor, lights.col);
     gl.uniform4fv(u.uLightDir, lights.dir);
     gl.uniform1i(u.uLightCount, lights.count);
+    gl.uniform1i(u.uFogLights, Math.round(8 * this.lightShare));
     gl.uniform3fv(u.uCamPos, this.camPos);
     // fog: density at the ground, how fast it thins with height, glow of the lights in it
     gl.uniform3f(u.uFog, 1 / 7000, 1 / 2600, 0.05);
@@ -1060,9 +1151,10 @@ export class CityRenderer {
   // that place in the buffer (WebGL2 can't start a draw at an instance)
   drawRun(start, count) {
     const gl = this.gl;
+    this.draws++;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.cityBuffer);
     for (let i = 0; i < 4; i++) gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, FLOATS * 4, start * FLOATS * 4 + i * 16);
-    gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, count);
+    gl.drawElementsInstanced(gl.TRIANGLES, this.boxIndices, gl.UNSIGNED_SHORT, 0, count);
   }
 
   // the runs of instances to draw now: the cells in the camera's view, the
@@ -1100,9 +1192,28 @@ export class CityRenderer {
       if (count) out.push([cell.start, count, distance, cell]);
     }
     out.sort((a, b) => a[2] - b[2]);
-    if (this.always.count) out.push([this.always.start, this.always.count, 0, null]);
+    // (drawn last: its distance, for the order of the draws, the farthest)
+    if (this.always.count) out.push([this.always.start, this.always.count, Infinity, null]);
     return out;
   }
+}
+
+// Fewer draws: runs of instances [start, count, distance, key] that follow
+// each other in the buffer, with the same key (the lights reaching them),
+// made one; the nearest first still (each by its nearest part). Each draw
+// costs the browser and the driver work of their own (a few hundred a
+// frame before: about half of them join a neighbour).
+function mergeRuns(list) {
+  const byStart = list.slice().sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const run of byStart) {
+    const last = out[out.length - 1];
+    if (last && last[0] + last[1] === run[0] && last[3] === run[3]) {
+      last[1] += run[1];
+      last[2] = Math.min(last[2], run[2]);
+    } else out.push(run.slice());
+  }
+  return out.sort((a, b) => a[2] - b[2]);
 }
 
 // a general 4x4 inverse (the sky needs the inverse of the camera's lens)
