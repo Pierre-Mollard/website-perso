@@ -237,7 +237,9 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # static/js/city/generate.js), its name as their caption. `film`: what a
 # projector across the street shows of it, like a drive-in cinema: `still`
 # (an image) and, if any, `video` (an .mp4 looping, the still until it
-# plays), files of its folder (or, starting with "/", of the site).
+# plays), files of its folder (or, starting with "/", of the site). A group
+# of apps: `screenshots = n`, after the still, its apps' screenshots in
+# turns, n side by side (from the galleries of their pages).
 [[projects]]
 slug = "maxicom"
 screen = "/dev/ttyUSB0"   # the serial console
@@ -269,7 +271,7 @@ text = { en = "a Snake game drawn entirely in Unicode Braille characters, playab
 name = { en = "Mobile apps", fr = "Applications mobiles" }
 tags = "Android"
 screen = "CUBE.EXE"   # a turning cube (NeonCuber)
-film = { still = "/images/cv/apps-film.webp" }   # their logos
+film = { still = "/images/cv/apps-film.webp", screenshots = 3 }   # their logos, then their screenshots
 apps = [
   { slug = "check-it", text = { en = "daily goal tracking (Kotlin, Android Studio)", fr = "suivi d'objectifs au quotidien (Kotlin, Android Studio)" } },
   { slug = "francoquiz", text = { en = "the geography of France as quizzes (Flutter)", fr = "géographie de la France en quiz (Flutter)" } },

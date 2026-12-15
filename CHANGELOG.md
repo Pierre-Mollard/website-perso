@@ -172,6 +172,21 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- The apps' pages are laid out like the projects' pages: logo, tags,
+  name, pitch and a longer description, then a sideways-scrolling row of
+  phone screenshots (from their Google Play listings, the French ones on
+  the French pages), their features and their stack, and the store's
+  button again at the end. Above them, the presentation and the legal
+  documents are tabs, in the app's colour (one row that scrolls sideways
+  on a phone). New texts for the three apps, written from their store
+  listings. The legal documents themselves are unchanged. The sections
+  of a project's or an app's page are drawn by one shared template
+  (`templates/_sections.html`), which has a new `gallery` kind.
+- CV, night look: the mobile apps' panel gives each app's one-line pitch,
+  and their drive-in screen shows their logos and then their real
+  screenshots, three phones at a time, a new picture every 5 seconds
+  while the camera is near (taken from the apps' pages, so each language
+  shows its own).
 - The "New: maxicom" link is gone from the header (`latest` left out of
   `site.toml`; set it again to show the latest thing there).
 - Text over the star background is easier to read: the stars fly at half

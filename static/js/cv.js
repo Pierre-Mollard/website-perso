@@ -78,7 +78,9 @@ const footer = document.querySelector('.site-footer');
 // round it says about it (data-neon: its words, "|" between them;
 // data-screen: the pixel ad of its screens, data-caption: their name;
 // data-neon-added: "below|word", a sign added under each sign of `below`;
-// data-film, data-film-video: what its projector shows, city/films.js;
+// data-film, data-film-video: what its projector shows, city/films.js
+// (data-film-frames: pictures shown in turns after the still, "," between
+// them, each "a|b|c": images side by side);
 // a job's data-ticker: its LED ticker's text, data-station: its metro
 // station's name, data-sign: big letters on a roof by it)
 const plan = panels.map((panel) => ({
@@ -88,7 +90,11 @@ const plan = panels.map((panel) => ({
   screen: panel.dataset.screen ?? null,
   caption: panel.dataset.caption ?? null,
   added: panel.dataset.neonAdded ? Object.fromEntries(panel.dataset.neonAdded.split('|').map((v, k) => [k ? 'word' : 'below', v])) : null,
-  film: panel.dataset.film ? { still: panel.dataset.film, video: panel.dataset.filmVideo ?? null } : null,
+  film: panel.dataset.film ? {
+    still: panel.dataset.film,
+    video: panel.dataset.filmVideo ?? null,
+    frames: panel.dataset.filmFrames ? panel.dataset.filmFrames.split(',').map((f) => f.split('|')) : [],
+  } : null,
   ticker: panel.dataset.ticker ?? null,
   station: panel.dataset.station ?? null,
   sign: panel.dataset.sign ?? null,

@@ -1,0 +1,93 @@
+{#
+  The [[sections]] of a project's or an app's page, each drawn by its kind:
+  media, gallery, features, terminal, code, faq, stack. Included by
+  project.html and app.html, with `entry` (the project or the app: its
+  files), `data` (its .toml, in the page's language) and `ns`, a
+  namespace(video=false): ns.video is set when a video is on the page (the
+  including page then loads video.js).
+
+  gallery: screenshots of a phone app side by side, all the same height, in
+  a row that scrolls sideways (a wide screenshot just takes more room).
+#}
+  {% for section in data.sections %}
+  {% set first_section = loop.first %}
+  <section class="project-section"{% if loop.first %} id="demo"{% endif %}>
+    <h2 class="section-heading"><span class="prompt">$</span> {{ section.title }}</h2>
+
+    {% if section.kind == 'media' %}
+    {% for image in section.images %}
+    {% set m = entry.media(image) %}
+    <figure class="frame">
+      {% if m.poster %}
+      {# a video: nothing is loaded but the poster until it is on screen,
+         then static/js/video.js plays it (never for visitors who ask for
+         less motion: they keep the poster). The alt text as its label. #}
+      {% set ns.video = true %}
+      <video src="{{ m.src }}" poster="{{ m.poster }}" width="{{ m.width }}" height="{{ m.height }}" muted loop playsinline preload="none" data-play aria-label="{{ image.alt }}"></video>
+      {% else %}
+      {# the first image of the page is on the first screen: fetched first;
+         the others when the visitor scrolls near them #}
+      <img src="{{ m.src }}" alt="{{ image.alt }}" width="{{ m.width }}" height="{{ m.height }}" {% if first_section and loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+      {% endif %}
+      {% if image.caption is defined %}<figcaption>{{ image.caption | md }}</figcaption>{% endif %}
+    </figure>
+    {% endfor %}
+
+    {% elif section.kind == 'gallery' %}
+    {# a row that scrolls sideways: focusable, so the arrow keys scroll it
+       too; its images load when they come near the screen #}
+    <ul class="gallery" tabindex="0" aria-label="{{ section.title }}">
+      {% for image in section.images %}
+      {% set m = entry.media(image) %}
+      <li><img src="{{ m.src }}" alt="{{ image.alt }}" width="{{ m.width }}" height="{{ m.height }}" {% if first_section and loop.index <= 3 %}fetchpriority="high"{% else %}loading="lazy"{% endif %}></li>
+      {% endfor %}
+    </ul>
+
+    {% elif section.kind == 'features' %}
+    <ul class="features">
+      {% for item in section['items'] %}<li>{{ item | md }}</li>{% endfor %}
+    </ul>
+
+    {% elif section.kind == 'terminal' %}
+    <div class="terminal">
+      <div class="terminal-bar"><span></span><span></span><span></span><em>{{ section.window }}</em></div>
+      {# a line: "" blank, "# ..." comment, "command", or [command, argument] #}
+      <pre><code>
+      {%- for line in section.lines -%}
+        {%- if line == '' %}
+        {%- elif line is string and line.startswith('#') %}<span class="comment">{{ line }}</span>
+        {%- elif line is string %}<span class="command">{{ line }}</span>
+        {%- else %}<span class="command">{{ line[0] }}</span> {{ line[1] }}
+        {%- endif %}{% if not loop.last %}{{ '\n' }}{% endif %}
+      {%- endfor -%}
+      </code></pre>
+    </div>
+
+    {% elif section.kind == 'code' %}
+    {# a source file coloured by scripts/highlight_code.lua; `text` (optional) above it #}
+    {% if section.text is defined %}<p class="section-text">{{ section.text | md }}</p>{% endif %}
+    <div class="terminal code">
+      <div class="terminal-bar"><span></span><span></span><span></span><em>{{ section.window }}</em></div>
+      <pre><code>{{ entry.fragment(section.file) }}</code></pre>
+    </div>
+
+    {% elif section.kind == 'faq' %}
+    {# questions people type in a search engine, each with its answer; also
+       given to search engines as a FAQPage (scripts/build.py) #}
+    <div class="faq">
+      {% for item in section['items'] %}
+      <h3>{{ item.q }}</h3>
+      <p>{{ item.a | md }}</p>
+      {% endfor %}
+    </div>
+
+    {% elif section.kind == 'stack' %}
+    <ul class="stack">
+      {% for card in section.cards %}
+      <li><span class="stack-icon">{{ card.icon }}</span><strong>{{ card.name }}</strong><span>{{ card.text }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endfor %}
+

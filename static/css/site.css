@@ -444,7 +444,8 @@ body.has-starfield main ::selection { text-shadow: none; }
 .app-card strong { display: block; font-family: var(--font-mono); font-size: 1.1rem; color: var(--text-strong); }
 .app-card-text span { font-size: 0.9rem; color: var(--text-muted); }
 .app-card:hover { border-color: var(--hover-border); transform: translateY(-2px); color: var(--text); }
-.app-card:hover img { box-shadow: 0 0 10px 2px var(--glow), 0 0 24px 4px var(--glow); }
+/* a soft halo in the app's colour, at half strength (the full colour was too much) */
+.app-card:hover img { box-shadow: 0 0 14px 1px color-mix(in srgb, var(--glow) 45%, transparent); }
 
 /* wide screens: the cards are rows, logo on the left (same size), so they
    take less height */
@@ -522,17 +523,41 @@ body.has-starfield main ::selection { text-shadow: none; }
 
 /* ---------------------------------------------------------------- app presentation */
 
-.app-hero {
-  text-align: center;
-  padding: 2rem 1.5rem;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+/* laid out like a project's page (.project-hero...), with its logo above
+   the title and its one-line pitch, mono, in its colour */
+.app-logo {
+  width: 128px;
+  height: 128px;
+  border-radius: 24px;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 0 24px 2px var(--accent-subtle);
 }
-.app-logo { width: 128px; height: 128px; border-radius: 24px; }
-.app-hero h1 { font-family: var(--font-mono); color: var(--text-strong); margin: 1rem 0 0.25rem; }
-.app-subtitle { font-family: var(--font-mono); color: var(--accent); margin: 0 0 1.5rem; }
-.app-description { max-width: 40rem; margin: 0 auto 2rem; }
+.app .project-hero h1 { margin-bottom: 0.5rem; }
+.app-subtitle { font-family: var(--font-mono); color: var(--accent); margin: 0 0 1.25rem; }
+
+/* an app's tabs: its page and its legal documents (_section_nav.html, tabs) */
+.section-nav.tabs ul {
+  gap: 0.5rem;
+  padding: 0;
+  flex-wrap: nowrap;              /* one row: on a phone it scrolls sideways */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.section-nav.tabs li { flex: none; }
+.section-nav.tabs a {
+  display: block;
+  padding: 0.5rem 1rem;
+  margin-bottom: -1px;            /* over the line under the row */
+  border: 1px solid transparent;
+  border-radius: 8px 8px 0 0;
+}
+.section-nav.tabs a[aria-current] {
+  border-color: var(--border);
+  border-bottom-color: var(--bg);  /* the current tab opens onto the page */
+  background: var(--bg);
+}
+.section-nav.tabs a[aria-current]::before { content: none; }
+.section-nav.tabs a:hover { background: var(--hover-subtle); }
 
 /* ---------------------------------------------------------------- legal documents */
 
@@ -593,6 +618,30 @@ body.has-starfield main ::selection { text-shadow: none; }
    shape (the browser keeps the place) and the column sets the size */
 .frame img, .frame video { display: block; width: 100%; height: auto; }
 .frame figcaption { padding: 0.5rem 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-faint); }
+
+/* screenshots of a phone app (gallery): one row, all the same height,
+   scrolled sideways (snapping to a screenshot), the scrollbar thin */
+.gallery {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.75rem;
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.gallery li { flex: none; scroll-snap-align: start; }
+.gallery img {
+  display: block;
+  height: min(30rem, 65vh);
+  width: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-code);
+}
+.gallery:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; }
 
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 /* the "▸" sits in the left padding, so the text (code included) flows as

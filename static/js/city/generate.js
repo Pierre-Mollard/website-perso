@@ -495,7 +495,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // video when the camera is near), shaders.js filmColor and beamColor.
   // Its room taken before the buildings, so nothing on the fronts goes
   // there; no random number drawn (the rest of the city stays the same).
-  const films = [];   // { stop (its index), slot (its place in the pictures), still, video, pos (the screen's middle) }
+  const films = [];   // { stop (its index), slot (its place in the pictures), still, video, frames, pos (the screen's middle) }
   for (const [i, st] of stops.entries()) {
     if (!st.film || films.length >= FILM_SLOTS) continue;
     const zAxis = st.street.axis === 'z';
@@ -527,7 +527,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     take(screenRoom);
     take(projRoom);
     const slot = films.length;
-    films.push({ stop: i, slot, still: st.film.still, video: st.film.video, pos: [sx, yMid, sz] });
+    films.push({ stop: i, slot, still: st.film.still, video: st.film.video, frames: st.film.frames ?? [], pos: [sx, yMid, sz] });
     const on = state({ type: 'power', delay: waveDelay(sz, sx) + 0.8 });
     const steel = [0.05, 0.05, 0.055];
     // the screen (its picture: shaders.js filmColor), its frame, its legs

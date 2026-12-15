@@ -6,9 +6,60 @@ order = 2  # position in the menu and on the home page
 logo = "logo.png"
 # its kind, for search engines (schema.org applicationCategory)
 category = "EducationalApplication"
+accent = "#38BDF8"  # its page's colour (tabs, tags, buttons): readable on the dark background
 color = "#38BDF8"  # glow of its card on the home page
 store_url = "https://play.google.com/store/apps/details?id=com.creepierre.geolearner"
+# Its page, laid out like a project's: `tags` (chips above its name),
+# `description` (the paragraph under it, also given to search engines),
+# then [[sections]] drawn by templates/_sections.html. Screenshots: from its
+# Google Play listing (phone ones, WebP 960 px high), shot-<lang>-<n>.webp
+# where the listing has one set per language.
 subtitle = { en = "Learn & Master French Geography", fr = "Apprenez les départements français" }
-# the card on the home page
-summary = { en = "Learn France geography through different quizzes.", fr = "Apprenez la géographie de la France à travers différents quiz." }
-description = { en = "Discover FrancoQuiz, the perfect app to learn and review French departments in a fun and interactive way! Test your knowledge with varied quizzes: guess the department number, prefecture, location on the map, or name… every combination is possible!", fr = "Découvrez FrancoQuiz, l'application parfaite pour apprendre et réviser les départements français de manière ludique et interactive ! Testez vos connaissances avec des quiz variés : retrouvez le numéro d'un département, sa préfecture, son emplacement sur la carte ou son nom… toutes les combinaisons sont possibles !" }
+tags = ["Android", "Flutter", "Quiz", { en = "Geography", fr = "Géographie" }]
+# the card on the home page, and its line in the CV (night)
+summary = { en = "Learn the French departments on an interactive map, then test yourself with quizzes.", fr = "Apprenez les départements français sur une carte interactive, puis testez-vous en quiz." }
+description = { en = "Learn and review the French departments the fun way. Explore an interactive map of France, then test yourself in every direction: a department's number, its prefecture, its place on the map or its name. Set a daily goal, keep your streak going and watch your scores improve, whether you love geography or have an exam coming.", fr = "Apprenez et révisez les départements français en vous amusant. Explorez une carte interactive de la France, puis testez-vous dans tous les sens : le numéro d'un département, sa préfecture, sa place sur la carte ou son nom. Fixez-vous un objectif quotidien, gardez votre série et regardez vos scores progresser, que vous soyez passionné de géographie ou qu'un examen approche." }
+
+[[sections]]
+kind = "gallery"
+title = { en = "Screenshots", fr = "Captures d'écran" }
+images = { en = [
+  { file = "shot-en-1.webp", alt = "Main menu: the daily goal, best score, longest and current streak, and a chart of the last scores" },
+  { file = "shot-en-2.webp", alt = "Learn mode: the map of France, a department picked with its prefecture and region" },
+  { file = "shot-en-3.webp", alt = "The map zoomed in, departments coloured by score, the Ardennes picked at 100%" },
+  { file = "shot-en-4.webp", alt = "The map in blue shades, by score on the number-to-name quiz" },
+  { file = "shot-en-5.webp", alt = "Search: departments listed with their number, region and score" },
+  { file = "shot-en-6.webp", alt = "Choose your quiz: a grid of quizzes, from number to prefecture, map to name and more" },
+  { file = "shot-en-7.webp", alt = "Quiz: where is this department on the map? Four names to choose from" },
+  { file = "shot-en-8.webp", alt = "Quiz: what is the number of the Hérault? A number pad to type it" },
+], fr = [
+  { file = "shot-fr-1.webp", alt = "Mode apprendre : la carte de France, un département choisi avec sa préfecture et sa région" },
+  { file = "shot-fr-2.webp", alt = "La carte zoomée, les départements colorés selon le score, les Ardennes à 100 %" },
+  { file = "shot-fr-3.webp", alt = "Menu principal : l'objectif quotidien, le meilleur score, les séries et un graphe des derniers scores" },
+  { file = "shot-fr-4.webp", alt = "La carte en nuances de bleu, selon le score au quiz numéro vers nom" },
+  { file = "shot-fr-5.webp", alt = "Choisissez votre quiz : une grille de quiz, du numéro à la préfecture, de la carte au nom et plus" },
+  { file = "shot-fr-6.webp", alt = "Quiz : où se trouve la Gironde ? À toucher sur la carte" },
+  { file = "shot-fr-7.webp", alt = "Quiz : quel est ce département sur la carte ? Quatre noms au choix" },
+  { file = "shot-fr-8.webp", alt = "Quiz : quel est le numéro des Alpes-de-Haute-Provence ? Un pavé numérique pour le taper" },
+] }
+
+[[sections]]
+kind = "features"
+title = { en = "Features", fr = "Fonctionnalités" }
+items = [
+  { en = "Exploration mode: browse an interactive map of France, with the details of each department", fr = "Mode exploration : parcourez une carte interactive de la France, avec les informations de chaque département" },
+  { en = "Every combination as a quiz: number, prefecture, place on the map or name, from any one to any other", fr = "Toutes les combinaisons en quiz : numéro, préfecture, place sur la carte ou nom, de l'un vers l'autre" },
+  { en = "Two ways to answer: multiple choice, or type it yourself for more challenge", fr = "Deux façons de répondre : en QCM, ou en tapant la réponse pour plus de challenge" },
+  { en = "A daily challenge: set a score goal and follow your progress day after day", fr = "Un défi quotidien : fixez un objectif de score et suivez vos progrès jour après jour" },
+  { en = "Stats: scores per department on the map, best score and streaks", fr = "Statistiques : score par département sur la carte, meilleur score et séries" },
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "🤖", name = "Android", text = { en = "Phones and tablets", fr = "Téléphones et tablettes" } },
+  { icon = "🐦", name = "Flutter", text = { en = "UI toolkit", fr = "Framework d'interface" } },
+  { icon = "🎯", name = "Dart", text = { en = "Language", fr = "Langage" } },
+  { icon = "🗺", name = { en = "Map of France", fr = "Carte de France" }, text = { en = "Departments, prefectures", fr = "Départements, préfectures" } },
+]

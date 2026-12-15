@@ -6,9 +6,50 @@ order = 3  # position in the menu and on the home page
 logo = "logo.png"
 # its kind, for search engines (schema.org applicationCategory)
 category = "GameApplication"
+accent = "#5EEAD4"  # its page's colour (tabs, tags, buttons): readable on the dark background
 color = "#0C0059"  # glow of its card on the home page
 store_url = "https://play.google.com/store/apps/details?id=com.creepierre.turbocube"  # published as "turbocube"
+# Its page, laid out like a project's: `tags` (chips above its name),
+# `description` (the paragraph under it, also given to search engines),
+# then [[sections]] drawn by templates/_sections.html. Screenshots: from its
+# Google Play listing (phone ones, WebP 960 px high), shot-<lang>-<n>.webp
+# where the listing has one set per language.
 subtitle = { en = "3D Puzzle Matching Game", fr = "Jeu de puzzle d'association 3D" }
-# the card on the home page
-summary = { en = "A Rubik's Cube-like game where you match identical colors.", fr = "Jeu inspiré du Rubik's Cube où il faut associer les couleurs identiques." }
-description = { en = "NeonCuber is a fusion of the classic Rubik's Cube logic with modern match-3 games like Candy Crush. Slide, rotate, and match colors as you navigate vibrant 3D shapes made of interconnected cubes. Each puzzle is filled with glowing neon hues and fresh challenges. Every level introduces new combinations and patterns to solve: matching identical faces, triggering chain reactions, racing against timers, earning score multipliers, and more.", fr = "NeonCuber propose une fusion entre la logique du Rubik's Cube classique et les jeux de match comme Candy Crush. Faites pivoter et associez des couleurs en explorant des formes 3D composées de cubes interconnectés. Chaque puzzle est composé de couleurs néon lumineuses et de nouveaux défis. À chaque niveau, découvrez des combinaisons différentes à résoudre, des faces à associer, réactions en chaîne, défis chronométrés, multiplicateurs de score, et bien plus encore." }
+tags = ["Android", "Unity", "C#", "Puzzle", "3D"]
+# the card on the home page, and its line in the CV (night)
+summary = { en = "Turn glowing 3D shapes like a Rubik's Cube to match the colours on their faces.", fr = "Faites tourner des formes 3D lumineuses comme un Rubik's Cube pour associer les couleurs." }
+description = { en = "Sliding blocks meet colour matching, in 3D. Rotate the shape to line up the colours on its faces: it starts with plain cubes, then come rectangular blocks and even spheres made of cubes. Climb through the levels in Adventure mode, or chase your best score in Arcade mode, with power-ups to help you and penalties to make it harder.", fr = "Les blocs qui glissent rencontrent l'association de couleurs, en 3D. Faites tourner la forme pour aligner les couleurs sur ses faces : d'abord des cubes classiques, puis des blocs rectangulaires et même des sphères faites de cubes. Progressez de niveau en niveau en mode Aventure, ou visez le meilleur score en mode Arcade, avec des bonus pour vous aider et des malus pour corser le jeu." }
+
+[[sections]]
+kind = "gallery"
+title = { en = "Screenshots", fr = "Captures d'écran" }
+images = [
+  { file = "shot-1.webp", alt = { en = "First level: arrows show how to turn the cube, with the moves and the time left", fr = "Premier niveau : des flèches montrent comment tourner le cube, avec les coups et le temps restants" } },
+  { file = "shot-2.webp", alt = { en = "A neon cube in play, matches bursting into green sparks", fr = "Un cube néon en jeu, des associations qui éclatent en étincelles vertes" } },
+  { file = "shot-3.webp", alt = { en = "A bigger cube, the score and the power-ups in hexagons above it", fr = "Un cube plus grand, le score et les bonus dans des hexagones au-dessus" } },
+  { file = "shot-4.webp", alt = { en = "Level selection: the levels of the Irregular World as a branching red path", fr = "Choix du niveau : les niveaux du monde Irrégulier en chemin rouge qui se ramifie" } },
+  { file = "shot-5.webp", alt = { en = "The game on a wide screen: the cube in the middle, the power-ups on each side", fr = "Le jeu sur grand écran : le cube au milieu, les bonus de chaque côté" } },
+  { file = "shot-6.webp", alt = { en = "The main menu: Arcade, Cube and Sphere modes, credits, colours and settings", fr = "Le menu principal : modes Arcade, Cube et Sphère, crédits, couleurs et réglages" } },
+]
+
+[[sections]]
+kind = "features"
+title = { en = "Features", fr = "Fonctionnalités" }
+items = [
+  { en = "Rubik's Cube moves, match-3 goals: rotate rows of the shape to line up identical colours", fr = "Les gestes du Rubik's Cube, le but d'un jeu de match-3 : tournez des rangées de la forme pour aligner les couleurs identiques" },
+  { en = "Shapes that grow harder: cubes, rectangular blocks, then spheres made of cubes", fr = "Des formes de plus en plus dures : cubes, blocs rectangulaires, puis sphères faites de cubes" },
+  { en = "Adventure mode through worlds of levels, Arcade mode for the high score", fr = "Mode Aventure à travers des mondes de niveaux, mode Arcade pour le meilleur score" },
+  { en = "Power-ups to clear the board, penalties that make puzzles harder, chain reactions and score multipliers", fr = "Des bonus pour vider le plateau, des malus qui corsent les énigmes, réactions en chaîne et multiplicateurs de score" },
+  { en = "Colour palettes to unlock and customize the look", fr = "Des palettes de couleurs à débloquer pour personnaliser le jeu" },
+  { en = "An early version: feedback is welcome to shape the next updates", fr = "Une première version : vos retours sont les bienvenus pour orienter les prochaines mises à jour" },
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "🤖", name = "Android", text = { en = "Phones and tablets", fr = "Téléphones et tablettes" } },
+  { icon = "🎮", name = "Unity", text = { en = "Game engine", fr = "Moteur de jeu" } },
+  { icon = "#", name = "C#", text = { en = "Language", fr = "Langage" } },
+  { icon = "✨", name = "Neon", text = { en = "Glow and particles", fr = "Lueurs et particules" } },
+]

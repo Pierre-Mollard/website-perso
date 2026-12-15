@@ -6,9 +6,61 @@ order = 1  # position in the menu and on the home page
 logo = "logo.png"
 # its kind, for search engines (schema.org applicationCategory)
 category = "LifestyleApplication"
+accent = "#F9E79F"  # its page's colour (tabs, tags, buttons): readable on the dark background
 color = "#F9E79F"  # glow of its card on the home page
 store_url = "https://play.google.com/store/apps/details?id=com.creepierre.risearc"
+# Its page, laid out like a project's: `tags` (chips above its name),
+# `description` (the paragraph under it, also given to search engines),
+# then [[sections]] drawn by templates/_sections.html. Screenshots: from its
+# Google Play listing (phone ones, WebP 960 px high), shot-<lang>-<n>.webp
+# where the listing has one set per language.
 subtitle = { en = "Habit Logger & Tracker", fr = "Journal & Suiveur d'objectifs" }
-# the card on the home page
-summary = { en = "Create daily objectives then track and follow them.", fr = "Créez des objectifs quotidiens, puis suivez et atteignez-les." }
-description = { en = "Stay committed to your goals with Check-It, the habit tracker designed for simplicity and speed. Whether you're aiming to improve your health, productivity, or personal growth, Check-It helps you achieve your goals every day with minimal effort.", fr = "Restez engagé envers vos objectifs avec Check-It, l'application de suivi des habitudes conçue pour la simplicité et la rapidité. Que vous souhaitiez améliorer votre santé, votre productivité ou votre développement personnel, Check-It vous aide à atteindre vos objectifs chaque jour avec un minimum d'effort." }
+tags = ["Android", "Kotlin", { en = "Habits", fr = "Habitudes" }, "SMART"]
+# the card on the home page, and its line in the CV (night)
+summary = { en = "Set a few daily goals, tick them off in seconds, watch your streaks grow.", fr = "Quelques objectifs quotidiens, cochés en quelques secondes, et vos progrès en graphes." }
+description = { en = "A habit tracker made to be fast: set your goals once, the SMART way (specific, measurable, achievable, relevant, time-bound), then log your day in under 10 seconds. Charts show how consistent you are week after week, and nothing else gets in the way.", fr = "Un suivi d'habitudes pensé pour aller vite : définissez vos objectifs une fois, selon la méthode SMART (spécifiques, mesurables, atteignables, réalistes, temporellement définis), puis enregistrez votre journée en moins de 10 secondes. Des graphes montrent votre constance semaine après semaine, sans rien de superflu." }
+
+[[sections]]
+kind = "gallery"
+title = { en = "Screenshots", fr = "Captures d'écran" }
+images = { en = [
+  { file = "shot-en-1.webp", alt = "The logger: a chart of the last days' scores above the list of days, each with its goals ticked" },
+  { file = "shot-en-2.webp", alt = "Fixing a past day: a dialog to tick the goals done on 24/01/2025" },
+  { file = "shot-en-3.webp", alt = "Settings: the active goals, each with its colour, its description and its score" },
+  { file = "shot-en-4.webp", alt = "Dashboard: a radar chart comparing the last four weeks goal by goal" },
+  { file = "shot-en-5.webp", alt = "Dashboard: a radar chart of the monthly comparison" },
+  { file = "shot-en-6.webp", alt = "Dashboard: the completion rate of each goal as coloured bars" },
+  { file = "shot-en-7.webp", alt = "Dashboard: cumulative scores of several goals climbing over the days" },
+  { file = "shot-en-8.webp", alt = "Managing archives: an archived set of goals and logs, ready to restore or delete" },
+], fr = [
+  { file = "shot-fr-1.webp", alt = "Le journal : un graphe des scores des derniers jours au-dessus de la liste des jours, avec leurs objectifs cochés" },
+  { file = "shot-fr-2.webp", alt = "Tableau de bord : un graphe radar comparant les quatre dernières semaines objectif par objectif" },
+  { file = "shot-fr-3.webp", alt = "Tableau de bord : un graphe radar de la comparaison mensuelle" },
+  { file = "shot-fr-4.webp", alt = "Tableau de bord : le taux de réalisation de chaque objectif en barres de couleur" },
+  { file = "shot-fr-5.webp", alt = "Tableau de bord : les scores cumulés de plusieurs objectifs qui montent jour après jour" },
+  { file = "shot-fr-6.webp", alt = "Tableau de bord : le score total jour par jour" },
+  { file = "shot-fr-7.webp", alt = "Corriger un jour passé : une fenêtre pour cocher les objectifs faits le 28/01/2025" },
+  { file = "shot-fr-8.webp", alt = "Paramètres : les objectifs actifs, chacun avec sa couleur, sa description et son score" },
+] }
+
+[[sections]]
+kind = "features"
+title = { en = "Features", fr = "Fonctionnalités" }
+items = [
+  { en = "SMART goals: set them up once, clear and measurable, then just log", fr = "Objectifs SMART : définis une fois, clairs et mesurables, il ne reste qu'à les cocher" },
+  { en = "Your day logged in under 10 seconds, and past days fixed with a long press", fr = "Votre journée enregistrée en moins de 10 secondes, et les jours passés corrigés d'un appui long" },
+  { en = "A dashboard to see how consistent you are: weekly and monthly radars, completion rates, cumulative and total scores", fr = "Un tableau de bord pour voir votre constance : radars par semaine et par mois, taux de réalisation, scores cumulés et total" },
+  { en = "Goals and logs you can edit at any time", fr = "Objectifs et enregistrements modifiables à tout moment" },
+  { en = "Archives: put a finished set of goals aside to keep the dashboard clear, restore it whenever you want", fr = "Archives : mettez de côté des objectifs terminés pour garder un tableau de bord clair, et restaurez-les quand vous voulez" },
+  { en = "Optional sync with Google Drive, and a daily reminder", fr = "Synchronisation optionnelle avec Google Drive, et un rappel quotidien" },
+]
+
+[[sections]]
+kind = "stack"
+title = "Stack"
+cards = [
+  { icon = "🤖", name = "Android", text = { en = "Phones and tablets", fr = "Téléphones et tablettes" } },
+  { icon = "🟣", name = "Kotlin", text = { en = "Language", fr = "Langage" } },
+  { icon = "🛠", name = "Android Studio", text = "IDE" },
+  { icon = "☁", name = "Google Drive", text = { en = "Optional sync", fr = "Synchro optionnelle" } },
+]

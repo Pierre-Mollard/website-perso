@@ -227,7 +227,7 @@ def load_apps(languages: list[str], doc_names: list[str]) -> list[Entry]:
     for folder in sorted((CONTENT / "apps").glob("*/")):
         rel = folder.relative_to(ROOT)
         data = load_toml(folder / "app.toml")
-        require(data, ["name", "order", "logo", "category", "store_url", "subtitle", "description", "summary"], f"{rel}/app.toml")
+        require(data, ["name", "order", "logo", "category", "store_url", "subtitle", "description", "summary", "accent", "tags"], f"{rel}/app.toml")
         docs: dict[str, dict[str, Path]] = {}
         for md in sorted(folder.glob("*.md")):
             # "privacy-policy.fr.md" -> ("privacy-policy", "fr")
@@ -408,6 +408,37 @@ def cv_most_used(jobs: list[dict], picked: list, today: datetime.date) -> list[d
     return [{"item": item, "years": max(1, round(years)), "share": years / longest} for item, years in rows]
 
 
+def film_frames(apps: list[Entry], per_frame: int, where: str):
+    """The pictures a group of apps' projector shows in turns: each "a|b|c",
+    the URLs of the screenshots side by side in it. Per app, from the
+    gallery of its page: its upright (phone) screenshots `per_frame` at a
+    time (a last one with fewer is left out, unless it would be the only
+    one), each wide one alone. A gallery with one list per language gives
+    one list of frames per language ({ en = [...], fr = [...] }, picked
+    when the CV is put in the page's language)."""
+    def frames(app: Entry, images: list[dict]) -> list[str]:
+        tall, wide = [], []
+        for image in images:
+            m = app.media(image)
+            (wide if m["width"] > m["height"] else tall).append(m["src"])
+        groups = [tall[k:k + per_frame] for k in range(0, len(tall), per_frame)]
+        if len(groups) > 1 and len(groups[-1]) < per_frame:
+            groups.pop()
+        return ["|".join(g) for g in groups] + wide
+
+    galleries = []
+    for app in apps:
+        found = [s for s in app.data.get("sections", []) if s.get("kind") == "gallery"]
+        if not found:
+            raise BuildError(f"{where}: {app.slug}'s page has no gallery of screenshots")
+        galleries.append((app, found[0]["images"]))
+    langs = sorted({lang for _, images in galleries if isinstance(images, dict) for lang in images})
+    if not langs:
+        return [f for app, images in galleries for f in frames(app, images)]
+    return {lang: [f for app, images in galleries
+                   for f in frames(app, images[lang] if isinstance(images, dict) else images)] for lang in langs}
+
+
 def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
     """cv.toml's projects, each with what its folder says, all the template
     needs: id (its panel is #cv-p-<id>), name, path (its page; None for a
@@ -437,7 +468,9 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
             apps = []
             for k, app in enumerate(entry["apps"]):
                 require(app, ["slug", "text"], f"{where}.apps[{k}]")
-                apps.append({**page(folder(app["slug"], where)), "text": app["text"]})
+                e = folder(app["slug"], where)
+                # summary: its page's one-line pitch, under its line (night panel)
+                apps.append({**page(e), "text": app["text"], "summary": e.data["summary"]})
             out.append({**entry, "id": "apps", "path": None, "tint": apps[0]["tint"], "stack": entry.get("stack", []),
                         "features": [], "apps": apps, "count": len(apps)})
         else:
@@ -468,6 +501,12 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
                 urls[key], source = p["path"] + name, folder_of / name
             if not source.is_file():
                 raise BuildError(f"{where}: {source} does not exist")
+        if "screenshots" in film:
+            # a group of apps: after the still, its apps' screenshots, taken
+            # from their pages' galleries, in turns (films.js)
+            if not p["apps"]:
+                raise BuildError(f"{where}: screenshots is for a group of apps")
+            urls["frames"] = film_frames([folders[a["slug"]] for a in entries[i]["apps"]], film["screenshots"], where)
         p["film"] = urls
     ids = [p["id"] for p in out]
     if len(set(ids)) != len(ids):
@@ -584,7 +623,8 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects, 
             logo = app.file_url(data["logo"])
             # show_label: whether the menu starts with its name (not for an app:
             # its name is the page's title already)
-            section_nav = {"label": app.name, "show_label": False, "children": app_menu(app)}
+            section_nav = {"label": app.name, "show_label": False, "tabs": True,
+                           "accent": app.data["accent"], "children": app_menu(app)}
             pages.append(
                 Page(path, lang, "app.html", app.name, {"app": app, "data": data, "section_nav": section_nav},
                      description=f"{data['subtitle']}. {data['summary']}",

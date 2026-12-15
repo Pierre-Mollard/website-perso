@@ -267,14 +267,14 @@
      apps: each app, with a link to its page) #}
   {# round its panel: its name on the big sign, its tags on the others;
      its screens play its ad (data-screen), named after it #}
-  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
+  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% if p.film.frames is defined %} data-film-frames="{{ p.film.frames | join(',') }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
     <h3 class="cv-proj-name">{{ p.name }}</h3>
     <p class="cv-tags">{{ p.tags }}</p>
     <p class="cv-meta">{{ p.text[:1] | upper }}{{ p.text[1:] }}</p>
     <span class="cv-load" aria-hidden="true"></span>
     <div class="cv-more"><div>
       {% if p.apps %}
-      <ul>{% for app in p.apps %}<li><a href="{{ url(app.path) }}">{{ app.name }}</a>, {{ app.text }}</li>{% endfor %}</ul>
+      <ul>{% for app in p.apps %}<li><a href="{{ url(app.path) }}">{{ app.name }}</a>, {{ app.text }}<span class="cv-app-pitch">{{ app.summary }}</span></li>{% endfor %}</ul>
       {% elif p.features %}
       <ul>{% for item in p.features %}<li>{{ item | md }}</li>{% endfor %}</ul>
       {% endif %}

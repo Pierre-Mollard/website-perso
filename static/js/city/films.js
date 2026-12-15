@@ -5,6 +5,10 @@
   - The stills: one texture of 2 x 2 slots of 16:9 (1024 x 576 each), each
     image fitted in its slot, bars round it; black until it is loaded
     (then sent into its slot alone).
+  - Pictures in turns (a film's `frames`, a group of apps' screenshots):
+    after its still, one every FRAME_EVERY seconds while the camera is
+    within NEAR, each its images side by side in the slot (loaded the
+    first time the camera comes near), sent into its slot as it turns.
   - The video: of the screen nearest the camera, once the camera is within
     NEAR of it: one <video>, muted, looping, its frames copied into a
     texture of their own as they come; its still shows until it plays.
@@ -16,7 +20,8 @@
 */
 
 const SLOT_W = 1024, SLOT_H = 576;   // a still's place (16:9), 2 x 2 of them
-const NEAR = 6500;                    // the camera this near a screen: its video plays
+const NEAR = 6500;                    // the camera this near a screen: its video plays, its pictures turn
+const FRAME_EVERY = 5;                // seconds each picture of a film's frames shows
 // the texture unit its uploads use, none of the renderer's (binding a
 // texture changes the active unit's: on one of the renderer's, it would
 // replace, say, the moon's shadows for a frame, the whole city flickering)
@@ -44,25 +49,56 @@ export class Films {
     // each image, as it comes, painted in a canvas of one slot and sent
     // into its slot only: a quarter of the whole sent again (an image may
     // come while the camera flies: less of a stall then)
-    const slot = document.createElement('canvas');
-    slot.width = SLOT_W;
-    slot.height = SLOT_H;
-    const slotCtx = slot.getContext('2d');
+    this.slot = document.createElement('canvas');
+    this.slot.width = SLOT_W;
+    this.slot.height = SLOT_H;
     for (const film of films) {
-      const image = new Image();
-      image.decoding = 'async';
-      image.src = film.still;
-      image.decode().then(() => {
+      // its pictures in turns: [still, ...frames], each a list of images
+      // (null until loaded); `shown`: the one on screen, since `since` (ms)
+      film.turns = film.frames?.length ? [null, ...film.frames.map(() => null)] : null;
+      film.shown = 0;
+      film.since = 0;
+      load([film.still]).then((images) => {
         if (this.lost) return;
-        const x = (film.slot % 2) * SLOT_W, y = Math.floor(film.slot / 2) * SLOT_H;
-        const k = Math.min(SLOT_W / image.naturalWidth, SLOT_H / image.naturalHeight);
-        const w = image.naturalWidth * k, h = image.naturalHeight * k;
-        slotCtx.fillStyle = '#000';
-        slotCtx.fillRect(0, 0, SLOT_W, SLOT_H);
-        slotCtx.drawImage(image, (SLOT_W - w) / 2, (SLOT_H - h) / 2, w, h);
-        this.uploadSlot(slot, x, y);
+        if (film.turns) film.turns[0] = images;
+        if (film.shown === 0) this.paint(film, images);
       }, () => {});   // (not there: its slot stays black)
     }
+  }
+
+  // images side by side in a film's slot, as big as they fit, black round
+  // them (one image: the whole slot; phone screenshots: a row of them)
+  paint(film, images) {
+    const ctx = this.slot.getContext('2d');
+    const gap = images.length > 1 ? 28 : 0;
+    const width = images.reduce((sum, im) => sum + im.naturalWidth / im.naturalHeight, 0);   // at height 1
+    const margin = images.length > 1 ? 0.92 : 1;
+    const h = Math.min(SLOT_H * margin, (SLOT_W * margin - gap * (images.length - 1)) / width);
+    let x = (SLOT_W - (h * width + gap * (images.length - 1))) / 2;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, SLOT_W, SLOT_H);
+    for (const im of images) {
+      const w = h * im.naturalWidth / im.naturalHeight;
+      ctx.drawImage(im, x, (SLOT_H - h) / 2, w, h);
+      x += w + gap;
+    }
+    this.uploadSlot(this.slot, (film.slot % 2) * SLOT_W, Math.floor(film.slot / 2) * SLOT_H);
+  }
+
+  // a film with pictures in turns, the camera near: the next one when its
+  // time is up and it is loaded (all of them start loading the first time)
+  turn(film, now) {
+    if (!film.loading) {
+      film.loading = true;
+      film.frames.forEach((urls, k) => load(urls).then((images) => { film.turns[k + 1] = images; }, () => {}));
+    }
+    if (!film.since) film.since = now;
+    if (now - film.since < FRAME_EVERY * 1000) return;
+    const next = (film.shown + 1) % film.turns.length;
+    if (!film.turns[next]) return;   // (not loaded yet: the same one a little longer)
+    film.shown = next;
+    film.since = now;
+    this.paint(film, film.turns[next]);
   }
 
   // a texture of its own bound for work, on WORK_UNIT
@@ -105,7 +141,12 @@ export class Films {
   // each frame: which video plays (the nearest screen's, near enough), and
   // its new frame into its texture
   update(camPos) {
-    if (!this.useVideo || this.lost) return;
+    if (this.lost) return;
+    const now = performance.now();
+    for (const film of this.films) {
+      if (film.turns && Math.hypot(film.pos[0] - camPos[0], film.pos[1] - camPos[1], film.pos[2] - camPos[2]) < NEAR) this.turn(film, now);
+    }
+    if (!this.useVideo) return;
     let best = null, bestD = NEAR;
     for (const film of this.films) {
       if (!film.video) continue;
@@ -166,4 +207,14 @@ export class Films {
     this.lost = true;
     this.stop();
   }
+}
+
+// images, decoded (a promise of them, in the same order)
+function load(urls) {
+  return Promise.all(urls.map((url) => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = url;
+    return image.decode().then(() => image);
+  }));
 }
