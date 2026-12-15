@@ -26,13 +26,18 @@
   at the next panel; "Back to the list" (a panel's link, the ↩ button,
   Esc, the browser's back) flies back to the list. The camera follows one
   path at a time (the main road's places, or a detour's), and changes
-  path only where both are the same place (usePath). The mouse turns the
-  camera's head to look around (a sideways drag on a phone). On arrival a
+  path only where both are the same place (usePath). The automatic tour
+  (cv-tour.js) follows the scroll bar's route, including both detours.
+  The metro map and skill explorer (cv-guide.js) go straight to a station
+  instead, like a deep link. Photo mode (cv-photo.js) pauses the tour to
+  frame a shot.
+  The mouse turns the camera's head to look around (a sideways drag on a
+  phone). On arrival a
   panel unfolds (is-open): its details open one by one, its side panel
   drops down beside it (cv.css). One panel hangs under a footbridge. Past
   the last panel, one more step: the camera goes on to the credits, a
-  pixel billboard on the side of a building, with the page's copyright on
-  it (in place of the footer, kept for screen readers); it boots when the
+  pixel billboard on the side of a building, with a quote on it (cv.toml
+  `quote`; the footer is kept for screen readers); it boots when the
   camera comes.
 
   The panels are HTML over the city, so a building in front of one would
@@ -59,11 +64,15 @@
 import { pose, multiply, translation, invertPose } from './city/math.js';
 import { makeRoute } from './city/route.js';
 import { makeOcclusion } from './city/occlusion.js';
+import { makeGuide } from './cv-guide.js';
+import { makePhoto } from './cv-photo.js';
+import { makeTour } from './cv-tour.js';
 
 const root = document.documentElement;
 const cv = document.querySelector('.cv');
 const camera = document.querySelector('.cv-camera');
 const panels = [...document.querySelectorAll('.cv-section')];
+const ticket = camera.querySelector('.cv-tour-start');
 let canvas = document.querySelector('.cv-gl');   // (a new one after a release: release())
 const controls = document.querySelector('.cv-controls');
 const spacer = document.querySelector('.cv-scroll');
@@ -71,7 +80,9 @@ const toggle = document.querySelector('.cv-toggle');
 const where = document.querySelector('.cv-where');
 const restart = document.querySelector('.cv-restart');
 const header = document.querySelector('.site-header');
-const footer = document.querySelector('.site-footer');
+const { quote } = document.querySelector('.cv-scene').dataset;   // the billboard at the end: its lines, "|" between them
+const guide = makeGuide(camera, visitStop);
+const photo = makePhoto();
 
 // what each panel is (route.js plan): a chapter's list (data-chapter), a
 // panel of its detour (data-detour), or of the main road; and what the city
@@ -144,6 +155,7 @@ const underBridges = route.main.map((i) => route.stops[i]).filter((st) => st.bri
   .map((st) => ({ s: st.s + st.bridge.ahead, y: st.bridge.y }));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+const tour = makeTour(ticket, controls, panels.length + 1, reduceMotion, advanceTour);   // plus the final billboard
 
 let look = 'plain';     // where the page is going: 'plain' or 'night'
 let renderer = null;    // the city, made once (prepare)
@@ -183,14 +195,14 @@ function prepare() {
       neon: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssColor(`--cv-neon-${i}`)),
     };
     // the code that draws the city, fetched at once (its imports with it)
-    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas', 'films', 'visibility']) preload(`./city/${module}.js`);
+    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas', 'pixels', 'films', 'visibility']) preload(`./city/${module}.js`);
     // (made once: after a release, the night again only needs a renderer)
     let made = cityData;
     if (!made) {
       // the worker's code, into the browser's cache all at once: the worker
       // then finds it there instead of asking for one file after the other
-      for (const module of ['worker', 'prepare', 'generate', 'atlas', 'format', 'route', 'math']) warmCache(`./city/${module}.js`);
-      made = buildCity({ plan, palette, detail: phone ? 0.6 : 1, credits: creditLines() });
+      for (const module of ['worker', 'prepare', 'generate', 'atlas', 'pixels', 'format', 'route', 'math']) warmCache(`./city/${module}.js`);
+      made = buildCity({ plan, palette, detail: phone ? 0.6 : 1, credits: quote.split('|') });
       made.catch(() => {});   // (a failure is handled where it is awaited, below)
     }
     const { CityRenderer } = await import('./city/renderer.js');
@@ -279,15 +291,6 @@ function buildCity(args) {
   });
 }
 
-// the billboard's two lines: the footer's copyright, cut after its first
-// sentence ("© 2026 Name." / "All rights reserved."), in capitals
-function creditLines() {
-  const text = (footer?.textContent ?? '').trim().replace(/\s+/g, ' ');
-  const cut = text.search(/\.\s/);
-  const lines = cut > 0 ? [text.slice(0, cut), text.slice(cut + 1)] : [text, ''];
-  return lines.map((l) => l.trim().replace(/\.$/, '').toLocaleUpperCase(root.lang || undefined));
-}
-
 // ------------------------------------------------------------ the layout in the street
 
 // Sizes of the moment: the window, the lens, where each panel hangs and
@@ -306,9 +309,11 @@ function layout() {
   const W = root.clientWidth || window.innerWidth;
   const H = root.clientHeight || window.innerHeight;
   const focal = H / 2 / Math.tan(FOV / 2);
-  const narrow = W < 760;
+  const narrow = W <= 760;  // cv.css: the side panel moves inside at 47.5rem
   // A phone (upright or sideways), or a narrow window: a scrollable sheet.
   const compact = narrow || phone;
+  // Measure the bar in its new layout, including on crossing 760px.
+  root.classList.toggle('cv-sheet', compact);
   // (compact and wider than tall, a phone held sideways: the sheet on the
   // right, the whole height; the city, the panel's place, on the left)
   const sideways = compact && W > 1.2 * H;
@@ -331,12 +336,16 @@ function layout() {
   // the sizes of the panels unfolded, with their side panels (cv-measure:
   // all open at once, nothing moving), to frame them as they will be.
   // Leaving the compact layout on resize: measure as desktop panels.
-  if (!compact) root.classList.remove('cv-sheet', 'cv-compact');
-  const sizes = panels.map((panel) => {
+  if (!compact) root.classList.remove('cv-compact');
+  // Frame the ticket with the intro, as one stop. A phone splits its
+  // fixed space between the sheet and the ticket in CSS.
+  const ticketH = street && !compact ? ticket.offsetHeight : 0;
+  const sizes = panels.map((panel, i) => {
     if (compact && street) return { w: sheetW, h: Math.round(sheetH), aw: 0, ah: 0 };
     const aside = panel.querySelector('.cv-aside');
     const beside = aside && !narrow && !compact;   // on a phone it is inside the panel, at its end
-    return { w: panel.offsetWidth, h: panel.offsetHeight, aw: beside ? aside.offsetWidth + ASIDE_GAP : 0, ah: beside ? aside.offsetHeight : 0 };
+    const h = panel.offsetHeight + (i === 0 && ticketH ? ASIDE_GAP + ticketH : 0);
+    return { w: panel.offsetWidth, h, aw: beside ? aside.offsetWidth + ASIDE_GAP : 0, ah: beside ? aside.offsetHeight : 0 };
   });
   root.classList.remove('cv-measure');
   root.classList.toggle('cv-compact', compact);
@@ -349,7 +358,7 @@ function layout() {
   }
   // what frames a thing of this size: the camera's distance to it (whole
   // on screen; compact: as wide as the screen, as tall as it is)
-  const fitAll = (groupW, groupH) => focal * Math.max(1.06, groupH / (0.92 * room), groupW / ((narrow ? 0.94 : 0.7) * W));
+  const fitAll = (groupW, groupH, depth = 0) => Math.max(1.06 * focal, groupH * focal / (0.92 * room) + depth, groupW * focal / ((narrow ? 0.94 : 0.7) * W));
   const stops = panels.map((panel, i) => {
     const st = route.stops[i];   // on its road: the main one, or its detour's
     const { w, h, aw, ah } = sizes[i];
@@ -370,7 +379,12 @@ function layout() {
     const toSheet = (sheetL + sheetR) / 2 - W / 2;
     const toTop = top + h * focal / Math.max(1, D) / 2 - H / 2;
     const X = toSheet * D / focal, Y = -toTop * D / focal;
-    const distance = compact ? sinL * Y + cosL * D : fitAll(groupW, groupH);
+    // On wide, shallow windows, frame the intro and ticket by their
+    // nearer edge. Limit their sideways shift below so tilting them
+    // toward the camera brings that edge at most ~15% of their width closer.
+    const withTicket = i === 0 && ticketH > 0;
+    const depth = withTicket ? 0.15 * w : 0;
+    const distance = compact ? sinL * Y + cosL * D : fitAll(groupW, groupH, depth);
     // where along the way: `distance` ahead of the stop (but short of the
     // next corner: st.room; then the camera further back), or, hanging
     // from a footbridge (route.js hang), where the bridge is, the camera
@@ -413,7 +427,8 @@ function layout() {
     // on screen: its edge at least 7% of the width from the side (it is
     // turned toward the camera: its near edge shows larger)
     const onScreen = groupW * focal / distance;
-    const shift = compact ? 0 : Math.max(0, Math.min(0.17 * W, W / 2 - onScreen / 2 - 0.07 * W));
+    const maxShift = withTicket ? 0.25 * focal : 0.17 * W;
+    const shift = compact ? 0 : Math.max(0, Math.min(maxShift, W / 2 - onScreen / 2 - 0.07 * W));
     // (sideways: the panel's place in the left part, beside the sheet)
     const camLat = compact ? groupLat - X : groupLat - side * shift * distance / focal;
     // a little above it, looking down at it; higher still to show it lower
@@ -423,7 +438,7 @@ function layout() {
     // from its top at the top of the free part down to its bottom at its
     // bottom, each step three quarters of the screen further (camera
     // places: views, its height on screen lower by `off` px each)
-    const tall = groupH * focal / distance;
+    const tall = groupH * focal / (distance - depth);
     const reach = tall / 2 - room / 2 + 10;
     // (compact: one place; the panel is a flat sheet there, read by
     // scrolling it with a finger, cv-sheet below)
@@ -448,6 +463,12 @@ function layout() {
     const still = pose(x, y, z, yaw, pitch);
     const matrix = multiply(still, translation(0, h / 2, 0));
     const parked = { still, matrix, transform: cssObject(matrix), arrived: 1, flying: false };
+    if (withTicket) {
+      // The ticket opens once the intro lands. Share its plane so both
+      // panels follow the camera without another transform per frame.
+      ticket.style.setProperty('--ticket-width', `${w}px`);
+      ticket.style.setProperty('--ticket-pose', `${parked.transform} translateY(${h - ticketH}px)`);
+    }
     return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, road: st.road, s: st.s + ahead - distance, views, parked };
   });
   // the credits: the camera in front of the billboard, framing it (with
@@ -522,7 +543,6 @@ function layout() {
   // the one in front is a flat sheet from under the header down to the
   // buttons at most, scrolled with a finger (cv.css cv-sheet); the city
   // flies from place to place behind it.
-  root.classList.toggle('cv-sheet', compact);
   if (!compact) dropPreviews();
   shown = '';   // the bar's label depends on the layout, too
   placesChanged = true;   // the panels' shadows are redrawn (placePanels)
@@ -540,7 +560,10 @@ function layout() {
 let goal = 0;       // a place of the path: 2, the third; 2.4, on the way (free view)
 let lead = 0;       // what the camera follows: it joins the goal in half a second, so it sets off gently
 let setOff = 0;     // not before then (clock): a phone's sheet fades out first (go)
-const LEAD = 6;     // how fast it joins it (1/s)
+// Scale the lead and the spring together: the same easing and braking,
+// a little quicker. The city's clock and the input delays stay in seconds.
+const TRAVEL_RATE = 1.15;
+const LEAD = 6 * TRAVEL_RATE;     // how fast it joins it (1/s)
 let barAt = 0;      // where showBar last left the bar: elsewhere, the visitor moved it
 let barHeld = false;   // the visitor is moving it
 let byBar = false;     // what is going on comes from the bar: it must not be moved under the hand
@@ -578,7 +601,7 @@ let speed = 0;         // velocity along the road, in warpOf's units per second
 // (the main road past a whole detour: several blocks): up to FAR_MAX.
 // A step's length counts its corners as longer (warpOf): round a corner
 // the camera goes slower, so it turns slowly.
-const GLIDE = 3.0;     // the spring's rate (1/s) on a wide screen: most of a step in ~1.3 s
+const GLIDE = 3 * TRAVEL_RATE;   // the spring's rate (1/s) on a wide screen
 const FAR = 4500;      // a step longer than this (units along the way) is slower...
 const FAR_MAX = 3;     // ... up to this many times
 
@@ -661,6 +684,7 @@ function aimLook() {
 let drag = null;
 window.addEventListener('pointermove', (event) => {
   if (event.pointerType === 'mouse') {
+    if (event.target.closest?.('dialog')) return;
     pointer = [(event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1];
     aimLook();
   } else if (drag && event.pointerId === drag.id) {
@@ -669,7 +693,9 @@ window.addEventListener('pointermove', (event) => {
 }, { passive: true });
 window.addEventListener('pointerdown', (event) => {
   // (a phone's sheets: a sideways swipe goes to the next place instead)
-  if (event.pointerType !== 'mouse' && !view?.compact) drag = { id: event.pointerId, x: event.clientX, from: mouse.tx };
+  if (event.pointerType !== 'mouse' && !view?.compact && !event.target.closest?.('dialog')) {
+    drag = { id: event.pointerId, x: event.clientX, from: mouse.tx };
+  }
 }, { passive: true });
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drag = null; }, { passive: true });
 document.addEventListener('mouseleave', () => { mouse.tx = 0; mouse.ty = 0; });
@@ -681,7 +707,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // as panels (layout): the camera's place in front of the first one moves a
 // little. It must not jump (the city and the panels with it): it starts
 // from where it was and glides there, CAM_SHIFT s, while the panels fly.
-const CAM_SHIFT = 1.6;
+const CAM_SHIFT = 1.6 / TRAVEL_RATE;
 let camShift = null;   // { lat, y, start, duration }: what it still has to go
 
 // across the way, the camera moves over between these shares of a move
@@ -978,8 +1004,9 @@ function frame(now) {
   // and a phone warms up). Keep the next deadline on that cadence even if
   // the screen's rate isn't a multiple of it (e.g. 90 or 144 Hz).
   const street = look === 'night' && root.classList.contains('cv-3d');
-  const resting = street && !camShift && !flights.some(Boolean)
-    && Math.abs(goal - progress) < 0.002 && Math.abs(speed) < 0.01 * FAR
+  const held = tour.active && (tour.paused || guide.active || !menu.hidden || document.hidden);
+  const resting = photo.active ? photo.still : street && !camShift && !flights.some(Boolean)
+    && (held || (Math.abs(goal - progress) < 0.002 && Math.abs(speed) < 0.01 * FAR))
     && (reduceMotion || Math.max(Math.abs(mouse.tx - mouse.x), Math.abs(mouse.ty - mouse.y), Math.abs(Number(free) - freeMix)) < 0.002);
   const settled = resting && (view.compact || t - lastMove > 2);
   // (resting at a quality that can't hold 60 a second: a steady 30 rather
@@ -996,13 +1023,23 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, t - lastTime));
   nextFrame = (t - due < gap ? due : t) + gap;
   lastTime = t;
+  if (photo.active) photo.render(renderer, t);
+  else drawTour(t, dt, resting, street, held);
+  // the graphics card gave up: plain, and no button (it would fail again)
+  if (renderer.lost) { goPlain(); stop(); release(); toggle.hidden = true; return; }
+  // back to plain, the city faded out: its memory freed (release)
+  if (look === 'plain' && exposure < 0.01) { stop(); release(); return; }
+  requestAnimationFrame(frame);
+}
+
+function drawTour(t, dt, resting, street, held) {
   // The lift-off and the camera use the same bounded step. A long first
   // paint mustn't skip part of the flight. Keep real time for measuring
   // the frame rate, the city's lights and input deadlines.
   motionTime += dt;
   const work = performance.now();
 
-  glide(t, dt);
+  if (!held) glide(t, dt);
   // on a detour: back on the main road's path where they are the same
   // place again, once the camera is there (and staying there)
   byBar = barHeld;
@@ -1048,16 +1085,15 @@ function frame(now) {
   renderer.setCamera(cam.matrix, FOV);
   placePanels(cam, motionTime);
   showWhere();
+  if (tour.active && !held && Math.abs(progress - goal) < 0.02) {
+    const target = view.path[goal].panel;
+    if (!flights[target]) tour.read(dt, panels[target], view.compact);
+  }
 
   const panelsMs = performance.now() - work;
   // The paper's layout transition isn't a measure of the city's speed.
   renderer.render(t, { exposure, glitch, reading, resting, adapt: street });
   if (debug) showDebug(t, panelsMs);
-  // the graphics card gave up: plain, and no button (it would fail again)
-  if (renderer.lost) { goPlain(); stop(); release(); toggle.hidden = true; return; }
-  // back to plain, the city faded out: its memory freed (release)
-  if (look === 'plain' && exposure < 0.01) { stop(); release(); return; }
-  requestAnimationFrame(frame);
 }
 
 let nextFrame = 0;
@@ -1089,6 +1125,7 @@ function showDebug(t, panelsMs) {
   if (t < debugNext) return;
   if (!debugBox) {
     debugBox = document.createElement('pre');
+    debugBox.className = 'cv-debug';
     debugBox.style.cssText = 'position:fixed;left:8px;top:70px;z-index:20;margin:0;padding:6px 8px;font:11px/1.4 monospace;color:#cfe;background:rgba(0,0,0,.7);pointer-events:none';
     document.body.append(debugBox);
   }
@@ -1123,6 +1160,7 @@ function placePanels(cam, t) {
     const to = Math.round(goal);
     const target = view.path[to]?.panel;
     const sheetUp = view.compact && Math.abs(progress - to) < 0.03 && !flights[target] ? target : undefined;
+    setClass(ticket, 'is-here', view.compact ? sheetUp === 0 : progress < 0.12 && !flights[0]);
     panels.forEach((panel, i) => {
       const p = panelPose(i, t);
       const st = view.stops[i];
@@ -1290,6 +1328,8 @@ function showWhere() {
   const i = view.path[at].panel ?? -1;   // (-1: the credits)
   if (`${way.key} ${i}` === shown) return;
   shown = `${way.key} ${i}`;
+  if (tour.active) tour.locate(i);
+  guide.locate(i < 0 ? END.slice(1) : panels[i].id);
   const d = i >= 0 ? detourOf(i) : null;
   root.classList.toggle('cv-detour', !!d);
   // (a phone's sheet: with the name of what it counts, "Experience ·
@@ -1365,7 +1405,7 @@ let start0 = { at: 0, lead: 0, named: false };   // (startScene, at the night's 
 // camera lands in SWIFT_FLIGHT s at least (it is near: its flight is
 // short), and the camera settles as quickly (camShift).
 const SWIFT_PAPER = 0.6;
-const SWIFT_FLIGHT = 0.8;
+const SWIFT_FLIGHT = 0.8 / TRAVEL_RATE;
 
 // a section's name: a chapter's (data-name), or its heading's words
 // ("Skills", without its number); the intro has none
@@ -1469,6 +1509,7 @@ async function liftOff() {
   root.classList.remove('cv-tuck', 'cv-swift');
   document.querySelectorAll('.cv-aside').forEach((aside) => { aside.style.maxHeight = ''; });
   root.classList.add('cv-3d');
+  guide.links(true);
   wheelSteps(true);
   // in the street the page's scroll is the camera's place: the browser
   // must not put back one it kept when its back button is used (popstate)
@@ -1498,6 +1539,10 @@ async function liftOff() {
 
 function goPlain() {
   clearTimers();
+  tour.stop();
+  guide.close();
+  photo.close();
+  setMenu(false);
   look = 'plain';
   updateButton();
   exposureTarget = 0;
@@ -1520,6 +1565,7 @@ function goPlain() {
     activeKey = 'main';
     history.scrollRestoration = 'auto';
     wheelSteps(false);
+    guide.links(false);
     flights = [];
     camera.style.transform = '';
     previewBox.style.transform = '';
@@ -1565,6 +1611,7 @@ document.querySelector('.cv-print').addEventListener('click', () => window.print
 // works: it covers the whole tour, jobs and projects too (barMoved).
 function step(by) {
   if (!root.classList.contains('cv-3d') || !view) return;
+  tour.stop();
   pending = null;   // (the visitor goes elsewhere: a panel asked for earlier is forgotten)
   const way = view.active;
   // (past a detour's end already: counted from there, go)
@@ -1669,7 +1716,7 @@ function moved() {
 }
 try { if (localStorage.getItem('cv-moved')) root.classList.add('cv-moved'); } catch { /* (private mode) */ }
 
-// A phone's sheet: the ⋯ menu (the plain look, print) above the bar's end
+// The bar and its ⋯ menu share the same actions.
 const menuButton = document.querySelector('.cv-menu-button');
 const menu = document.querySelector('.cv-menu');
 function setMenu(open) {
@@ -1677,14 +1724,22 @@ function setMenu(open) {
   menuButton.setAttribute('aria-expanded', String(open));
 }
 menuButton.addEventListener('click', () => setMenu(menu.hidden));
-menu.addEventListener('click', (event) => {
+controls.addEventListener('click', (event) => {
   const what = event.target.closest('button')?.dataset.do;
-  if (!what) return;
+  if (!what || look !== 'night' || !root.classList.contains('cv-3d')) return;
+  // A dialog restores focus to its opener, which must still be visible.
+  if (!menu.hidden) menuButton.focus({ preventScroll: true });
   setMenu(false);
-  if (what === 'plain') toggle.click();
+  if (what === 'map' || what === 'skills') guide.open(what);
+  else if (what === 'photo') {
+    photo.open(cameraPose(progress, motionTime), FOV);
+    renderer.setPanels([]);
+    renderer.setTrails([]);
+    placesChanged = true;   // restore the panels and their shadows on return
+  } else if (what === 'plain') toggle.click();
   else if (what === 'restart') restart.click();
   else if (what === 'blackout') setDark(!dark);
-  else window.print();
+  else if (what === 'print') window.print();
 });
 // (closed by a tap anywhere else, or Esc)
 document.addEventListener('click', (event) => {
@@ -1710,13 +1765,16 @@ function usePath(path, from = null) {
     progress = placeAt(next, next[after] + distanceAt(old, progress) - old[before]);
     goal += after - before;
   }
-  activeKey = path.key;
-  view.active = path;
-  view.path = path.places;
+  selectPath(path);
   // The lead can be several places ahead on a road we're no longer on,
   // even beyond the end of the new one. Keep the velocity at the fork.
   lead = progress;
   showBar();
+}
+function selectPath(path) {
+  activeKey = path.key;
+  view.active = path;
+  view.path = path.places;
   shown = '';
 }
 // back on the main road (frame: the camera is where they meet)
@@ -1762,6 +1820,8 @@ function flyToPanel(i) {
 // history gets a step (its back, a phone's back gesture: back to the list)
 function openPanel(i) {
   if (i < 0) return;
+  tour.stop();
+  pending = null;
   if (detourOf(i)) {
     const state = { cvPanel: i }, address = `#${panels[i].id}`;
     if (Number.isInteger(history.state?.cvPanel)) history.replaceState(state, '', address);
@@ -1769,9 +1829,38 @@ function openPanel(i) {
   }
   flyToPanel(i);
 }
+// The metro is a shortcut. Go straight to the same place as a deep link,
+// even mid-flight or on another branch. Riding the roads between two
+// distant stations can otherwise take several seconds and two transfers.
+function visitStop(id) {
+  tour.stop();
+  const i = sceneOf(`#${id}`) ?? 0;
+  const branch = detourOf(i);
+  const path = branch ? view.paths.find((p) => p.detour === branch) : view.paths[0];
+  if (path !== view.active && Number.isInteger(history.state?.cvPanel)) history.replaceState(null, '');
+  selectPath(path);
+  pending = mainNext = null;
+  speed = setOff = 0;
+  progress = goal = lead = firstPlace(i < 0 ? undefined : i);
+  if (flights.some(Boolean)) {
+    flights = [];
+    trails.length = 0;
+    placesChanged = true;
+  }
+  camShift = null;
+  // A shortcut during lift-off can outrun the wave that lights the signs.
+  renderer.powerOn();
+  if (view.compact) moved();
+  showBar();
+  showWhere();
+  // A skill button that opened the guide can now be off screen.
+  if (camera.contains(document.activeElement)) controls.querySelector('[data-do="map"]').focus({ preventScroll: true });
+  if (!reduceMotion) cv.parentElement.animate({ opacity: [0, 1] }, { duration: 360, easing: 'ease-out' });
+}
 // "Back to the list": by the browser's history if the detour put a step
 // in it (popstate, below), so its back button does the same
 function goBack() {
+  tour.stop();
   if (view.active.main) return;
   if (Number.isInteger(history.state?.cvPanel)) history.back();
   else backToList();
@@ -1783,6 +1872,7 @@ function backToList() {
 }
 window.addEventListener('popstate', (event) => {
   if (!root.classList.contains('cv-3d') || !view) return;
+  tour.stop();
   const i = event.state?.cvPanel;
   if (Number.isInteger(i)) { flyToPanel(i); return; }
   // (an address typed, or a step back to the list: its address)
@@ -1791,24 +1881,34 @@ window.addEventListener('popstate', (event) => {
   else if (location.hash === '' && view.active.main) flyToScene(0);
   else backToList();
 });
-// The scroll bar moved by hand: the camera goes to the place of the tour
-// nearest to where it is, by the detours too. Moved by showBar: nothing
-// to do.
+// The automatic tour takes the same route as the scroll bar. Find the
+// next place in the current layout: a resize can change how many views
+// a tall panel needs. No history entry for each job or project.
+function advanceTour(first) {
+  if (free) setFree(false);
+  const next = first ? 1 : Math.round(barPlace()) + 1;
+  goToPlace(view.tour[next]);
+}
+function goToPlace({ panel, k }) {
+  pending = null;
+  if (panel < 0) goMain(view.paths[0].places.length - 1);
+  else if (view.active.spans.has(panel)) {
+    const [first, last] = view.active.spans.get(panel);
+    go(Math.min(first + k, last));
+  } else flyToPanel(panel);
+}
+// The scroll bar moved by hand: the camera goes to the nearest place.
+// Moved by showBar: nothing to do.
 function barMoved() {
   if (!root.classList.contains('cv-3d') || !view || Math.abs(window.scrollY - barAt) < 2) return;
+  tour.stop();
   barAt = window.scrollY;
   barHeld = true;
   // (at its very end: the credits, whatever the page's height)
   const last = view.tour.length - 1;
   const end = barAt >= root.scrollHeight - window.innerHeight - 2;
-  const { panel, k } = view.tour[end ? last : Math.min(last, Math.round(barAt / view.step))];
   byBar = true;
-  pending = null;
-  if (panel < 0) goMain(view.paths[0].places.length - 1);
-  else if (view.active.spans.has(panel)) {
-    const [first, lastOne] = view.active.spans.get(panel);
-    go(Math.min(first + k, lastOne));
-  } else flyToPanel(panel);
+  goToPlace(view.tour[end ? last : Math.min(last, Math.round(barAt / view.step))]);
   byBar = false;
 }
 // Let go of: the bar comes to rest on the place the camera goes to
@@ -1850,10 +1950,9 @@ function wheelSteps(on) {
 }
 function onWheel(event) {
   // (ctrl + wheel: the browser's zoom)
-  if (!root.classList.contains('cv-3d') || event.ctrlKey) return;
-  // (a narrow window's sheet, cv-sheet: the wheel scrolls its text; on the
-  // city above it, it steps)
-  if (view?.compact && event.target.closest?.('.cv-section')) return;
+  if (!root.classList.contains('cv-3d') || event.ctrlKey || event.target.closest?.('dialog, .cv-menu')) return;
+  // Reading within a sheet pauses the tour. Changing stations takes over.
+  if (view?.compact && event.target.closest?.('.cv-section')) { tour.pause(); return; }
   event.preventDefault();
   const turn = event.deltaY * (event.deltaMode === 1 ? 30 : event.deltaMode === 2 ? 600 : 1);
   if (free) { roll(turn); return; }
@@ -1875,11 +1974,13 @@ function onWheel(event) {
 // one before; up and down on the city above it still make a step.
 let swipe = null;
 window.addEventListener('touchstart', (event) => {
-  if (event.touches.length === 1 && !event.target.closest?.('.cv-controls')) {
+  swipe = null;
+  if (event.touches.length === 1 && !event.target.closest?.('.cv-controls, dialog')) {
     swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, sheet: !!event.target.closest?.('.cv-section') };
   }
 }, { passive: true });
 window.addEventListener('touchmove', (event) => {
+  if (swipe?.sheet && view?.compact) tour.pause();
   if (!free || !swipe || !view || !root.classList.contains('cv-3d') || event.touches.length !== 1) return;
   if (view.compact && swipe.sheet) return;   // (a phone's sheet: its text scrolls)
   const y = event.touches[0].clientY;
@@ -1900,7 +2001,7 @@ document.querySelector('.cv-prev').addEventListener('click', () => step(-1));
 document.querySelector('.cv-next').addEventListener('click', () => step(1));
 document.querySelector('.cv-up').addEventListener('click', goBack);
 // at the end, back to the start: the camera flies back along the way
-restart.addEventListener('click', () => { pending = null; go(0); });
+restart.addEventListener('click', () => { tour.stop(); pending = null; go(0); });
 // Free view (cv.css cv-free-view): the mouse looks around widely, and the
 // wheel or a finger moves the camera freely, stopping anywhere between two
 // places (the keys, ‹ › and the scroll bar still go from place to place). Back to
@@ -1913,7 +2014,7 @@ function setFree(on) {
   aimLook();
   if (!on && view && root.classList.contains('cv-3d')) go(Math.round(goal));
 }
-freeButton.addEventListener('click', () => setFree(!free));
+freeButton.addEventListener('click', () => { tour.stop(); setFree(!free); });
 
 // The light switch: the city's power cut (a blackout), or back, in a wave
 // from where the camera is (renderer.js setPower): the signs, the
@@ -1939,13 +2040,14 @@ function setDark(on) {
 }
 blackoutButtons[0].addEventListener('click', () => setDark(!dark));
 window.addEventListener('keydown', (event) => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
+  if (photo.active || guide.active || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
   if (event.key === ' ' && event.target.closest?.('button, a')) return;   // (there it presses the button)
   if (!root.classList.contains('cv-3d') || !view) return;
   const by = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': event.shiftKey ? -1 : 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[event.key];
   if (by) { event.preventDefault(); step(by); }
-  else if (event.key === 'Home') { event.preventDefault(); pending = null; go(0); }
-  else if (event.key === 'End') { event.preventDefault(); pending = null; goMain(view.paths[0].places.length - 1); }
+  else if (event.key === 'Home') { event.preventDefault(); restart.click(); }
+  else if (event.key === 'End') { event.preventDefault(); tour.stop(); pending = null; goMain(view.paths[0].places.length - 1); }
+  else if (event.key === 'Escape' && tour.active) { event.preventDefault(); tour.stop(); }
   else if (event.key === 'Escape' && !view.active.main) { event.preventDefault(); goBack(); }
 });
 
@@ -1995,8 +2097,13 @@ window.addEventListener('resize', () => {
 // it, flies to that panel (a job's, a project's: by its detour)
 function flyTo(target) {
   if (!root.classList.contains('cv-3d') || !view) return;
-  const i = panels.findIndex((panel) => panel.contains(target));
-  if (i >= 0) flyToPanel(i);
+  // The ticket is a separate control, not a destination. A skill on the
+  // current panel holds the tour until the guide closes or a stop is chosen.
+  const i = panels.indexOf(target.closest('.cv-section'));
+  if (i < 0) return;
+  if (tour.active && target.closest('.is-here .cv-skill')) return;
+  tour.stop();
+  flyToPanel(i);
 }
 cv.addEventListener('focusin', (event) => flyTo(event.target));
 // In the street, the links within the page (#cv-...: a list's entries,

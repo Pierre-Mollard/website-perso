@@ -134,9 +134,17 @@
   --cv-neon-7: #3dffc5;
   --cv-neon-8: #ff4d4d;
 
-  /* fonts: system fonts only, nothing to download */
+  /* System fonts everywhere except the name on the home page. */
   --font-mono: ui-monospace, "JetBrains Mono", "Fira Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-name: "PM Signal", var(--font-mono);
+}
+
+/* Three parallel strokes per letter, drawn just for "Pierre Mollard". */
+@font-face {
+  font-family: "PM Signal";
+  src: url("/fonts/pm-signal.woff2") format("woff2");
+  font-display: swap;
 }
 
 /* shades of the accent, computed from it wherever it is set */

@@ -48,9 +48,9 @@ its section below becomes the notes of the GitHub release (see README.md).
   some low, five of them at special places (under a footbridge between
   two towers, a building open on pillars with a little street inside, a
   night market, a megastructure, low roofs with glass terraces). Past the last
-  panel, one more step goes to the credits: the copyright on a pixel LED
-  billboard on the side of a building, booting as the camera comes (the
-  footer stays for screen readers). Buildings in front of a panel hide
+  panel, one more step goes to the credits: a quote (Alan Kay) on a pixel
+  LED billboard on the side of a building, booting as the camera comes
+  (the footer stays for screen readers). Buildings in front of a panel hide
   it (each panel is clipped to what the camera sees of it), and so do
   the footbridges and skybridges across the street, their glass too (a
   panel never shows through a bridge, nor over one in the middle of it).
@@ -134,7 +134,7 @@ its section below becomes the notes of the GitHub release (see README.md).
   screens' animations are drawn in whole LEDs, as a real LED matrix
   shows them: lines one LED thick and joined at every screen size
   (oscilloscope, heart monitor, radar, cube, steam, frames), shapes on
-  the LED grid (microcontroller pins, spectrum bars, sale blocks, the
+  the LED grid (microcontroller pins, spectrum bars, the
   multicore die), tickers sliding a whole LED at a time with letters
   that keep their shape; the snake plays a real game on its grid (a
   step a tick, quarter turns only, to each apple in turn, growing as it
@@ -172,6 +172,8 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- New portrait on the CV and in the header. The home page sets the name
+  in PM Signal, a three-line display face drawn for it.
 - CV, night, blackout: a building goes dark, and lights up again, all at
   once: all its sides, floors and wings. The wave used to cross each front
   window by window; it now goes from building to building.

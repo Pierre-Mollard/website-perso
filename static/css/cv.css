@@ -178,6 +178,7 @@
 .cv-employer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin: 0 0 0.6rem; }
 .cv-employer strong { font-weight: 600; }
 
+.cv-projects-intro { margin: 0 0 0.8rem; }
 /* the side projects on paper: a line each, "maxicom (Rust, open source):
    ...", the names in bold (links to their pages) */
 .cv-projects { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
@@ -1067,7 +1068,7 @@
     align-self: center;
   }
   .cv-3d.cv-sheet .cv-where-name { position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--cv-night-muted); }
-  /* the menu: above the ⋯, its two choices as rows */
+  /* the menu: above the ⋯, its choices as rows */
   .cv-3d.cv-sheet .cv-menu:not([hidden]) {
     display: grid;
     gap: 4px;
@@ -1215,7 +1216,9 @@
 /* always the plain CV, on white, without the site around it */
 @media print {
   @page { margin: 14mm; }
-  .site-header, .site-footer, .cv-scene, .cv-scroll, .cv-controls, .cv-hangers { display: none !important; }
+  .site-header, .site-footer, .cv-scene, .cv-scroll, .cv-controls, .cv-hangers,
+  .cv-guide, .cv-viewfinder, .cv-debug, .cv-previews, dialog::backdrop { display: none !important; }
+  .cv-skill { all: unset; }
   body { background: #fff; }
   main { max-width: none; padding: 0; }
   .cv {
@@ -1227,6 +1230,7 @@
   }
   /* what cv.js may have set on the elements for the night look */
   .cv-camera, .cv-section { transform: none !important; width: auto !important; }
+  .cv-section { visibility: visible !important; opacity: 1 !important; clip-path: none !important; transition: none !important; }
   .cv-glow, .cv-scan, .cv-flash { display: none !important; }
   .cv-more { grid-template-rows: 1fr !important; opacity: 1 !important; }
   .cv-aside { position: static !important; transform: none !important; opacity: 1 !important; width: auto !important; }

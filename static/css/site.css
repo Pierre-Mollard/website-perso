@@ -394,13 +394,21 @@ body.has-starfield main ::selection { text-shadow: none; }
 
 /* ---------------------------------------------------------------- home */
 
-.hero { text-align: center; padding: 0.75rem 0 1.25rem; }
+.hero { text-align: center; padding: 0.75rem 0 1.25rem; container-type: inline-size; }
 .hero h1 {
   font-family: var(--font-mono);
   font-size: clamp(1.75rem, 6vw, 2.75rem);
   color: var(--text-strong);
   margin: 0 0 0.5rem;
   letter-spacing: -0.02em;
+}
+/* The name spans 10.8 em: at 9% of the column an em, it stays on one line. */
+.hero .home-name {
+  font-family: var(--font-name);
+  font-size: min(3.125rem, 9cqw);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
 }
 .tagline {
   margin: 0;

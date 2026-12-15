@@ -1,0 +1,76 @@
+{# The map and the explorer share destinations. Only real stacks and
+   explicit references in the CV count as skills, never the neon signs. #}
+{% set tools = cv.tools %}
+<dialog class="cv-guide" aria-labelledby="cv-map-tab">
+  <div class="cv-guide-inner">
+    <header class="cv-guide-bar">
+      <button type="button" id="cv-map-tab" aria-controls="cv-map" aria-pressed="true">{{ tool_icon('map') }}{{ tools.map }}</button>
+      <button type="button" id="cv-explorer-tab" aria-controls="cv-explorer" aria-pressed="false">{{ tool_icon('skills') }}{{ tools.skills }}</button>
+      <button type="button" class="cv-close" aria-label="{{ tools.close }}">×</button>
+    </header>
+    <div id="cv-map">
+      <div class="cv-network">
+        <button type="button" data-stop="">{{ tools.intro }}</button>
+        <button type="button" data-stop="cv-experience" class="cv-work-line">{{ cv.headings.experience }}</button>
+        <ol class="cv-work-line" aria-label="{{ cv.headings.experience }}">
+          {% for job in jobs %}
+          <li><button type="button" data-stop="cv-exp-{{ loop.index }}" data-skills="{{ (job.stack | default([]) + job.related | default([])) | join('|') }}">
+            <span class="cv-stop-code">E{{ '%02d' % loop.index }}</span>
+            <span><strong>{{ job.role }}</strong><small>{{ job.company }} · {{ job.dates }}</small></span>
+          </button></li>
+          {% endfor %}
+        </ol>
+        <button type="button" data-stop="cv-projects" class="cv-project-line">{{ cv.headings.projects }}</button>
+        <ol class="cv-project-line" aria-label="{{ cv.headings.projects }}">
+          {% for p in cv.projects %}
+          <li><button type="button" data-stop="cv-p-{{ p.id }}" data-skills="{{ p.stack | join('|') }}">
+            <span class="cv-stop-code">P{{ '%02d' % loop.index }}</span>
+            <span><strong>{{ p.name }}</strong><small>{{ p.core_stack | join(' · ') }}</small></span>
+          </button></li>
+          {% endfor %}
+        </ol>
+        <button type="button" data-stop="cv-skills">{{ cv.headings.skills }}</button>
+        <button type="button" data-stop="cv-education" data-skills="{{ cv.education | selectattr('related', 'defined') | map(attribute='related') | sum(start=[]) | join('|') }}">{{ cv.headings.education }}</button>
+        <button type="button" data-stop="cv-languages">{{ cv.headings.languages }}</button>
+        <button type="button" data-stop="cv-end">{{ tools.credits }}</button>
+        {# Wide screens: the connections from the 2nd and 3rd of the seven
+           main stations to the lines below. Narrow: one vertical tree. #}
+        <svg viewBox="0 0 700 54" preserveAspectRatio="none" aria-hidden="true">
+          <path class="cv-work-line" d="M150 0v7l-20 20H45L25 47v8"/>
+          <path class="cv-project-line" d="M250 0v7l20 20h85l20 20v8"/>
+        </svg>
+      </div>
+      <div class="cv-map-key"><span>{{ tools.here }}</span>{{ tools.travel }}</div>
+    </div>
+    <div id="cv-explorer" hidden>
+      <div class="cv-skill-picker">
+        <input type="search" aria-label="{{ tools.find }}" placeholder="{{ tools.find }}…" autocomplete="off" spellcheck="false">
+        <div class="cv-skill-groups" data-other="{{ tools.other }}"></div>
+        <p hidden>{{ tools.empty }}</p>
+      </div>
+      <section class="cv-matches">
+        <h2 aria-live="polite"><span>{{ tools.used }}</span> <strong></strong></h2>
+        <div></div>
+      </section>
+    </div>
+  </div>
+</dialog>
+
+{# A transparent modal over the WebGL canvas. The controls are HTML, so
+   they're never part of the picture saved by cv-photo.js. #}
+<dialog class="cv-viewfinder" aria-label="{{ tools.photo }}" aria-describedby="cv-aim">
+  <header>
+    <span>{{ tool_icon('photo') }}{{ tools.photo }} <span class="cv-resolution"></span></span>
+    <button type="button" class="cv-close" aria-label="{{ tools.close }}">×</button>
+  </header>
+  <div class="cv-shutter">
+    <p id="cv-aim">{{ tools.aim }}</p>
+    <div>
+      <button type="button" class="cv-reset" aria-label="{{ tools.reset }}" title="{{ tools.reset }}">↺</button>
+      <input type="range" min="0.7" max="3" value="1" step="0.05" aria-label="Zoom">
+      <output>1×</output>
+      <button type="button" class="cv-save">{{ tool_icon('photo') }}{{ tools.save }}</button>
+    </div>
+    <p role="alert" hidden>{{ tools.failed }}</p>
+  </div>
+</dialog>

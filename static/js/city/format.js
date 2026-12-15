@@ -10,6 +10,11 @@
 export const KIND = { BUILDING: 0, SOLID: 1, GLOW: 2, SIGN: 3, GROUND: 4, MOVER: 5, PANEL: 6, SCREEN: 7, GLASS: 8, FILM: 9, BEAM: 10, SEARCH: 11 };
 export const FLOATS = 16;
 
+// Shared screen programs, in the order of shaders.js ad(). The next
+// number is the screen that cycles through them all (generate.js SURF).
+export const SCREEN_CAPTIONS = ['SCOPE 1GS/s', '/dev/ttyUSB0', 'WS2812', 'braille-snake', 'make flash', 'UART 8N1', 'ESP32', 'HEXDUMP',
+  'FFT 1024', 'RADAR', 'HEX RAIN', 'TUNNEL', 'NOODLES', 'CUBE.EXE', 'ECG 72 BPM', 'SYNTAX'];
+
 // A building is several boxes (tiers, towers, wings), which must go dark
 // together in a blackout: each knows its building's one place, a point of
 // a grid HOME_GRID wide. Kept in its last two numbers, the share of

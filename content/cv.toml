@@ -22,6 +22,8 @@ city = "Bordeaux, France"
 # a few lines about you, under your name
 summary = { en = "Embedded systems engineer, as passionate about software as about electronics. Five years in defence and automotive (Thales, MBDA, Bosch), from bare metal to middleware, with secure boot and real-time operating systems along the way. I have also built many side projects, from a serial terminal in Rust to ESP32 builds on custom PCBs. Independent and rigorous, I like to understand a system end to end, from the schematic to the code.", fr = "Ingénieur systèmes embarqués, passionné autant par le logiciel que par l'électronique. Cinq ans dans la défense et l'automobile (Thales, MBDA, Bosch), du bare metal au middleware en passant par le secure boot et les OS temps réel. J'ai aussi mené de nombreux projets personnels, d'un terminal série en Rust à des montages ESP32 sur PCB sur mesure. Autonome et rigoureux, j'aime comprendre un système de bout en bout, du schéma au code." }
 
+projects_intro = { en = "Most of these projects are complete, and I still maintain some of them. I’ve tinkered with many more, some in development and others now shelved.", fr = "J’ai mené à bien la plupart des projets présentés ici et j’en maintiens encore quelques-uns. J’en ai lancé bien d’autres : certains sont en cours, d’autres ont été mis de côté." }
+
 # the buttons of the page
 plain = { en = "Plain version", fr = "Version simple" }
 night = { en = "Night version", fr = "Version nuit" }
@@ -39,10 +41,15 @@ pick = { en = "Pick one, the camera takes you there", fr = "Choisissez, la camé
 back = { en = "Back to the list", fr = "Retour à la liste" }
 next_entry = { en = "Next", fr = "Suivant" }
 page = { en = "Project page", fr = "Page du projet" }
-# night look on a phone: the menu with the two buttons above, and how to
+# night look on a phone: the menu of controls, and how to
 # move (shown until the first move)
 more = { en = "More", fr = "Plus" }
 swipe = { en = "swipe", fr = "glisser" }
+# night look: the quote on the pixel billboard at the very end, a line each;
+# the last line is who said it (the same in both languages: their words).
+# Its letters are drawn by hand: a new quote may need more of them
+# (static/js/city/pixels.js)
+quote = ["Perspective is worth", "80 IQ points.", "— Alan Kay"]
 # the punctuation inside a line ("maxicom (Rust, open source) : ..."):
 # French puts a space before ":"
 colon = { en = ": ", fr = " : " }
@@ -132,7 +139,7 @@ lines = [
 [asides]
 stack = { en = "Stack used", fr = "Technos utilisées" }
 numbers = { en = "In numbers", fr = "En chiffres" }
-projects = { en = "projects", fr = "projets" }
+projects = { en = "projects shown", fr = "projets présentés" }
 roles = { en = "roles", fr = "postes" }
 companies = { en = "companies", fr = "entreprises" }
 technologies = { en = "technologies", fr = "technologies" }
@@ -152,6 +159,34 @@ education = { en = "Education", fr = "Formation" }
 skills = { en = "Skills", fr = "Compétences" }
 projects = { en = "Side projects", fr = "Projets personnels" }
 languages = { en = "Languages", fr = "Langues" }
+
+# The first panel's automatic tour, and its controls along the way.
+[tour]
+title = { en = "Auto tour", fr = "Visite automatique" }
+stops = { en = "{n} stops", fr = "{n} stations" }
+start = { en = "Start", fr = "Démarrer" }
+pause = { en = "Pause", fr = "Pause" }
+resume = { en = "Resume", fr = "Reprendre" }
+stop = { en = "End tour", fr = "Arrêter la visite" }
+
+# The night look's metro map, skill explorer and camera.
+[tools]
+map = { en = "Metro map", fr = "Plan du métro" }
+skills = { en = "Skill explorer", fr = "Explorateur de compétences" }
+photo = { en = "Photo mode", fr = "Mode photo" }
+close = { en = "Close", fr = "Fermer" }
+intro = { en = "Intro", fr = "Accueil" }
+credits = { en = "Credits", fr = "Générique" }
+here = { en = "You are here", fr = "Vous êtes ici" }
+travel = { en = "Select a station to go there.", fr = "Choisissez une station pour vous y rendre." }
+find = { en = "Find a skill", fr = "Rechercher une compétence" }
+other = { en = "Other skills", fr = "Autres compétences" }
+empty = { en = "No matching skills", fr = "Aucune compétence trouvée" }
+used = { en = "Where I used it", fr = "Où je l’ai utilisée" }
+aim = { en = "Drag to look around · Tap the city to hide or show controls", fr = "Glissez pour regarder autour de vous · Touchez la ville pour masquer ou afficher les commandes" }
+reset = { en = "Reset view", fr = "Réinitialiser la vue" }
+save = { en = "Save PNG", fr = "Enregistrer en PNG" }
+failed = { en = "Couldn’t save the photo. Try again.", fr = "Impossible d’enregistrer la photo. Réessayez." }
 
 # Jobs, newest first. An entry is a company and my role there (role,
 # company, dates, place...), or a company where I had several roles: the
@@ -173,8 +208,8 @@ languages = { en = "Languages", fr = "Langues" }
 # the first on its big sign (without it: its stack). Also round its panel
 # at night: an LED ticker scrolling its summary and its missions' titles,
 # a station of the elevated metro named after its place; `screen` (optional):
-# the pixel ad the screens near it play (a SCREEN_CAPTIONS name of
-# static/js/city/generate.js, or one of its JOB_ADS), `roof_sign`
+# the pixel ad the screens near it play (in static/js/city/: a name from
+# format.js SCREEN_CAPTIONS or generate.js JOB_ADS), `roof_sign`
 # (optional): big letters on a roof by it.
 [[experience]]
 company = "Thales Services Numériques"
@@ -196,7 +231,12 @@ place = "Bordeaux"
   neon = ["SECURE BOOT", "FPGA", "H.264", "U-BOOT", "DRIVERS", "POSIX", "RADAR"]
   neon_themes = ["embedded", "security", "aviation", "radar"]
   screen = "RADAR"
-  stack = ["C", "Bash", { en = "Drivers", fr = "Pilotes" }, "Middleware", "U-Boot", "Secure boot", "BSP", "POSIX", "FPGA", "H.264", "Jenkins", "Make", "Kanban"]
+  stack = [
+    "C", "Bash", { en = "Drivers", fr = "Pilotes" }, "Middleware", "U-Boot", "Secure boot", "BSP", "POSIX",
+    "FPGA", "H.264", "UDP", "serial", "Jenkins", "Make", "RTRT", "terminal", "tmux", "Vim", "Neovim",
+    "tree-sitter", "Jira", "Kanban",
+  ]
+  related = ["ANSSI"]  # mentioned in the text, outside the stack (skill explorer)
 
   [[experience.roles]]
   role = { en = "Test Bench Developer and Scrum Master", fr = "Développeur bancs de test et Scrum Master" }
@@ -215,7 +255,10 @@ place = "Bordeaux"
   neon = ["TEST BENCH", "PYTHON", "SCRUM", "Qt", "JINJA", "UDP", "IV&V"]
   neon_themes = ["testing", "buses", "embedded"]
   screen = "SCOPE 1GS/s"
-  stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "Jira", "Scrum"]
+  stack = [
+    "Python", "Qt", "Bash", "POSIX", "UDP", "serial", "terminal", "JSON", "Jinja", "Elasticsearch",
+    "Jira", "Scrum", { en = "Project management", fr = "Gestion de projet" },
+  ]
 
 [[experience]]
 role = { en = "Software and Validation Engineering Consultant", fr = "Consultant ingénieur logiciel et validation" }
@@ -233,7 +276,7 @@ points = [
 neon = ["RADAR", "C++", "MATLAB", "SAFe", "JENKINS", "JIRA"]
 neon_themes = ["radar", "maths", "testing"]
 screen = "FFT 1024"
-stack = ["C++", "MATLAB", "Jenkins", "Visual Studio", "SAFe", "Jira"]
+stack = ["C++", "MATLAB", "Bash", "Jenkins", "Visual Studio", "SAFe", "Jira"]
 
 [[experience]]
 role = { en = "End-of-studies internship", fr = "Stage de fin d'études" }
@@ -252,7 +295,7 @@ points = [
 neon = ["MULTICORE", "OpenMP", "RTOS", "JTAG", "DSP", "BARE METAL", "TRACE32"]
 neon_themes = ["multicore", "embedded", "maths"]
 screen = "MULTICORE"
-stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
+stack = ["C", "Bare metal", "RTOS", "Middleware", "POSIX", "OpenMP", "OpenCL", "JTAG", "TRACE32", "Make", "serial", "terminal"]
 
 [[experience]]
 role = "Junior ESIEE"
@@ -276,10 +319,11 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # (`slug`), whose page gives its name, its colour, its
 # tags (the chips of its panel, night) and its features; here, the CV's
 # own words for it: `tags` (in brackets after its name) and `text`;
-# `stack` for the chips instead of its page's tags. In the night look
-# its name is on the big sign by its panel, its stack on the signs round
-# it, and `screen` is the pixel ad its screens play (one of
-# SCREEN_CAPTIONS or PROJECT_ADS in static/js/city/generate.js), its name
+# `stack` to replace its page's tags. These are the short list for the
+# metro map and the signs. `keywords` adds to the chips on the CV panel
+# and in the skill explorer. In the night look its name is on the big
+# sign by its panel, and `screen` is the pixel ad its screens play (in
+# static/js/city/: format.js SCREEN_CAPTIONS or generate.js PROJECT_ADS), its name
 # as their caption. `film`: what a projector across the street shows of
 # it, like a drive-in cinema: `still` (an image) and, if any, `video` (an
 # .mp4 looping, the still until it plays), files of its folder (or,
@@ -287,6 +331,7 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # screenshots of its page's gallery in turns, n side by side.
 [[projects]]
 slug = "maxicom"
+keywords = ["Python", "Bash", "ASCII", "terminal", "tmux", "Vim", "Neovim", "Jira", "Kanban"]
 neon_themes = ["serial", "buses", "terminal"]
 screen = "/dev/ttyUSB0"   # the serial console
 film = { still = "plots-live-poster.webp", video = "plots-live.mp4" }
@@ -295,6 +340,7 @@ text = { en = "a command-line serial terminal in the spirit of minicom: terminal
 
 [[projects]]
 slug = "esp32-ledstripfx-lib"
+keywords = ["RTOS", { en = "Drivers", fr = "Pilotes" }, "Middleware", "POSIX", "Make", "embedded", "Kanban"]
 neon_themes = ["leds", "embedded"]
 screen = "WS2812"   # a rainbow running on a strip
 tags = { en = "C, ESP-IDF, FreeRTOS, in progress", fr = "C, ESP-IDF, FreeRTOS, en cours" }
@@ -302,6 +348,7 @@ text = { en = "an ESP-IDF component for animated effects on WS2812 LED strips (r
 
 [[projects]]
 slug = "tree-sitter-ptuscript"
+keywords = ["Kanban"]
 neon_themes = ["syntax", "terminal"]
 screen = "SYNTAX"   # highlighted code scrolling
 film = { still = "film.webp" }   # its code window, rendered from its page
@@ -310,6 +357,7 @@ text = { en = "a tree-sitter grammar for the PTU test scripts of IBM Rational Te
 
 [[projects]]
 slug = "braille-snake"
+keywords = ["Bash", "Kanban"]
 neon_themes = ["arcade", "terminal"]
 screen = "braille-snake"   # the snake
 film = { still = "tmux-poster.webp", video = "tmux.mp4" }
@@ -318,6 +366,7 @@ text = { en = "a Snake game drawn entirely in Unicode Braille characters, playab
 
 [[projects]]
 slug = "neoncuber"
+keywords = ["Kanban"]
 neon_themes = ["cube", "arcade"]
 screen = "CUBE.EXE"   # a turning cube
 film = { screenshots = 3 }
@@ -327,6 +376,7 @@ stack = ["Unity", "C#", "Android"]
 
 [[projects]]
 slug = "francoquiz"
+keywords = ["Android Studio", "Kanban"]
 neon_themes = ["france"]
 screen = "QUIZ"   # the map of France, a department blinking
 film = { screenshots = 3 }
@@ -336,6 +386,7 @@ stack = ["Flutter", "Dart", "Android"]
 
 [[projects]]
 slug = "check-it"
+keywords = ["Kanban"]
 neon_themes = ["habits"]
 screen = "HABITS"   # its logger: goals ticked day after day
 film = { screenshots = 3 }
@@ -343,7 +394,8 @@ tags = "Android, Kotlin, Android Studio"
 text = { en = "daily goal tracking, available on Google Play.", fr = "suivi d'objectifs au quotidien, disponible sur Google Play." }
 stack = ["Kotlin", "Android Studio", "Android"]
 
-# Skills by group
+# Skills by group. Where a label differs from the name in a stack,
+# `match` links it to that name in the skill explorer.
 [[skills]]
 group = { en = "Embedded", fr = "Embarqué" }
 items = ["bare metal", "RTOS", { en = "embedded Linux", fr = "Linux embarqué" }, { en = "drivers", fr = "pilotes" }, "middleware", "U-Boot", "secure boot", "POSIX", { en = "profiling", fr = "profilage" }]
@@ -354,7 +406,7 @@ items = ["C", "C++", "Python", "Rust", "C#", "Kotlin"]
 
 [[skills]]
 group = { en = "Hardware & buses", fr = "Matériel et bus" }
-items = ["UART", "I2C", "SPI", "JTAG", "UDP", { en = "FPGA integration", fr = "intégration FPGA" }, "ESP32"]
+items = ["UART", "I2C", "SPI", "JTAG", "UDP", { label = { en = "FPGA integration", fr = "intégration FPGA" }, match = "FPGA" }, "ESP32"]
 
 [[skills]]
 group = { en = "Frameworks", fr = "Frameworks" }
@@ -362,11 +414,11 @@ items = ["ESP-IDF", "FreeRTOS", "Qt", "ROS", "OpenMP", "Flutter", "Unity"]
 
 [[skills]]
 group = { en = "Tools", fr = "Outils" }
-items = ["Git", "Make", "CMake", "Bash", "Jenkins", "Lauterbach TRACE32", "MATLAB / Simulink", "Elasticsearch", "TestLink", "Jira", "Neovim", { en = "AI agent integration (MCP)", fr = "intégration d'agents IA (MCP)" }]
+items = ["Git", "Make", "CMake", "Bash", "Jenkins", { label = "Lauterbach TRACE32", match = "TRACE32" }, { label = "MATLAB / Simulink", match = "MATLAB" }, "Elasticsearch", "Jira", "Neovim", { label = { en = "AI agent integration (MCP)", fr = "intégration d'agents IA (MCP)" }, match = "MCP" }]
 
 [[skills]]
 group = { en = "Methods", fr = "Méthodes" }
-items = ["Scrum (Scrum Master)", "Kanban", "SAFe", { en = "ANSSI cybersecurity guidelines", fr = "recommandations de cybersécurité ANSSI" }]
+items = [{ label = "Scrum (Scrum Master)", match = "Scrum" }, "Kanban", "SAFe", { label = { en = "ANSSI cybersecurity guidelines", fr = "recommandations de cybersécurité ANSSI" }, match = "ANSSI" }]
 
 # Degrees and certifications, newest first. `points`: lines under one,
 # written as a job's
@@ -374,6 +426,7 @@ items = ["Scrum (Scrum Master)", "Kanban", "SAFe", { en = "ANSSI cybersecurity g
 degree = { en = "Engineering degree, embedded systems", fr = "Diplôme d'ingénieur, systèmes embarqués" }
 school = "ESIEE Paris (Université Gustave Eiffel)"
 dates = "2021"
+related = ["ROS"]
 points = [
   { title = { en = "Research project for Mitsubishi Electric", fr = "Projet de recherche pour Mitsubishi Electric" }, dates = { en = "2020, 3 months", fr = "2020, 3 mois" }, text = { en = "a demonstrator controlling a fleet of TurtleBot3 robots with ROS, in a team of 6; in charge of the embedded part and of synchronising the commands", fr = "démonstrateur de pilotage d'une flotte de robots TurtleBot3 sous ROS, en équipe de 6 ; responsable de la partie embarquée et de la synchronisation des consignes" } },
 ]

@@ -7,9 +7,12 @@
   without it, and the grid then simply shows everything.
 #}
 {% extends "base.html" %}
+{% block head %}
+<link rel="preload" href="/fonts/pm-signal.woff2" as="font" type="font/woff2" crossorigin>
+{% endblock %}
 {% block content %}
 <section class="hero">
-  <h1><span class="glitch" data-text="{{ home.name }}">{{ home.name }}</span></h1>
+  <h1 class="home-name"><span class="glitch" data-text="{{ home.name }}">{{ home.name }}</span></h1>
   <p class="tagline">{{ home.tagline }}</p>
 </section>
 {% for family in home_families() %}

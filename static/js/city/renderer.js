@@ -335,7 +335,7 @@ export class CityRenderer {
   async warm(cameraMatrix, fovy) {
     this.level = LOWEST;
     this.applyLevel();
-    this.powerOn(-10);
+    this.powerOn();
     this.setCamera(cameraMatrix, fovy);
     // all the shadows now: the moon's, every sign's near the camera
     this.assignSpots();
@@ -614,8 +614,9 @@ export class CityRenderer {
     return { color: hero.color.map((v) => Math.pow(v, 1 / 2.2)), level: this.stateData[hero.state] || 0, pos: hero.pos };
   }
 
-  // from now on, things power on (t: seconds, the clock render() is given)
-  powerOn(t) { this.powerStart = t; }
+  // Power up in a wave starting at t (render's clock, in seconds).
+  // For a warm-up frame or a metro shortcut, skip straight to full power.
+  powerOn(t = -Infinity) { this.powerStart = t; }
 
   // The blackout (cv.js, the light switch): at t the power is cut (on:
   // false), or back (true), in a wave from where the camera is (at: its
@@ -687,7 +688,7 @@ export class CityRenderer {
     this.gridHere = near;
     this.city.states.forEach((s, i) => {
       if (!s) return;
-      // (the credits stay lit: the copyright, at the end)
+      // (the credits stay lit: the quote, at the end)
       let power = s.type === 'finale' ? 1 : near;
       if (wave && s.type !== 'finale') power = this.gridLevel(t, (e) => Math.abs((s.delay || 0) - e.delay) * LIGHT_SPEED, hash(i * 0.731) % 1);
       data[i] = power ? this.stateValue(s, t) * power : 0;
@@ -849,7 +850,7 @@ export class CityRenderer {
   // camera rests at a panel (its own level, restLevel); adapt: this frame
   // counts toward the quality of that mode; reading: 0 .. 1, how
   // much the visitor reads a panel (cv.js): the city loses some colour
-  render(t, { exposure = 1, glitch = 0, reading = 0, adapt = true, resting = false } = {}) {
+  render(t, { exposure = 1, glitch = 0, reading = 0, adapt = true, resting = false, capture = false } = {}) {
     if (this.lost || !this.viewProj || !this.city) return;
     const gl = this.gl;
     const cpuStart = performance.now();
@@ -870,8 +871,11 @@ export class CityRenderer {
     this.lastRenderT = t;
     if (q.scale <= this.scaleNow || dt === 0) this.scaleNow = q.scale;
     else this.scaleNow = Math.min(q.scale, this.scaleNow + (q.scale - this.scaleNow) * (1 - Math.exp(-dt / 0.15)) + 0.002);
-    const w = Math.max(2, Math.round(this.fullWidth * this.scaleNow));
-    const h = Math.max(2, Math.round(this.fullHeight * this.scaleNow));
+    // A single photo uses every pixel of the existing drawing buffer,
+    // without changing the quality chosen for live motion.
+    const scale = capture ? 1 : this.scaleNow;
+    const w = Math.max(2, Math.round(this.fullWidth * scale));
+    const h = Math.max(2, Math.round(this.fullHeight * scale));
     this.width = w;
     this.height = h;
     const samples = q.samples && this.msaaFb;

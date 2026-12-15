@@ -11,6 +11,8 @@
   brightest parts burn to white and glow around (bloom).
 */
 
+import { SCREEN_CAPTIONS } from './format.js';
+
 // ---------------------------------------------------------------- shared
 
 const COMMON = `
@@ -1094,15 +1096,6 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     }
     c = vec3(1.0, 0.35, 0.25) * bowl + vec3(1.0, 0.85, 0.5) * (rim + sticks) + vec3(0.8) * steam;
   } else if (program < 13.5) {
-    // a sale: a price in big blocks, the background flashing
-    float flash = step(0.5, fract(t * 1.2));
-    // (9 x 5 blocks of whole LEDs, centred; the frame its outer LEDs)
-    vec2 bs = max(vec2(1.0), floor(res / vec2(9.0, 5.0)));
-    vec2 q = floor((px - floor((res - bs * vec2(9.0, 5.0)) / 2.0)) / bs);
-    float block = step(0.45, hash21(q + floor(t * 0.4) + seed)) * step(1.0, q.y) * step(q.y, 3.0) * step(1.0, q.x) * step(q.x, 7.0);
-    float frame = float(px.x < 0.5 || px.y < 0.5 || px.x > res.x - 1.5 || px.y > res.y - 1.5);
-    c = mix(vec3(1.0, 0.85, 0.2), vec3(1.0, 0.2, 0.45), flash) * (block * 1.3 + frame) + vec3(0.25, 0.04, 0.1) * flash;
-  } else if (program < 14.5) {
     // a turning cube, in lines
     vec2 q = (uv - 0.5) * vec2(res.x / res.y, 1.0) * 2.6;
     float ca = cos(t * 0.9), sa = sin(t * 0.9), cb = cos(t * 0.6), sb = sin(t * 0.6);
@@ -1123,7 +1116,7 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
       lines = max(lines, step(length(pa - ba * h), 2.6 * 0.72 / res.y));   // (0.72 LED: thin, still joined)
     }
     c = hue(fract(t * 0.07 + 0.5)) * lines * 1.4;
-  } else if (program < 15.5) {
+  } else if (program < 14.5) {
     // a heart monitor, as a real one: the trace stays, a sweep rewrites it
     // left to right, a column at a time (the whole width in 3 s), the
     // heart at 72 a minute; just ahead of the sweep, a gap; the older the
@@ -1143,7 +1136,7 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     float trace = onCurve(px.y, lo, hi) * step(age, res.x - 4.0) * step(px.y, top - 1.0);
     float digits = res.y >= 14.0 ? textAt(px, floor(t * 0.5), seed) * step(row * 6.0, px.y) * step(px.y, row * 6.0 + 5.0) * step(px.x, res.x * 0.4) : 0.0;
     c = vec3(0.3, 1.0, 0.55) * trace * (age < 0.5 ? 1.6 : 1.0 - 0.6 * age / res.x) + vec3(1.0, 0.3, 0.35) * digits;
-  } else if (program < 16.5) {
+  } else if (program < 15.5) {
     // highlighted code (a test script, tree-sitter-ptuscript): lines
     // scrolling up, indented, each word in its colour (keywords purple,
     // types blue, strings green, numbers orange), a comment line in grey
@@ -1168,11 +1161,11 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
   return c;
 }
 
-// Program 17 (generate.js SURF): the big screen past the CV's first
+// Program ADS (generate.js SURF): the big screen past the CV's first
 // panel flicks through every ad, SURF_HOLD seconds each; round each
 // switch, a burst of white noise: rows of snow and bands slipping
 // sideways come in, all snow at the switch itself, then go
-const float ADS = 17.0;
+const float ADS = ${SCREEN_CAPTIONS.length}.0;
 const float SURF_HOLD = 6.0;
 const float SURF_BURST = 0.45;   // s each side of a switch
 vec3 playAd(bool surf, vec2 uv, vec2 res, float t, float seed) {
@@ -1196,52 +1189,38 @@ vec3 playAd(bool surf, vec2 uv, vec2 res, float t, float seed) {
   return c;
 }
 
-// The credits (generate.js): big LEDs on a fixed pitch (8 units, the
-// same for the board and its lines, so all their LEDs line up). Program
-// 20: a line of text from the atlas, in pixels; 21: the board round the
-// lines, a snake crawling its border after a blinking dot. on: its state,
-// 0 off .. 1 on; while it rises, the LEDs come on at random and a bright
-// line sweeps down, like a screen booting. Returns the LEDs' light.
+// Program 20, the credits (generate.js): a billboard of big LEDs on a fixed
+// pitch (8 units): a quote, and a snake crawling the border after a
+// blinking dot. on: its state, 0 off .. 1 on; while it rises, the LEDs
+// come on at random and a bright line sweeps down, like a screen booting.
+// Returns the LEDs' light.
+const vec3 QUOTE = vec3(1.0, 0.342, 0.127);   // the quote's orange (#ff9e64); the author: the screen's own colour
 vec3 credits(vec2 uv, float width, float on, float t) {
   vec2 res = max(floor(vec2(width, vB.y) / 8.0 + 0.5), vec2(6.0));
   vec2 cell = floor(uv * res);
   vec2 cuv = (cell + 0.5) / res;
-  vec3 c = vec3(0.0);
-  if (vC.w < 20.5) {
-    // the word, its shape kept, centred; one atlas sample per LED (from
-    // the level of the atlas whose texels are about an LED), on or off
-    vec2 atlasSize = vec2(textureSize(uAtlas, 0));
-    float wordShape = vD.w * atlasSize.y / (vD.z * atlasSize.x);
-    float boxShape = vB.y / width;
-    vec2 q = cuv;
-    if (boxShape > wordShape) q.y = (q.y - 0.5) * boxShape / wordShape + 0.5;
-    else q.x = (q.x - 0.5) * wordShape / boxShape + 0.5;
-    if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
-      float texels = vD.z * atlasSize.x / (res.x * min(1.0, boxShape / wordShape));
-      float a = textureLod(uAtlas, vD.xy + vec2(q.x, 1.0 - q.y) * vD.zw, max(0.0, log2(texels) - 1.0)).b;
-      // a shine running across now and then
-      float shine = exp(-pow((cuv.x - fract(t * 0.09) * 2.0 + 0.4) * 5.0, 2.0));
-      c = vC.rgb * step(0.32, a) * (1.0 + 1.3 * shine);
-    }
-  } else {
-    // the border: a ring of LEDs 2 in from the edge, numbered round it
-    vec2 k = cell - 2.0, n = res - 5.0;
-    float idx = -1.0;
-    if (abs(k.y) < 0.5 && k.x > -0.5 && k.x < n.x + 0.5) idx = k.x;
-    else if (abs(k.x - n.x) < 0.5 && k.y > -0.5 && k.y < n.y + 0.5) idx = n.x + k.y;
-    else if (abs(k.y - n.y) < 0.5 && k.x > -0.5 && k.x < n.x + 0.5) idx = n.x + n.y + (n.x - k.x);
-    else if (abs(k.x) < 0.5 && k.y > -0.5 && k.y < n.y + 0.5) idx = 2.0 * n.x + n.y + (n.y - k.y);
-    float ring = 2.0 * (n.x + n.y);
-    if (idx >= 0.0) {
-      float head = mod(floor(t * 16.0), ring);
-      float back = mod(head - idx, ring);
-      c = vec3(0.35, 1.0, 0.5) * (back < 28.0 ? 1.0 - back / 34.0 : 0.0)
-        + vec3(1.0) * step(back, 0.5)                               // its head
-        + vec3(1.0, 0.25, 0.2) * step(abs(mod(head + 37.0, ring) - idx), 0.5) * step(0.5, fract(t * 2.0))  // the dot it chases
-        + vC.rgb * 0.06;                                           // the ring, faint
-    }
-    // a few LEDs twinkling inside
-    c += vC.rgb * step(0.994, hash21(cell + floor(t * 0.7) * 13.1)) * 0.6;
+  // the lines: the atlas has the whole board, LED for LED (atlas.js
+  // BOARD_LED), read in the middle of each
+  float texels = vD.z * float(textureSize(uAtlas, 0).x) / res.x;
+  vec3 a = textureLod(uAtlas, vD.xy + vec2(cuv.x, 1.0 - cuv.y) * vD.zw, max(0.0, log2(texels) - 1.0)).rgb;
+  // (a shine running across now and then)
+  float shine = exp(-pow((cuv.x - fract(t * 0.09) * 2.0 + 0.4) * 5.0, 2.0));
+  vec3 c = (QUOTE * step(0.5, a.b) + vC.rgb * step(0.5, a.r)) * (1.0 + 1.3 * shine);
+  // the border: a ring of LEDs 2 in from the edge, numbered round it
+  vec2 k = cell - 2.0, n = res - 5.0;
+  float idx = -1.0;
+  if (abs(k.y) < 0.5 && k.x > -0.5 && k.x < n.x + 0.5) idx = k.x;
+  else if (abs(k.x - n.x) < 0.5 && k.y > -0.5 && k.y < n.y + 0.5) idx = n.x + k.y;
+  else if (abs(k.y - n.y) < 0.5 && k.x > -0.5 && k.x < n.x + 0.5) idx = n.x + n.y + (n.x - k.x);
+  else if (abs(k.x) < 0.5 && k.y > -0.5 && k.y < n.y + 0.5) idx = 2.0 * n.x + n.y + (n.y - k.y);
+  float ring = 2.0 * (n.x + n.y);
+  if (idx >= 0.0) {
+    float head = mod(floor(t * 16.0), ring);
+    float back = mod(head - idx, ring);
+    c += vec3(0.35, 1.0, 0.5) * (back < 28.0 ? 1.0 - back / 34.0 : 0.0)
+      + vec3(1.0) * step(back, 0.5)                               // its head
+      + vec3(1.0, 0.25, 0.2) * step(abs(mod(head + 37.0, ring) - idx), 0.5) * step(0.5, fract(t * 2.0))  // the dot it chases
+      + vC.rgb * 0.06;                                           // the ring, faint
   }
   // booting: LEDs on at random, a bright line sweeping down
   float shown = step(hash21(cell * 1.7 + 3.1), on * 1.25 - 0.15);
@@ -1290,7 +1269,7 @@ vec3 ticker(vec2 uv, float width, float t) {
 
 vec3 screenLight(vec2 uv, float width) {
   if (vC.w > 21.5 && vC.w < 22.5) return ticker(uv, width, uTime) * stateOf(vB.w);
-  if (vC.w > 19.5 && vC.w < 21.5) return credits(uv, width, stateOf(vB.w), uTime);
+  if (vC.w > 19.5 && vC.w < 20.5) return credits(uv, width, stateOf(vB.w), uTime);
   // an LED matrix: big pixels, about 46 across its short side (fewer on
   // a small screen, whose LEDs can't be smaller than 14 units)
   float pitch = max(min(width, vB.y) / 46.0, 14.0);
@@ -1300,7 +1279,7 @@ vec3 screenLight(vec2 uv, float width) {
   float t = uTime + seed;
   // its top: the caption, from the atlas (a thinner band on a tall banner)
   // (none on the one flicking through the ads: no word for them all)
-  bool surf = vC.w > 16.5 && vC.w < 17.5;
+  bool surf = vC.w == ADS;
   float CAPTION = surf ? 0.0 : vB.y > width * 1.3 ? 0.1 : 0.2;
   vec3 c;
   if (cellUv.y > 1.0 - CAPTION) {

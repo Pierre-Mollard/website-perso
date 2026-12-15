@@ -14,7 +14,12 @@
   fixed grid of STRIP_CHARS letters a row, row under row: the shader
   (shaders.js ticker) reads it as one long line, letter k at row
   floor(k / STRIP_CHARS). Its letters only (blue), no board, no tubes.
+
+  A board (the billboard at the end) is a picture of all its LEDs,
+  BOARD_LED pixels each, from pixels.js: the quote in blue, its author in red.
 */
+
+import { boardLeds } from './pixels.js';
 
 const WIDTH = 2048;
 const FONT = 'ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace';
@@ -28,13 +33,16 @@ const STRIP_FONT = 26, STRIP_CHAR = 0.6 * STRIP_FONT, STRIP_H = 42;
 export const STRIP_PAD = 4;
 export const STRIP_CHARS = Math.floor((WIDTH - 2 * STRIP_PAD) / STRIP_CHAR);
 
-// (vertical: true, false, or 'strip')
+// a board's LED: 4 pixels, still a whole one in a phone's atlas, 4 times smaller
+const BOARD_LED = 4;
+
+// (vertical: true, false, or 'strip'; a board has its own size: layoutAtlas)
 function cellSize(word, vertical) {
   const n = [...word].length;
   if (vertical === 'strip') return [WIDTH, Math.ceil(n / STRIP_CHARS) * (STRIP_H + 4) - 4];
   return vertical ? [V_WIDTH, n * V_STEP + V_PAD] : [Math.ceil(n * H_CHAR + H_PAD), H_HEIGHT];
 }
-const keyOf = (w) => `${w.text}|${w.vertical === 'strip' ? 's' : w.vertical ? 'v' : 'h'}`;
+export const keyOf = (w) => `${w.text}|${w.vertical === 'strip' ? 's' : w.vertical === 'board' ? 'b' : w.vertical ? 'v' : 'h'}`;
 
 // a word's shape (height / width): a sign of the same shape shows its
 // letters unstretched (generate.js)
@@ -44,19 +52,26 @@ export function wordAspect(word, vertical) {
 }
 
 // Where each word goes in the atlas (no drawing: this runs in the worker
-// too, city/worker.js). words: [{ text, vertical (true, false, 'strip') }] ->
+// too, city/worker.js). words: [{ text, vertical (true, false, 'strip', or
+// 'board': its lines, "\n" between them, with its cols and rows of LEDs) }] ->
 // { height, places: [{ text, vertical, x, y, w, h }], rects: Map "text|v"
-// (or "|h", "|s": a strip) -> [u, v, width, height] in 0..1 }
+// (or "|h", "|s": a strip, "|b": a board) -> [u, v, width, height] in 0..1 }
 export function layoutAtlas(words) {
   const unique = [...new Map(words.map((w) => [keyOf(w), w])).values()];
-  // the strips first, row under row; then shelf packing: cells side by
+  // the boards first (their LEDs on whole pixels, however small the atlas),
+  // then the strips, row under row; then shelf packing: cells side by
   // side on a row, a new row when full; the tallest first, so rows waste
   // little
   const strips = unique.filter((w) => w.vertical === 'strip');
-  const rest = unique.filter((w) => w.vertical !== 'strip');
+  const boards = unique.filter((w) => w.vertical === 'board');
+  const rest = unique.filter((w) => w.vertical !== 'strip' && w.vertical !== 'board');
   rest.sort((a, b) => cellSize(b.text, b.vertical)[1] - cellSize(a.text, a.vertical)[1]);
   const all = [];
   let x = 0, y = 0, rowHeight = 0;
+  for (const { text, cols, rows } of boards) {
+    all.push({ text, vertical: 'board', x: 0, y, w: cols * BOARD_LED, h: rows * BOARD_LED });
+    y += rows * BOARD_LED + BOARD_LED;
+  }
   for (const word of strips) {
     const [w, h] = cellSize(word.text, 'strip');
     all.push({ text: word.text, vertical: 'strip', x: 0, y, w, h });
@@ -96,6 +111,13 @@ export function paintAtlas({ height, places }, scale = 1) {
 }
 
 function drawSign(ctx, word, x, y, w, h) {
+  if (word.vertical === 'board') {
+    for (const led of boardLeds(word.text.split('\n'), w / BOARD_LED, h / BOARD_LED)) {
+      ctx.fillStyle = led.author ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)';
+      ctx.fillRect(x + led.x * BOARD_LED, y + led.y * BOARD_LED, BOARD_LED, BOARD_LED);
+    }
+    return;
+  }
   if (word.vertical === 'strip') {
     // a strip: its letters only, filled (blue), each in its place on the
     // grid (shaders.js ticker reads them there)

@@ -30,7 +30,7 @@
   roof, the buildings round it low: the skyline) and ground (at street
   level, among the shops, under the elevated metro). After the last stop of the main road, the
   way goes on a little to the credits: a pixel billboard on the side of a
-  building, the site's copyright on it.
+  building, a quote on it.
 
   Directions as in math.js: the camera looks along -z; a heading is a yaw
   (0: along -z, positive: turned to the left). Corners are rounded.
@@ -207,7 +207,7 @@ function spread(length, k) {
 // detour (its name), {} for the others; and, if any, what the city round
 // it says about it: words (its neon signs, the first on its big sign),
 // more (its themes' words, for the smaller signs: generate.js spreadWords),
-// screen (the pixel ad its screens play, generate.js SCREEN_CAPTIONS),
+// screen (the pixel ad its screens play, format.js SCREEN_CAPTIONS),
 // caption (the name they show), added ({ below, word }: a sign added
 // under each sign of `below`, generate.js addOn), film ({ still, video }:
 // what its projector shows, generate.js drive-ins), a job's ticker (the

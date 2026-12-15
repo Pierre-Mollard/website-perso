@@ -6,7 +6,7 @@
   of signs, screens and shops; special places at some stops (a footbridge
   between two towers, a building open on pillars, a night market, a
   megastructure, low roofs, a sky deck high on a roof, street level), and
-  past the last one the credits, a pixel billboard with the copyright;
+  past the last one the credits, a pixel billboard with a quote;
   footbridges across the streets ahead too. Round the jobs' panels, things
   of their own: an LED ticker of each one's missions, its screens playing
   its ad, a lab behind glass, a radome sweeping the skyline, big letters
@@ -40,11 +40,11 @@
 */
 
 import { seeded, linearColor, hash } from './math.js';
-import { layoutAtlas, wordAspect as aspect, STRIP_CHARS } from './atlas.js';
+import { layoutAtlas, keyOf, wordAspect as aspect, STRIP_CHARS } from './atlas.js';
 import { MAIN, AVENUE } from './route.js';
 
-import { KIND, FLOATS, HOME_GRID, HOME_ZERO } from './format.js';
-export { KIND, FLOATS };   // (format.js: shared with the renderer)
+import { KIND, FLOATS, HOME_GRID, HOME_ZERO, SCREEN_CAPTIONS } from './format.js';
+export { KIND, FLOATS, SCREEN_CAPTIONS };   // (format.js: shared with the renderer)
 
 // the main street (route.js MAIN), in world units (about CSS pixels: see math.js)
 export const ROAD = MAIN.road;
@@ -54,10 +54,6 @@ const CROSS = 360;            // half the width of a side street (not the way's)
 // the street lamps: one each side every LAMP_STEP, their head over the road
 const LAMP_STEP = 950;
 const LAMP_Y = 520;
-
-// the pixel ads of the screens (shaders.js screenColor): their caption
-export const SCREEN_CAPTIONS = ['SCOPE 1GS/s', '/dev/ttyUSB0', 'WS2812', 'braille-snake', 'make flash', 'UART 8N1', 'ESP32', 'HEXDUMP',
-  'FFT 1024', 'RADAR', 'HEX RAIN', 'TUNNEL', 'NOODLES', 'SALE -50%', 'CUBE.EXE', 'ECG 72 BPM', 'SYNTAX'];
 
 // how far apart two screens must be to play the same ad (mixedAd)
 const AD_MIX = 6000;
@@ -201,7 +197,7 @@ const CANDIDATES = [600, 1000, 1400, 1800, 2200, 2600, 3000, 3400, 3800, 4200, 4
 
 // palette: colours from theme.css (--cv-*), read by cv.js: { neon: [hex...], lamp };
 // route: the camera's ways (route.js makeRoute)
-export function generateCity({ route, palette, seed = 1983, detail = 1, credits: creditLines = ['EOF', ''] }) {
+export function generateCity({ route, palette, seed = 1983, detail = 1, credits: creditLines = [] }) {
   const rand = seeded(seed);
   const between = (a, b) => a + rand() * (b - a);
   const pick = (list) => list[Math.floor(rand() * list.length)];
@@ -2914,9 +2910,9 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // ------------------------------------------------------------ the credits
 
   // The credits (route.js credits): a billboard sticking out of a front,
-  // facing the camera coming, the site's copyright on it in big pixels,
-  // two lines (creditLines), round them a snake crawling the border
-  // (shaders.js screenColor, programs 20 and 21). They switch on, pixel by
+  // facing the camera coming, a quote on it in big pixels (creditLines:
+  // its lines, the last one its author), round it a snake crawling the border
+  // (shaders.js credits; its letters: pixels.js). They switch on, pixel by
   // pixel, when the camera comes (a 'finale' state: renderer.js). Steel
   // arms from the front, lamps over it.
   {
@@ -2926,21 +2922,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const on = state({ type: 'finale' });
     const st = power(cr.z, cr.x);
     const orange = linearColor('#ff9e64'), cyan = linearColor('#2ac3de');
-    // the board: behind, the snake's screen; in front, the two lines
+    // the board, and its screen: the lines and the snake, one grid of LEDs
     box(KIND.SOLID, cr.x, y0 - 40, cr.z - 32, W + 80, H + 80, 40, 0, 0.03, 0.03, 0.035, 0.3);
-    box(KIND.SCREEN, cr.x, y0, cr.z, W, H, 24, on, ...cyan, 21);
-    const lines = creditLines.filter((l) => l);
-    const lw = W - 18 * P;   // the lines: 9 LEDs in from each side
-    const heights = lines.map((l, i) => Math.round(Math.min(H * 0.34, lw * aspect(l, false) * (i ? 0.8 : 1)) / P) * P);
-    const gap = 4 * P, total = heights.reduce((s, h) => s + h, 0) + gap * (lines.length - 1);
-    let ly = y0 + Math.round((H - total) / 2 / P) * P + total;
-    lines.forEach((text, i) => {
-      ly -= heights[i];
-      const w = Math.round(Math.min(lw, heights[i] / aspect(text, false) * 1.15) / P) * P;
-      const offset = box(KIND.SCREEN, x0 + Math.round((W - w) / 2 / P) * P + w / 2, ly, cr.z + 8, w, heights[i], 24, on, ...(i ? cyan : orange), 20);
-      words.push({ offset, word: { text, vertical: false } });
-      ly -= gap;
-    });
+    const screen = box(KIND.SCREEN, cr.x, y0, cr.z, W, H, 24, on, ...cyan, 20);
+    words.push({ offset: screen, word: { text: creditLines.join('\n'), vertical: 'board', cols: Math.round(W / P), rows: Math.round(H / P) } });
     // its frame, lit
     for (const [yy, hh] of [[y0 - 16, 6], [y0 + H + 10, 6]]) box(KIND.GLOW, cr.x, yy, cr.z + 6, W + 40, hh, 8, st, ...orange, 2.5);
     for (const k of [-1, 1]) box(KIND.GLOW, cr.x + k * (W / 2 + 17), y0 - 16, cr.z + 6, 6, H + 32, 8, st, ...orange, 2.5);
@@ -3337,7 +3322,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // a page: renderer.js, atlas.js paintAtlas)
   const atlas = layoutAtlas(words.map((s) => s.word));
   for (const s of words) {
-    const rect = atlas.rects.get(`${s.word.text}|${s.word.vertical === 'strip' ? 's' : s.word.vertical ? 'v' : 'h'}`) || [0, 0, 0, 0];
+    const rect = atlas.rects.get(keyOf(s.word)) || [0, 0, 0, 0];
     data.splice(s.offset + 12, 4, ...rect);
   }
   return {

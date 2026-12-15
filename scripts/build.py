@@ -66,13 +66,11 @@ CSS_FILES = ["theme.css", "site.css", "glitch.css"]
 # The other files of static/css/ are published as they are, for the one page
 # that loads them (cv.css: the CV page only).
 
-# Small WebP copies the build makes of some PNGs, for display: a WebP of the
-# size shown is 10 to 30 times lighter than the PNG. The PNG stays as is: it
-# is also the picture shown when a page is shared, which wants PNG or JPEG.
-# Width in pixels: twice the largest size the page shows it at, for sharp
-# screens. A template asks for the copy with the webp filter:
+# Small WebP copies for display, twice the size shown for sharp screens.
+# The original stays for sharing and, for the portrait, the CV and print.
+# A template asks for the copy with the webp filter:
 # {{ "/images/logo.png" | webp }} -> /images/logo.webp
-STATIC_WEBP = {"/images/logo.png": 64, "/images/contact.png": 512}
+STATIC_WEBP = {"/images/logo.png": 64, "/images/contact.png": 512, "/images/me.jpg": 64}
 
 # The JavaScript files whose `...` strings are GLSL shaders (programs for
 # the graphics card): minify_assets takes their comments and indentation
@@ -509,8 +507,8 @@ def film_frames(project: Project, per_frame: int, where: str):
 def cv_projects(entries: list[dict], folders: dict[str, Project]) -> list[dict]:
     """cv.toml's projects, each with what its folder says, all the template
     needs: id (its panel is #cv-p-<id>), name, path (its page), tint (its
-    colour), stack (the chips of its panel), features (its page's list of
-    them, if any)."""
+    colour), core_stack (the short list for the map and signs), stack
+    (all the chips of its panel), features (its page's list of them, if any)."""
     out = []
     for i, entry in enumerate(entries):
         where = f"content/cv.toml projects[{i}]"
@@ -518,10 +516,11 @@ def cv_projects(entries: list[dict], folders: dict[str, Project]) -> list[dict]:
         if entry["slug"] not in folders:
             raise BuildError(f"{where}: {entry['slug']!r} is not a folder of content/projects/ (or it is a draft)")
         e = folders[entry["slug"]]
+        core_stack = entry.get("stack", e.data.get("tags", []))
         # its colour: its page's (its card's may be too dark on the night)
         features = [s for s in e.data.get("sections", []) if s.get("kind") == "features"]
         out.append({**entry, "name": e.title, "path": e.page, "tint": e.data["accent"], "id": entry["slug"],
-                    "stack": entry.get("stack", e.data.get("tags", [])),
+                    "core_stack": core_stack, "stack": core_stack + entry.get("keywords", []),
                     "features": features[0]["items"] if features else []})
     # its film (the projector across its panel, night): URLs of the site,
     # its folder's files after its page's path; each file must exist. An
@@ -925,7 +924,7 @@ def main() -> int:
     webp_made: set[str] = set()  # the URLs of the WebP copies (make_webp)
 
     def webp(url: str) -> str:
-        """The URL of the small WebP copy of a PNG (STATIC_WEBP, the projects' logos)."""
+        """The URL of the small WebP copy of an image (STATIC_WEBP, the projects' logos)."""
         small = url.rsplit(".", 1)[0] + ".webp"
         if small not in webp_made:
             raise BuildError(f"{url}: no WebP copy is made of it (STATIC_WEBP in build.py)")
