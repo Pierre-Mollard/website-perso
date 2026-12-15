@@ -77,13 +77,17 @@ const ADDED_WIDTH = 600;   // the sign under the big one (addedUnder)
 const FILM_W = 1400, FILM_H = FILM_W * 9 / 16;
 const FILM_AHEAD = 2500, FILM_MIN = 1000, FILM_OFF = 140;
 const FILM_BACK = 1100, FILM_RISE = 550;
-const FILM_SLOTS = 4;
+const FILM_SLOTS = 6;   // (films.js: 2 x 3 slots in its texture)
 
 // The jobs' places (the stops of a detour with a ticker, a station: route.js;
 // built in "jobs' places", below). The ads only a job's screens play
 // (shaders.js ad, programs JOB_AD0...), not mixed with the others.
 const JOB_ADS = ['MULTICORE'];
 const JOB_AD0 = 18;
+// ads of a project's screens that no other screen plays (shaders.js ad,
+// programs PROJECT_AD0...: FrancoQuiz's map quiz, Check-It's logger)
+const PROJECT_ADS = ['QUIZ', 'HABITS'];
+const PROJECT_AD0 = 23;
 // its LED ticker (shaders.js ticker, program TICKER): high, at most wide;
 // its text, then a gap, looping
 const TICKER = 22;
@@ -119,6 +123,15 @@ const RADOME = 520, RADAR_REACH = 5200, RADAR_TILT = 1.62, RADAR_SPEED = 0.9;
 // station by each job's panel, STATION_AHEAD past its stop
 const TRACK_Y = 1500, TRACK_IN = 820, HALL = 1100, PILLAR_STEP = 1100;
 const CAR_L = 400, CAR_GAP = 440, TRAIN_SPEED = 1300;
+// a train every TRAIN_EVERY of track (two at least on a straight part);
+// the main street's line from METRO_BEHIND behind the first panel to
+// METRO_PAST past the last detour's way back
+const TRAIN_EVERY = 6000, METRO_BEHIND = 3000, METRO_PAST = 700;
+// ... its end hall wider by this on the buildings' side: into their front
+const MAIN_HALL_IN = 330;
+// a hall's extent across its line, `extra` wider on the line's side (into
+// the front there): [from, to] for sg.box
+const hallLat = (sg, extra = 0) => [-190 + Math.min(0, sg.side * extra), 190 + Math.max(0, sg.side * extra)];
 const STATION_L = 1000, STATION_AHEAD = 1300;
 // a panel at street level (route.js ground): the stretch of the street
 // kept clear round it (no lamp, no pillar), from behind its stop to ahead
@@ -144,6 +157,13 @@ const SURF_EYE = 2000;
 // fronts of the buildings there (enlargeSurf)
 const SURF_BIG = 1700, SURF_TALL = 950;
 const SURF_UP = 0.3, SURF_SIDE = 0.6;   // radians
+// put on purpose (surfSpot): its near end this far ahead of the first
+// panel at least (nearer, its near end is out of the view, to the side),
+// at most (the nearest that fits: close to the camera, still in full
+// view), SURF_MIN wide at least; its bottom this far under the panel's
+// middle (tried in turn)
+const SURF_NEAR = 1200, SURF_NEAR_MAX = 3200, SURF_MIN = 1200;
+const SURF_LOW = [800, 1000, 600, 1200];
 
 // past the CV's last stop: the street's city for this long, then a
 // plainer city for EXTRA more, into the haze; out to FAR_X on both sides
@@ -471,7 +491,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
     const zAxis = st.street.axis === 'z';
     const at = zAxis ? st.z + fz * st.hang.ahead : st.x + fx * st.hang.ahead;
-    addBridge(st.street, at, st.hang.y, 520, -Math.sign(zAxis ? fz : fx), 0, st);
+    addBridge(st.street, at, st.hang.y, 520, -Math.sign(zAxis ? fz : fx), st.hang.style ?? 0, st);
+  }
+  // a stop's own footbridge, no panel on it (route.js `bridge`): seen on
+  // the way up to a rooftop, and from the stop before
+  for (const st of stops) {
+    if (!st.bridge) continue;
+    const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+    const zAxis = st.street.axis === 'z';
+    const at = zAxis ? st.z + fz * st.bridge.ahead : st.x + fx * st.bridge.ahead;
+    addBridge(st.street, at, st.bridge.y, 520, -Math.sign(zAxis ? fz : fx), st.bridge.style);
   }
   // ahead on the main street, past the last stop and the credits; on the
   // avenue past the end of each detour, seen ahead as the camera turns
@@ -501,12 +530,18 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const zAxis = st.street.axis === 'z';
     const fwd = zAxis ? [0, -Math.sign(Math.cos(st.yaw))] : [-Math.sign(Math.sin(st.yaw)), 0];   // along the way
     const right = [-fwd[1], fwd[0]];                                                             // its right, on the ground
-    const across = -st.side;                     // the screen's side of the way (1: its right)
+    // the screen's side of the way (1: its right): across from the panel
+    // (never on its side), its projector on the panel's side
+    const across = -st.side;
     const out = [right[0] * across, right[1] * across];   // from the middle of the street toward the screen's front
     const street = st.street;
     // where along: a little past the panel, short of the next corner
     // (st.room: how far its street goes on straight past the stop, less 400)
-    const ahead = Math.min(FILM_AHEAD, (st.room ?? Infinity) + 400 - FILM_W / 2 - 250);
+    let ahead = Math.min(FILM_AHEAD, (st.room ?? Infinity) + 400 - FILM_W / 2 - 250);
+    // the next panel on this street with a film too: this screen short of
+    // it (its projector comes back toward this one's screen)
+    const next = stops[i + 1];
+    if (next?.film && next.street === st.street) ahead = Math.min(ahead, Math.hypot(next.x - st.x, next.z - st.z) - FILM_W / 2 - 400);
     if (ahead < FILM_MIN) continue;
     const mid = (k) => [st.x + fwd[0] * k, st.z + fwd[1] * k];
     // the screen: its face FILM_OFF out from the front, toward the street
@@ -763,7 +798,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
 
   // The elevated metro round the block of the detour of the jobs: a line
   // over the pavement on the block's side of its three streets (out, down
-  // the avenue, back), a hall at each end of each straight part (its
+  // the avenue, back), and down the main street; a hall at each end of each straight part (its
   // trains go in and out of them), pillars, a station by each panel with
   // a station. Its rooms; built later (metro).
   let metroPlan = null;
@@ -773,7 +808,12 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       const xm = MAIN.c + MAIN.front + 150, xa = AVENUE.c - TRACK_IN, zo = d.out.c - TRACK_IN, zb = d.back.c + TRACK_IN;
       // each straight part: along x (axis 0) or z (1), from a to b (as the
       // way goes), its street, the track's side of it (in the world)
+      // (and a line down the main street, on the side the detours turn to,
+      // from behind the first panel to past the last detour: seen ahead,
+      // far down the street, from every stop on the way)
+      const zm0 = stops[route.main[0]].z + METRO_BEHIND, zm1 = route.detours[route.detours.length - 1].back.c - METRO_PAST;
       const segs = [
+        { axis: 1, a: [MAIN.c + TRACK_IN, zm0], b: [MAIN.c + TRACK_IN, zm1], street: MAIN, side: 1 },
         { axis: 0, a: [xm, zo], b: [xa, zo], street: d.out, side: -1 },
         { axis: 1, a: [xa, zo], b: [xa, zb], street: AVENUE, side: -1 },
         { axis: 0, a: [xa, zb], b: [xm, zb], street: d.back, side: 1 },
@@ -805,7 +845,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         }
         sg.pillars.push(sg.to - sg.dir * HALL / 2);
         // its stations: by each panel of its street that has one, a little
-        // ahead (not in a hall); the platform on the street's side
+        // ahead (not in a hall); the platform on the buildings' side, from
+        // the track into their front (held by it, not over the street)
         sg.stations = [];
         for (const i of d.panels) {
           const st = stops[i];
@@ -813,9 +854,28 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
           const F = stopFrame(st);
           const lo = Math.min(sg.from, sg.to) + HALL + STATION_L / 2 + 150, hi = Math.max(sg.from, sg.to) - HALL - STATION_L / 2 - 150;
           const at = Math.min(hi, Math.max(lo, F.along(STATION_AHEAD)));
-          const inward = -sg.side;   // from the track toward the street's middle
-          sg.stations.push({ at, name: st.station.toLocaleUpperCase('fr'), inward });
-          take(sg.box(inward * 330, -inward * 130, at - STATION_L / 2, at + STATION_L / 2, TRACK_Y - 60, TRACK_Y + 380));
+          const wall = sg.side;   // from the track toward the front
+          sg.stations.push({ at, name: st.station.toLocaleUpperCase('fr'), wall });
+          take(sg.box(wall * 330, -wall * 130, at - STATION_L / 2, at + STATION_L / 2, TRACK_Y - 60, TRACK_Y + 380));
+        }
+        // The main street's line, built longer than the room it took above
+        // (taking more would move the city's random details): on past the
+        // last crossing, its end hall into the front on its side
+        // (MAIN_HALL_IN), not over the crossing. Its pillars there, none in
+        // the crossing.
+        if (sg.street === MAIN) {
+          const past = route.detours[route.detours.length - 1].back;
+          const to = past.c - past.front - HALL - 150;
+          sg.pillars.pop();   // (its old end hall's, in the crossing)
+          for (let a = sg.to; (to - a) * sg.dir > HALL / 2 - 1; a += sg.dir * PILLAR_STEP) if (!inCrossing(a, 80)) sg.pillars.push(a);
+          sg.pillars.push(to - sg.dir * HALL / 2);
+          const r = sg.box(-100, 100, sg.to, to, TRACK_Y - 60, TRACK_Y);
+          occluders.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: r.y0, top: r.y1 });
+          sg.halls[1] = [to - sg.dir * HALL, to, MAIN_HALL_IN];
+          const h = sg.box(...hallLat(sg, MAIN_HALL_IN), to - sg.dir * HALL, to, TRACK_Y - 60, TRACK_Y + 380);
+          occluders.push({ x0: h.x0, x1: h.x1, z0: h.z0, z1: h.z1, y0: h.y0, top: h.y1 });
+          sg.to = to;
+          sg.length = Math.abs(sg.to - sg.from);
         }
       }
       metroPlan = { segs };
@@ -1648,8 +1708,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     return from[Math.floor(r * from.length)];
   }
 
-  // the program of an ad by its name (SCREEN_CAPTIONS, JOB_ADS), or -1
-  const adProgram = (name) => (SCREEN_CAPTIONS.includes(name) ? SCREEN_CAPTIONS.indexOf(name) : JOB_ADS.includes(name) ? JOB_AD0 + JOB_ADS.indexOf(name) : -1);
+  // the program of an ad by its name (SCREEN_CAPTIONS, JOB_ADS, PROJECT_ADS), or -1
+  const adProgram = (name) => (SCREEN_CAPTIONS.includes(name) ? SCREEN_CAPTIONS.indexOf(name)
+    : JOB_ADS.includes(name) ? JOB_AD0 + JOB_ADS.indexOf(name)
+    : PROJECT_ADS.includes(name) ? PROJECT_AD0 + PROJECT_ADS.indexOf(name) : -1);
 
   // A screen on a face: its tint (the ads mix their own colours with it),
   // its program (which ad), its caption in the atlas, its frame.
@@ -2463,8 +2525,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const [mx, mz] = street.axis === 'z' ? [street.c + F.sideW * front * 0.5, (d0 + d1) / 2] : [(d0 + d1) / 2, street.c + F.sideW * front * 0.5];
     lights.push({ pos: [mx, deckY + 260, mz], color: WARM, power: 1.4e5, range: 1500, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
 
-    // the side projects' deck (no job's: no radome): Claude on holiday
-    if (!st.ticker) claudeOnHoliday(edge, put, F, deckY, on);
+    // the side projects' deck only (not a job's, nor Experience's): Claude on holiday
+    if (st.chapter === 'projects') claudeOnHoliday(edge, put, F, deckY, on);
 
     // the radome (a job's: LMDC's radars): on the roof by the deck that has
     // room for it, nearest a little ahead of the panel and into the
@@ -2585,12 +2647,13 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
       put(sg.box(-30, 30, sg.from, sg.to, TRACK_Y - 54, TRACK_Y - 50), KIND.GLOW, on, 0.3, 0.85, 1, 1.6);
       // its halls: dark steel, a band of frosted windows lit, the mouth
       // the trains go in by framed in light
-      for (const [h0, h1] of sg.halls) {
-        put(sg.box(-190, 190, h0, h1, TRACK_Y - 50, TRACK_Y + 360), KIND.SOLID, 0, 0.035, 0.035, 0.04, 0.3);
-        put(sg.box(-193, 193, h0 + sg.dir * 60, h1 - sg.dir * 60, TRACK_Y + 140, TRACK_Y + 210), KIND.GLOW, on, ...WARM, 0.7);
+      for (const [h0, h1, extra] of sg.halls) {
+        const [l0, l1] = hallLat(sg, extra);
+        put(sg.box(l0, l1, h0, h1, TRACK_Y - 50, TRACK_Y + 360), KIND.SOLID, 0, 0.035, 0.035, 0.04, 0.3);
+        put(sg.box(l0 - 3, l1 + 3, h0 + sg.dir * 60, h1 - sg.dir * 60, TRACK_Y + 140, TRACK_Y + 210), KIND.GLOW, on, ...WARM, 0.7);
         // (its roof's edges lit: along both sides, across both ends)
-        for (const l of [-193, 193]) put(sg.box(l - 4, l + 4, h0, h1, TRACK_Y + 352, TRACK_Y + 360), KIND.GLOW, on, ...siteOrange, 2.2);
-        for (const a of [h0, h1]) put(sg.box(-193, 193, a - 4, a + 4, TRACK_Y + 352, TRACK_Y + 360), KIND.GLOW, on, ...siteOrange, 2.2);
+        for (const l of [l0 - 3, l1 + 3]) put(sg.box(l - 4, l + 4, h0, h1, TRACK_Y + 352, TRACK_Y + 360), KIND.GLOW, on, ...siteOrange, 2.2);
+        for (const a of [h0, h1]) put(sg.box(l0 - 3, l1 + 3, a - 4, a + 4, TRACK_Y + 352, TRACK_Y + 360), KIND.GLOW, on, ...siteOrange, 2.2);
         const mouth = Math.abs(h0 - sg.from) < 1 ? h1 : h0;   // its end toward the open track
         for (const l of [-80, 80]) put(sg.box(l - 5, l + 5, mouth - 6, mouth + 6, TRACK_Y, TRACK_Y + 180), KIND.GLOW, on, 0.85, 0.93, 1, 2.5);
         put(sg.box(-85, 85, mouth - 6, mouth + 6, TRACK_Y + 180, TRACK_Y + 188), KIND.GLOW, on, 0.85, 0.93, 1, 2.5);
@@ -2600,11 +2663,12 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         put(sg.box(-35, 35, a - 35, a + 35, 0, TRACK_Y - 50), KIND.SOLID, 0, 0.05, 0.05, 0.055, 0.35);
         put(sg.box(-60, 60, a - 60, a + 60, TRACK_Y - 110, TRACK_Y - 50), KIND.SOLID, 0, 0.06, 0.06, 0.065, 0.35);
       }
-      // its stations: a platform on the street's side, its edge lit
-      // yellow, a canopy over it and the track, lamps under it, the
-      // station's name hanging from it, toward the camera coming
+      // its stations: a platform between the track and the front (into
+      // it), its edge lit yellow, a canopy over it and the track, its
+      // posts against the front, lamps under it, the station's name
+      // hanging from it over the track, toward the camera coming
       for (const stn of sg.stations) {
-        const a0 = stn.at - STATION_L / 2, a1 = stn.at + STATION_L / 2, k = stn.inward;
+        const a0 = stn.at - STATION_L / 2, a1 = stn.at + STATION_L / 2, k = stn.wall;
         put(sg.box(k * 110, k * 330, a0, a1, TRACK_Y - 50, TRACK_Y + 10), KIND.SOLID, 0, 0.08, 0.08, 0.085, 0.3);
         put(sg.box(k * 108, k * 120, a0, a1, TRACK_Y + 10, TRACK_Y + 13), KIND.GLOW, on, 1, 0.8, 0.2, 2);
         put(sg.box(k * 330, -k * 120, a0 - 40, a1 + 40, TRACK_Y + 330, TRACK_Y + 350), KIND.SOLID, 0, ...steelGrey, 0.3);
@@ -2612,13 +2676,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         put(sg.box(k * 150, k * 290, a0 + 40, a1 - 40, TRACK_Y + 322, TRACK_Y + 328), KIND.GLOW, on, ...WARM, 2.4);
         const width = Math.min(620, 90 + stn.name.length * 46), height = width * aspect(stn.name, false);
         const facing = -sg.dir;   // its face toward the camera coming
-        const sb = sg.box(k * 230 - 4, k * 230 + 4, stn.at - width / 2, stn.at + width / 2, TRACK_Y + 316 - height, TRACK_Y + 316);
+        // (over the track and the platform, short of the front: TRACK_IN
+        // from the street's middle, its front 1000)
+        const sl = k * Math.min(0, 170 - width / 2);
+        const sb = sg.box(sl - 4, sl + 4, stn.at - width / 2, stn.at + width / 2, TRACK_Y + 316 - height, TRACK_Y + 316);
         // (a sign seen along the street: thin along it)
         const [sx, sz] = sg.axis ? [width, 12] : [12, width];
         const [cx, cz] = [(sb.x0 + sb.x1) / 2, (sb.z0 + sb.z1) / 2];
         const lp = sg.axis ? [cx, TRACK_Y + 250, cz + facing * 200] : [cx + facing * 200, TRACK_Y + 250, cz];
         sign(cx, sb.y0, cz, sx, height, sz, stn.name, false, [0.9, 0.95, 1], -5, lp, sg.axis ? [0, -0.2, facing] : [facing, -0.2, 0], -0.2, 1.1e5, {}, on);
-        const [px, pz] = sg.axis ? [sg.lat + k * 220, stn.at] : [stn.at, sg.lat + k * 220];
+        const [px, pz] = sg.axis ? [sg.lat + k * 100, stn.at] : [stn.at, sg.lat + k * 100];
         lights.push({ pos: [px, TRACK_Y + 250, pz], color: WARM, power: 1.4e5, range: 1300, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
       }
       // its trains
@@ -2630,9 +2697,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         const [sx, sz] = sg.axis ? [sAcross, sAlong] : [sAlong, sAcross];
         box(KIND.MOVER, px, y, pz, sx, sy, sz, 0, ...color, strength, sg.axis, speed, run, phase);
       };
-      for (let t = 0; t < 2; t++) {
+      const trains = Math.max(2, Math.round(run / TRAIN_EVERY));
+      for (let t = 0; t < trains; t++) {
         for (let j = 0; j < 3; j++) {
-          const phase = ((t * run / 2 - sg.dir * j * CAR_GAP) % run + run) % run;
+          const phase = ((t * run / trains - sg.dir * j * CAR_GAP) % run + run) % run;
           part(0, TRACK_Y + 12, CAR_L, 130, 120, [0.05, 0.055, 0.07], -1, phase);
           part(0, TRACK_Y + 62, CAR_L - 40, 136, 34, [0.8, 0.9, 1], 1.4, phase);
           part(0, TRACK_Y + 132, CAR_L * 0.8, 24, 3, siteOrange, 2.2, phase);
@@ -3061,15 +3129,20 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
 
   // ------------------------------------------------------------ finishing
 
-  // the screen that flicks through the ads (surfCandidates): its program,
-  // and no caption. The nearest seen from the camera at the first panel
-  // (if none is, the nearest)
+  // the screen that flicks through the ads: put on purpose across the
+  // street from the first panel (on its side, the panel hides it and
+  // crowds the view), in the middle of the view from there (surfSpot);
+  // else one of the screens made (surfCandidates): its program, and no
+  // caption, the nearest seen from the camera at the first panel (if none
+  // is, the nearest)
   const seen = (c) => {
     const ahead = first.z + SURF_EYE - c.z;
     return Math.abs(Math.atan2(c.y - first.y, ahead) + 0.07) < SURF_UP && Math.abs(Math.atan2(c.x - first.x, ahead)) < SURF_SIDE;
   };
   const nearFirst = (a, b) => Math.hypot(a.x - first.x, a.z - first.z) - Math.hypot(b.x - first.x, b.z - first.z);
-  const surf = surfCandidates.filter(seen).sort(nearFirst)[0] ?? surfCandidates.sort(nearFirst)[0];
+  const placed = surfSpot();
+  const surf = placed !== null ? null : surfCandidates.filter(seen).sort(nearFirst)[0] ?? surfCandidates.sort(nearFirst)[0];
+  if (placed !== null) enlargeSurf(placed);
   if (surf) {
     data[surf.offset + 11] = SURF;
     words.splice(words.findIndex((w) => w.offset === surf.offset), 1);
@@ -3084,6 +3157,36 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // there for it and nothing in its way. Its light, one for its new size.
   // (After all is made, nothing random drawn: the rest of the city stays
   // the same.)
+  // A spot for it on the front across from the first panel: its near end
+  // SURF_NEAR to SURF_NEAR_MAX ahead of the panel, its bottom at
+  // SURF_LOW... (from the view's middle down), where the front goes up
+  // high enough over SURF_MIN at least; there, a small screen and its frame (as
+  // screenOn makes them), enlargeSurf grows it. Returns its offset, or null.
+  function surfSpot() {
+    const side = -first.side;                  // across the street
+    const wall = MAIN.c + side * MAIN.front;   // the front's face
+    const onWall = footprints.filter((f) => Math.abs((side > 0 ? f.x0 : f.x1) - wall) < 40);
+    const frontUpTo = (zz) => {
+      let h = 0;
+      for (const f of onWall.filter((b) => b.z0 <= zz && b.z1 >= zz).sort((a, b) => a.y0 - b.y0)) if (f.y0 <= h + 1) h = Math.max(h, f.top);
+      return h;
+    };
+    for (let near = SURF_NEAR; near <= SURF_NEAR_MAX; near += 100) {
+      for (const low of SURF_LOW) {
+        const y0 = first.y - low, need = y0 + SURF_TALL + 60;
+        let ok = true;
+        for (let a = near; a <= near + SURF_MIN && ok; a += 50) ok = frontUpTo(first.z - a) >= need;
+        if (!ok) continue;
+        const z = first.z - near - 150, x = wall - side * 10;
+        const on = state({ type: 'power', delay: waveDelay(z, x) });
+        const o = box(KIND.SCREEN, x, y0 + 100, z, 16, 300, 300, on, 0.85, 0.95, 1, SURF);
+        box(KIND.SOLID, wall - side * 4, y0 + 70, z, 20, 360, 360, 0, 0.03, 0.03, 0.035, 0.3);
+        if (o >= 0) return o;
+      }
+    }
+    return null;
+  }
+
   function enlargeSurf(o) {
     const SURF_ALLEY = 200, STEP = 25;
     const frame = o + FLOATS;   // (screenOn: its frame, right after it)

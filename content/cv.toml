@@ -44,9 +44,8 @@ page = { en = "Project page", fr = "Page du projet" }
 more = { en = "More", fr = "Plus" }
 swipe = { en = "swipe", fr = "glisser" }
 # the punctuation inside a line ("maxicom (Rust, open source) : ..."):
-# French puts a space before ":" and ";"
+# French puts a space before ":"
 colon = { en = ": ", fr = " : " }
-semicolon = { en = "; ", fr = " ; " }
 
 # PLACEHOLDERS: what is marked `placeholder = true` is not validated yet:
 # my drafts, to rewrite or accept. The build refuses to publish the CV (draft = false)
@@ -78,6 +77,9 @@ experience_neon = ["EMBEDDED SYSTEMS", "FIRMWARE", "BARE METAL", "RTOS", "C / C+
 # ... and a smaller sign hanging under every sign of `below`, as if added
 # later (generate.js addOn): `word` on it
 experience_neon_added = { below = "C / C++", word = "RUST" }
+# ... and round the Education panel (its footbridge's sign, its big sign,
+# the signs near it): the school, the classes, the certifications
+education_neon = ["ESIEE PARIS", "PCSI / PSI", "SCRUM MASTER", "TOEIC"]
 
 # Night look: the side panels that drop down next to some sections on
 # arrival. In the plain CV they are small boxes at the end of the section.
@@ -229,17 +231,16 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # Side projects, in this order. Each names a folder of content/projects/
 # or content/apps/ (`slug`), whose page gives its name, its colour, its
 # tags (the chips of its panel, night) and its features; here, the CV's
-# own words for it: `tags` (in brackets after its name) and `text`. A
-# group of apps instead: its `name`, its `apps` (each a slug and its
-# line), then `text` after them, `stack` for the chips. In the night look
-# its name is on the big sign by its panel, its tags on the signs round it,
-# and `screen` is the pixel ad its screens play (one of SCREEN_CAPTIONS in
-# static/js/city/generate.js), its name as their caption. `film`: what a
-# projector across the street shows of it, like a drive-in cinema: `still`
-# (an image) and, if any, `video` (an .mp4 looping, the still until it
-# plays), files of its folder (or, starting with "/", of the site). A group
-# of apps: `screenshots = n`, after the still, its apps' screenshots in
-# turns, n side by side (from the galleries of their pages).
+# own words for it: `tags` (in brackets after its name) and `text`;
+# `stack` for the chips instead of its page's tags. In the night look
+# its name is on the big sign by its panel, its stack on the signs round
+# it, and `screen` is the pixel ad its screens play (one of
+# SCREEN_CAPTIONS or PROJECT_ADS in static/js/city/generate.js), its name
+# as their caption. `film`: what a projector across the street shows of
+# it, like a drive-in cinema: `still` (an image) and, if any, `video` (an
+# .mp4 looping, the still until it plays), files of its folder (or,
+# starting with "/", of the site). An app: `screenshots = n` instead, its
+# screenshots (its page's gallery) in turns, n side by side.
 [[projects]]
 slug = "maxicom"
 screen = "/dev/ttyUSB0"   # the serial console
@@ -268,17 +269,28 @@ tags = "C, terminal"
 text = { en = "a Snake game drawn entirely in Unicode Braille characters, playable in any terminal and made for the tmux status bar.", fr = "Snake affiché entièrement en caractères Braille Unicode, jouable dans n'importe quel terminal et pensé pour la status bar de tmux." }
 
 [[projects]]
-name = { en = "Mobile apps", fr = "Applications mobiles" }
-tags = "Android"
-screen = "CUBE.EXE"   # a turning cube (NeonCuber)
-film = { still = "/images/cv/apps-film.webp", screenshots = 3 }   # their logos, then their screenshots
-apps = [
-  { slug = "check-it", text = { en = "daily goal tracking (Kotlin, Android Studio)", fr = "suivi d'objectifs au quotidien (Kotlin, Android Studio)" } },
-  { slug = "francoquiz", text = { en = "the geography of France as quizzes (Flutter)", fr = "géographie de la France en quiz (Flutter)" } },
-  { slug = "neoncuber", text = { en = "a puzzle inspired by the Rubik's Cube (C#, Unity)", fr = "puzzle inspiré du Rubik's Cube (C#, Unity)" } },
-]
-text = { en = "Published on Google Play, details on pierremollard.com.", fr = "Disponibles sur Google Play, détails sur pierremollard.com." }
-stack = ["Android", "Kotlin", "Flutter", "C#", "Unity"]
+slug = "neoncuber"
+screen = "CUBE.EXE"   # a turning cube
+film = { screenshots = 3 }
+tags = "Android, C#, Unity"
+text = { en = "a puzzle game inspired by the Rubik's Cube, available on Google Play.", fr = "puzzle inspiré du Rubik's Cube, disponible sur Google Play." }
+stack = ["Unity", "C#", "Android"]
+
+[[projects]]
+slug = "francoquiz"
+screen = "QUIZ"   # the map of France, a department blinking
+film = { screenshots = 3 }
+tags = "Android, Flutter"
+text = { en = "the geography of France as quizzes, available on Google Play.", fr = "géographie de la France en quiz, disponible sur Google Play." }
+stack = ["Flutter", "Dart", "Android"]
+
+[[projects]]
+slug = "check-it"
+screen = "HABITS"   # its logger: goals ticked day after day
+film = { screenshots = 3 }
+tags = "Android, Kotlin, Android Studio"
+text = { en = "daily goal tracking, available on Google Play.", fr = "suivi d'objectifs au quotidien, disponible sur Google Play." }
+stack = ["Kotlin", "Android Studio", "Android"]
 
 # Skills by group
 [[skills]]

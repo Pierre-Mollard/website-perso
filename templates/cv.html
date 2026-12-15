@@ -228,10 +228,10 @@
   <section class="cv-section cv-chapter" id="cv-projects" data-chapter="projects" data-name="{{ cv.headings.projects }}">
     <h2 class="cv-heading"><span class="cv-index">02</span>{{ cv.headings.projects }}</h2>
     {# on paper: a line each, "maxicom (Rust, open source): ...", the name
-       a link to its page (in a group of apps, each app's name) #}
+       a link to its page #}
     <ul class="cv-projects">
       {% for p in cv.projects %}
-      <li>{% if p.path %}<a href="{{ url(p.path) }}">{{ p.name }}</a>{% else %}<strong>{{ p.name }}</strong>{% endif %} <span class="cv-tags">({{ p.tags }})</span>{{ cv.colon }}{% for app in p.apps %}<a href="{{ url(app.path) }}">{{ app.name }}</a>, {{ app.text }}{{ cv.semicolon if not loop.last else '. ' }}{% endfor %}{{ p.text }}</li>
+      <li><a href="{{ url(p.path) }}">{{ p.name }}</a> <span class="cv-tags">({{ p.tags }})</span>{{ cv.colon }}{{ p.text }}</li>
       {% endfor %}
     </ul>
     {# night only: the same list as a menu, each entry flies to its panel #}
@@ -244,8 +244,8 @@
           <span class="cv-toc-n">{{ '%02d' % loop.index }}</span>
           <span class="cv-toc-text">
             <strong>{{ p.name }}</strong>
-            {# what it is, its first letter up (a group: its apps' names) #}
-            <span class="cv-toc-line">{% if p.apps %}{{ p.apps | map(attribute='name') | join(' · ') }}{% else %}{{ p.text[:1] | upper }}{{ p.text[1:] }}{% endif %}</span>
+            {# what it is, its first letter up #}
+            <span class="cv-toc-line">{{ p.text[:1] | upper }}{{ p.text[1:] }}</span>
           </span>
           <span class="cv-toc-end"><span class="cv-toc-go" aria-hidden="true">›</span></span>
         </a></li>
@@ -256,29 +256,26 @@
       <span class="cv-load" aria-hidden="true"></span>
       <h3>{{ cv.asides.numbers }}</h3>
       <div class="cv-numbers">
-        <p class="cv-big"><strong>{{ cv.projects | sum(attribute='count') }}</strong> {{ cv.asides.projects }}</p>
+        <p class="cv-big"><strong>{{ cv.projects | length }}</strong> {{ cv.asides.projects }}</p>
         <p class="cv-big"><strong>{{ tags | length }}</strong> {{ cv.asides.technologies }}</p>
       </div>
     </aside>
   </section>
   {% for p in cv.projects %}
   {# hidden: the night look only (on paper, the list above says it). Its
-     name, the CV's words for it, then its page's features (a group of
-     apps: each app, with a link to its page) #}
+     name, the CV's words for it, then its page's features #}
   {# round its panel: its name on the big sign, its tags on the others;
      its screens play its ad (data-screen), named after it #}
-  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% if p.film.frames is defined %} data-film-frames="{{ p.film.frames | join(',') }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
+  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% if p.film.frames is defined and p.film.frames %} data-film-frames="{{ p.film.frames | join(',') }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
     <h3 class="cv-proj-name">{{ p.name }}</h3>
     <p class="cv-tags">{{ p.tags }}</p>
     <p class="cv-meta">{{ p.text[:1] | upper }}{{ p.text[1:] }}</p>
     <span class="cv-load" aria-hidden="true"></span>
     <div class="cv-more"><div>
-      {% if p.apps %}
-      <ul>{% for app in p.apps %}<li><a href="{{ url(app.path) }}">{{ app.name }}</a>, {{ app.text }}<span class="cv-app-pitch">{{ app.summary }}</span></li>{% endfor %}</ul>
-      {% elif p.features %}
+      {% if p.features %}
       <ul>{% for item in p.features %}<li>{{ item | md }}</li>{% endfor %}</ul>
       {% endif %}
-      {% if p.path %}<p class="cv-proj-link"><a href="{{ url(p.path) }}">{{ cv.page }} ›</a></p>{% endif %}
+      <p class="cv-proj-link"><a href="{{ url(p.path) }}">{{ cv.page }} ›</a></p>
     </div></div>
     {# beside it: back to the list, where it is in it, what it is made
        with, the next one (after the last: Skills) #}
@@ -334,7 +331,7 @@
     {% endif %}
   </section>
 
-  <section class="cv-section" id="cv-education">
+  <section class="cv-section" id="cv-education"{% if cv.education_neon is defined %} data-neon="{{ cv.education_neon | join('|') }}"{% endif %}>
     <h2 class="cv-heading"><span class="cv-index">04</span>{{ cv.headings.education }}</h2>
     {% for school in cv.education %}
     <div class="cv-item" style="--k: {{ loop.index0 }}">
@@ -382,7 +379,7 @@
     {# the light switch: the city's power cut, in a wave from the camera, and back (cv.js) #}
     <button type="button" class="cv-blackout" aria-pressed="false" aria-label="{{ cv.blackout }}">⏻<span> {{ cv.blackout }}</span></button>
   </div>
-  {# night only, at the end (the credits): back to the first panel #}
+  {# night only: back to the first panel #}
   <button type="button" class="cv-restart" aria-label="{{ cv.restart }}">↺<span> {{ cv.restart }}</span></button>
   <button type="button" class="cv-toggle" data-plain="{{ cv.plain }}" data-night="{{ cv.night }}">{{ cv.plain }}</button>
   <button type="button" class="cv-print">{{ cv.print }}</button>
@@ -390,6 +387,7 @@
      menu, with the two buttons above in it (cv.js) #}
   <button type="button" class="cv-menu-button" aria-expanded="false" aria-controls="cv-menu" aria-label="{{ cv.more }}">⋯</button>
   <div class="cv-menu" id="cv-menu" hidden>
+    <button type="button" data-do="restart">↺ {{ cv.restart }}</button>
     <button type="button" data-do="blackout" aria-pressed="false">⏻ {{ cv.blackout }}</button>
     <button type="button" data-do="plain">{{ cv.plain }}</button>
     <button type="button" data-do="print">{{ cv.print }}</button>

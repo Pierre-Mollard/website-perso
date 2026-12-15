@@ -2,10 +2,11 @@
   The drive-ins' pictures (generate.js drive-ins: a side project's film,
   thrown by a projector on a screen across the street from its panel).
 
-  - The stills: one texture of 2 x 2 slots of 16:9 (1024 x 576 each), each
-    image fitted in its slot, bars round it; black until it is loaded
-    (then sent into its slot alone).
-  - Pictures in turns (a film's `frames`, a group of apps' screenshots):
+  - The stills: one texture of 2 x 3 slots of 16:9 (1024 x 576 each),
+    each still (one image, or a few side by side) fitted in its slot,
+    bars round it; black until it is loaded (then sent into its slot
+    alone).
+  - Pictures in turns (a film's `frames`, an app's screenshots):
     after its still, one every FRAME_EVERY seconds while the camera is
     within NEAR, each its images side by side in the slot (loaded the
     first time the camera comes near), sent into its slot as it turns.
@@ -19,7 +20,7 @@
   uLiveAspect).
 */
 
-const SLOT_W = 1024, SLOT_H = 576;   // a still's place (16:9), 2 x 2 of them
+const SLOT_W = 1024, SLOT_H = 576;   // a still's place (16:9), 2 x 3 of them (generate.js FILM_SLOTS)
 const NEAR = 6500;                    // the camera this near a screen: its video plays, its pictures turn
 const FRAME_EVERY = 5;                // seconds each picture of a film's frames shows
 // the texture unit its uploads use, none of the renderer's (binding a
@@ -40,14 +41,14 @@ export class Films {
     // the stills: black at first (a canvas the size of the whole, sent once)
     this.canvas = document.createElement('canvas');
     this.canvas.width = 2 * SLOT_W;
-    this.canvas.height = 2 * SLOT_H;
+    this.canvas.height = 3 * SLOT_H;
     const ctx = this.canvas.getContext('2d');
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.upload();
     this.canvas = null;   // (black, sent: its memory freed; the images come through `slot`)
     // each image, as it comes, painted in a canvas of one slot and sent
-    // into its slot only: a quarter of the whole sent again (an image may
+    // into its slot only: a sixth of the whole sent again (an image may
     // come while the camera flies: less of a stall then)
     this.slot = document.createElement('canvas');
     this.slot.width = SLOT_W;
@@ -58,7 +59,7 @@ export class Films {
       film.turns = film.frames?.length ? [null, ...film.frames.map(() => null)] : null;
       film.shown = 0;
       film.since = 0;
-      load([film.still]).then((images) => {
+      load(film.still).then((images) => {
         if (this.lost) return;
         if (film.turns) film.turns[0] = images;
         if (film.shown === 0) this.paint(film, images);

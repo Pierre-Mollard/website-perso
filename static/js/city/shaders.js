@@ -242,7 +242,7 @@ uniform vec4 uGrid;
 uniform vec4 uGridPrev;
 uniform float uGridCalm;
 uniform float uEncode;
-// the drive-ins' pictures (renderer.js films): the stills, 2 x 2 slots of
+// the drive-ins' pictures (renderer.js films): the stills, 2 x 3 slots of
 // 16:9 (sRGB), and the video playing (its slot: uLiveSlot, -1 none; its
 // shape: uLiveAspect, width / height)
 uniform sampler2D uFilms;
@@ -786,6 +786,108 @@ vec2 snake(vec2 cell, vec2 gsize, float t, float seed) {
   return vec2(body, apple == cell ? 1.0 : 0.0);
 }
 
+// Program 23 (generate.js PROJECT_ADS, FrancoQuiz's): the map of France
+// in LEDs, in squares of departments (dark LEDs between them when they
+// are 3 or more LEDs wide), its coast lit. A round every QUIZ_ROUND
+// seconds: one department blinks yellow (the question), then turns green
+// (right) or red (wrong, now and then). Over a game (QUIZ_GAME) more and
+// more of the map turns green (learned), then it starts again.
+const float QUIZ_ROUND = 2.5;
+const float QUIZ_GAME = 40.0;
+const vec2 FRANCE[16] = vec2[16](
+  vec2(0.47, 0.97), vec2(0.62, 0.90), vec2(0.83, 0.78), vec2(0.80, 0.62),
+  vec2(0.86, 0.38), vec2(0.80, 0.22), vec2(0.66, 0.16), vec2(0.56, 0.18),
+  vec2(0.47, 0.10), vec2(0.28, 0.07), vec2(0.28, 0.25), vec2(0.30, 0.48),
+  vec2(0.18, 0.60), vec2(0.05, 0.70), vec2(0.20, 0.78), vec2(0.36, 0.80));
+// q (0..1 over the map's square) in France? (its mainland, and Corsica)
+bool inFrance(vec2 q) {
+  if (length((q - vec2(0.9, 0.12)) * vec2(1.6, 1.0)) < 0.05) return true;
+  bool inside = false;
+  for (int i = 0; i < 16; i++) {
+    vec2 a = FRANCE[i], b = FRANCE[(i + 1) % 16];
+    if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) / (b.y - a.y) * (b.x - a.x)) inside = !inside;
+  }
+  return inside;
+}
+vec3 quiz(vec2 px, vec2 res, float t, float seed) {
+  // the map's square, as big as fits, centred; an LED in it
+  float side = min(res.x, res.y);
+  vec2 o = floor((res - side) / 2.0);
+  vec2 at = px - o;
+  vec2 q = (at + 0.5) / side;
+  if (!inFrance(q)) return vec3(0.0);
+  // the coast: an LED of France next to one outside it
+  float coast = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 d = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+    if (!inFrance((at + d + 0.5) / side)) coast = 1.0;
+  }
+  if (coast > 0.5) return vec3(0.75, 0.85, 1.0) * 0.8;
+  // its department: a square of cell LEDs (about 11 across the map)
+  float cell = max(1.0, floor(side / 11.0));
+  vec2 dep = floor(at / cell);
+  float border = cell >= 3.0 && (mod(at.x, cell) < 0.5 || mod(at.y, cell) < 0.5) ? 1.0 : 0.0;
+  // learned this far into the game: more and more of them
+  float game = floor(t / QUIZ_GAME);
+  float learned = step(hash21(dep + game * 3.7 + seed), fract(t / QUIZ_GAME) * 0.9);
+  vec3 c = mix(vec3(0.12, 0.16, 0.26), vec3(0.25, 0.95, 0.55) * 0.7, learned);
+  // this round's question: a department picked at random (tries until one
+  // in France), blinking, then the answer
+  float round = floor(t / QUIZ_ROUND);
+  float into = t - round * QUIZ_ROUND;
+  vec2 target = vec2(-9.0);
+  for (int k = 0; k < 6; k++) {
+    vec2 d = floor(vec2(hash11(round * 1.31 + float(k) * 7.7 + seed), hash11(round * 2.17 + float(k) * 3.1 + seed)) * side / cell);
+    if (target.x < -1.0 && inFrance((d + 0.5) * cell / side)) target = d;
+  }
+  if (all(equal(dep, target))) {
+    bool right = hash11(round * 4.3 + seed) > 0.2;
+    c = into < 1.5 ? vec3(1.0, 0.85, 0.2) * step(0.5, fract(into * 3.0)) * 1.4
+                   : (right ? vec3(0.3, 1.0, 0.5) : vec3(1.0, 0.2, 0.2)) * 1.3;
+  }
+  return c * (1.0 - 0.85 * border);
+}
+
+// Program 24 (generate.js PROJECT_ADS, Check-It's): its logger, a goal
+// a row (each in its colour), a day a column of check-boxes (3 x 3 LEDs,
+// a dark LED between), today on the right: its boxes get ticked one
+// after the other, then a new day comes in and the days slide left. Over
+// them (if there is room), each day's score as a bar, green, like the
+// app's chart.
+const float HABIT_DAY = 3.0;   // seconds a day
+vec3 habits(vec2 px, vec2 res, float t, float seed) {
+  float rows = clamp(floor((res.y - 2.0) / 4.0) - (res.y >= 22.0 ? 2.0 : 0.0), 2.0, 6.0);
+  float cols = floor((res.x - 1.0) / 4.0);
+  vec2 o = vec2(res.x - cols * 4.0, 1.0);              // the grid's bottom left
+  vec2 g = floor((px - o) / 4.0), f = px - o - g * 4.0;
+  float today = floor(t / HABIT_DAY);
+  float into = (t - today * HABIT_DAY) / HABIT_DAY;    // 0..1 through today
+  vec3 COLORS[6] = vec3[6](vec3(1.0, 0.6, 0.2), vec3(0.3, 1.0, 0.4), vec3(0.75, 0.35, 1.0), vec3(1.0, 0.35, 0.5), vec3(0.3, 0.6, 1.0), vec3(1.0, 0.9, 0.3));
+  // the bars: above the grid, one per day
+  float top = o.y + rows * 4.0;
+  if (res.y >= 22.0 && px.y >= top + 1.0 && g.x >= 0.0 && f.x < 2.5) {
+    float day = today - (cols - 1.0 - g.x);
+    float score = 0.0;
+    for (int r = 0; r < 6; r++) {
+      if (float(r) >= rows) break;
+      score += step(hash21(vec2(float(r), day) + seed), 0.72) * (g.x == cols - 1.0 ? step(float(r) + 1.0, into * rows * 1.4) : 1.0);
+    }
+    float h = floor(score / rows * (res.y - top - 2.0));
+    return vec3(0.3, 1.0, 0.45) * step(px.y - top - 1.0, h - 0.5) * 0.9;
+  }
+  if (g.x < 0.0 || g.y < 0.0 || g.y >= rows || f.x > 2.5 || f.y > 2.5) return vec3(0.0);
+  float day = today - (cols - 1.0 - g.x);
+  float row = rows - 1.0 - g.y;                        // the first goal on top
+  float done = step(hash21(vec2(row, day) + seed), 0.72);
+  // today: ticked one after the other, through the first part of the day
+  if (g.x == cols - 1.0) done *= step(row + 1.0, into * rows * 1.4);
+  vec3 col = COLORS[int(mod(row + floor(seed), 6.0))];
+  float rim = float(f.x < 0.5 || f.y < 0.5 || f.x > 1.5 || f.y > 1.5);
+  vec3 c = done > 0.5 ? col * 1.2 : vec3(0.22, 0.26, 0.34) * rim;
+  // today's column, a little brighter
+  return c * (g.x == cols - 1.0 ? 1.25 : 0.9);
+}
+
 // one ad: uv 0..1 over its picture (the middle of an LED), res its size
 // in LEDs, t the time
 vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
@@ -1020,8 +1122,12 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
     vec3 ink = h < 0.25 ? vec3(0.73, 0.6, 1.0) : h < 0.45 ? vec3(0.48, 0.64, 0.97) : h < 0.6 ? vec3(0.62, 0.81, 0.42) : h < 0.7 ? vec3(1.0, 0.62, 0.39) : vec3(0.75, 0.79, 0.96);
     if (hash11(row * 7.7 + seed) > 0.85) ink = vec3(0.4, 0.45, 0.6);
     c = ink * textAt(px, scroll, seed) * inLine * (1.0 - space) * 1.2;
-  } else {
+  } else if (program < 18.5) {
     c = multicore(px, res, t, seed);
+  } else if (program < 23.5) {
+    c = quiz(px, res, t, seed);
+  } else {
+    c = habits(px, res, t, seed);
   }
   return c;
 }
@@ -1153,8 +1259,8 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
                   : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
   float width = thinZ ? vB.x : vB.z;
   vec2 uv = vec2(u, vLocal.y);
-  if (vC.w > 21.5) return ticker(uv, width, uTime) * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
-  if (vC.w > 19.5) return credits(uv, width, stateOf(vB.w), uTime) * 3.0 + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
+  if (vC.w > 21.5 && vC.w < 22.5) return ticker(uv, width, uTime) * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
+  if (vC.w > 19.5 && vC.w < 21.5) return credits(uv, width, stateOf(vB.w), uTime) * 3.0 + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
   // an LED matrix: big pixels, about 46 across its short side (fewer on
   // a small screen, whose LEDs can't be smaller than 14 units)
   float pitch = max(min(width, vB.y) / 46.0, 14.0);
@@ -1206,7 +1312,7 @@ vec3 filmPicture(float slot, vec2 uv, float lod) {
     return pow(textureLod(uFilmLive, vec2(q.x, 1.0 - q.y), lod).rgb, vec3(2.2));
   }
   vec2 cell = vec2(mod(slot, 2.0), floor(slot / 2.0));
-  return pow(textureLod(uFilms, (cell + vec2(uv.x, 1.0 - uv.y)) * 0.5, lod).rgb, vec3(2.2));
+  return pow(textureLod(uFilms, (cell + vec2(uv.x, 1.0 - uv.y)) * vec2(0.5, 1.0 / 3.0), lod).rgb, vec3(2.2));
 }
 
 // The screen: the picture, warm (the lamp: vC.rgb), brighter in the

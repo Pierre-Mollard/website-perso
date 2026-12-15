@@ -182,11 +182,53 @@ its section below becomes the notes of the GitHub release (see README.md).
   listings. The legal documents themselves are unchanged. The sections
   of a project's or an app's page are drawn by one shared template
   (`templates/_sections.html`), which has a new `gallery` kind.
-- CV, night look: the mobile apps' panel gives each app's one-line pitch,
-  and their drive-in screen shows their logos and then their real
-  screenshots, three phones at a time, a new picture every 5 seconds
-  while the camera is near (taken from the apps' pages, so each language
-  shows its own).
+- CV: the three apps are side projects like the others, 05 NeonCuber,
+  06 FrancoQuiz and 07 Check-It (on paper, a line each, with the
+  validated words of the former "Mobile apps" line). In the night look
+  each has its own panel (its page's features, a link to it), its name on
+  a big sign, its stack on the signs round it, its screens playing its
+  own ad (NeonCuber the turning cube; new LED ads: FrancoQuiz a map of
+  France, a department blinking as the question, the map turning green
+  as it is learned; Check-It its logger, goals ticked day after day, the
+  days' scores as bars) and its drive-in showing its real screenshots,
+  three phones at a time, a new picture every 5 seconds while the camera
+  is near (from its page's gallery, so each language shows its own). The
+  drive-ins' pictures have 6 places (were 4), and a drive-in stops short
+  of the next panel's on the same street. The projects detour has 7
+  stops, so the city's random details (buildings, signs, screens) are
+  all new; its streets and special places stay where they were.
+- CV, night look: the main street is spaced out (its stops 3,300 apart,
+  were 2,700; the intro 4,500 before the next, so the next panel no
+  longer crowds its view). The two chapters' lists are both high on a
+  rooftop deck with a far view of the city, turned opposite ways
+  (Experience to the right, Side projects to the left); a straight glass
+  footbridge crosses the street below Experience's deck. Education now
+  hangs under a footbridge, a plain open truss (the arched canopy
+  Experience hung from is gone). The detours' blocks are wider too (the
+  avenue 10,000 from the main street, was 8,200; a detour's panels further
+  apart). Education's signs have its own words (the school, the classes,
+  the certifications). The big screen flicking through the ads is now
+  across the street from the first panel, in the middle of its view, and
+  close to the camera and as big as it gets (it used to be a screen
+  picked among the ones made, sometimes low or on the panel's side). The
+  Languages panel is further on (5,000 after Education), the credits
+  further past it (9,000). The metro's stations stand on the buildings'
+  side of the track, their platforms into the fronts (they hung over the
+  street). The elevated metro also runs down the main
+  street, from behind the first panel to past the side projects' block,
+  over the pavement on the detours' side, a train every 6,000 or so: its
+  line is seen far down the street from every stop. At the lift-off,
+  every other panel flying past Experience's bridge dives under it and
+  climbs back. The city's random details are new again. The main
+  street's line goes on past the last crossing, its end hall into the
+  front on its side (it ended over the crossing). Claude on holiday is on
+  the Side projects deck only (Experience's deck had one too).
+- CV, night look: "Back to the start" is always in the bar (it showed at
+  the end only; on a phone, in the ⋯ menu, and in the bar at the end).
+  The camera goes slower round corners (the stretch where it turns counts
+  up to 3.5 times longer), slower on long moves (up to 3 times, was 2),
+  a little slower overall, and moves sideways over the whole move instead
+  of its middle (less of a zigzag between panels on either side).
 - The "New: maxicom" link is gone from the header (`latest` left out of
   `site.toml`; set it again to show the latest thing there).
 - Text over the star background is easier to read: the stars fly at half

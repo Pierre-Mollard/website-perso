@@ -307,7 +307,7 @@ def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | No
     # drafts and invented entries (cv.toml PLACEHOLDERS): never online
     if not data.get("draft", False) and has_placeholder(data):
         raise BuildError("content/cv.toml: placeholder entries are left (placeholder = true): replace or delete them before draft = false")
-    require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages", "colon", "semicolon"], "content/cv.toml")
+    require(data, ["title", "meta_description", "role", "city", "summary", "headings", "experience", "education", "skills", "projects", "languages", "colon"], "content/cv.toml")
     data["jobs"] = cv_jobs(data["experience"])
     data["stations"] = cv_stations(data["jobs"])
     data["most_used"] = cv_most_used(data["jobs"], data.get("most_used", []), datetime.date.today())
@@ -408,15 +408,15 @@ def cv_most_used(jobs: list[dict], picked: list, today: datetime.date) -> list[d
     return [{"item": item, "years": max(1, round(years)), "share": years / longest} for item, years in rows]
 
 
-def film_frames(apps: list[Entry], per_frame: int, where: str):
-    """The pictures a group of apps' projector shows in turns: each "a|b|c",
-    the URLs of the screenshots side by side in it. Per app, from the
+def film_frames(app: Entry, per_frame: int, where: str):
+    """The pictures an app's projector shows (night CV): its screenshots,
+    each picture "a|b|c", the URLs of those side by side in it. From the
     gallery of its page: its upright (phone) screenshots `per_frame` at a
     time (a last one with fewer is left out, unless it would be the only
     one), each wide one alone. A gallery with one list per language gives
-    one list of frames per language ({ en = [...], fr = [...] }, picked
+    one list of pictures per language ({ en = [...], fr = [...] }, picked
     when the CV is put in the page's language)."""
-    def frames(app: Entry, images: list[dict]) -> list[str]:
+    def frames(images: list[dict]) -> list[str]:
         tall, wide = [], []
         for image in images:
             m = app.media(image)
@@ -426,66 +426,58 @@ def film_frames(apps: list[Entry], per_frame: int, where: str):
             groups.pop()
         return ["|".join(g) for g in groups] + wide
 
-    galleries = []
-    for app in apps:
-        found = [s for s in app.data.get("sections", []) if s.get("kind") == "gallery"]
-        if not found:
-            raise BuildError(f"{where}: {app.slug}'s page has no gallery of screenshots")
-        galleries.append((app, found[0]["images"]))
-    langs = sorted({lang for _, images in galleries if isinstance(images, dict) for lang in images})
-    if not langs:
-        return [f for app, images in galleries for f in frames(app, images)]
-    return {lang: [f for app, images in galleries
-                   for f in frames(app, images[lang] if isinstance(images, dict) else images)] for lang in langs}
+    found = [s for s in app.data.get("sections", []) if s.get("kind") == "gallery"]
+    if not found:
+        raise BuildError(f"{where}: {app.slug}'s page has no gallery of screenshots")
+    images = found[0]["images"]
+    if isinstance(images, dict):
+        return {lang: frames(list_) for lang, list_ in images.items()}
+    return frames(images)
 
 
 def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
     """cv.toml's projects, each with what its folder says, all the template
-    needs: id (its panel is #cv-p-<id>), name, path (its page; None for a
-    group of apps), tint (its colour), stack (the chips of its panel),
-    features (its page's list of them, if any), apps (a group's: the name,
-    path and text of each), count (how many projects it is)."""
-
-    def folder(slug: str, where: str) -> Entry:
-        if slug not in folders:
-            raise BuildError(f"{where}: {slug!r} is not a folder of content/projects/ or content/apps/ (or it is a draft)")
-        return folders[slug]
-
-    def page(e: Entry) -> dict:
-        """Its name as its page writes it (a project's title: ["maxi",
-        "com"] is "maxicom"), its page (an app's is /<slug>/<slug>/, a
-        project's /<slug>/), its colour."""
-        if "store_url" in e.data:
-            return {"name": e.name, "path": f"{e.base}{e.slug}/", "tint": e.data["color"]}
-        return {"name": "".join(e.data["title"]), "path": e.base, "tint": e.data["accent"]}
-
+    needs: id (its panel is #cv-p-<id>), name, path (its page), tint (its
+    colour), stack (the chips of its panel), features (its page's list of
+    them, if any)."""
     out = []
     for i, entry in enumerate(entries):
         where = f"content/cv.toml projects[{i}]"
-        require(entry, ["tags", "text"], where)
-        if "apps" in entry:
-            require(entry, ["name"], where)
-            apps = []
-            for k, app in enumerate(entry["apps"]):
-                require(app, ["slug", "text"], f"{where}.apps[{k}]")
-                e = folder(app["slug"], where)
-                # summary: its page's one-line pitch, under its line (night panel)
-                apps.append({**page(e), "text": app["text"], "summary": e.data["summary"]})
-            out.append({**entry, "id": "apps", "path": None, "tint": apps[0]["tint"], "stack": entry.get("stack", []),
-                        "features": [], "apps": apps, "count": len(apps)})
+        require(entry, ["slug", "tags", "text"], where)
+        if entry["slug"] not in folders:
+            raise BuildError(f"{where}: {entry['slug']!r} is not a folder of content/projects/ or content/apps/ (or it is a draft)")
+        e = folders[entry["slug"]]
+        # its name as its page writes it (a project's title: ["maxi",
+        # "com"] is "maxicom"), its page (an app's is /<slug>/<slug>/, a
+        # project's /<slug>/), its colour (an app's page colour: its card's
+        # may be too dark on the night)
+        if "store_url" in e.data:
+            name, path = e.name, f"{e.base}{e.slug}/"
         else:
-            require(entry, ["slug"], where)
-            e = folder(entry["slug"], where)
-            features = [s for s in e.data.get("sections", []) if s.get("kind") == "features"]
-            out.append({**entry, **page(e), "id": entry["slug"], "stack": entry.get("stack", e.data.get("tags", [])),
-                        "features": features[0]["items"] if features else [], "apps": [], "count": 1})
+            name, path = "".join(e.data["title"]), e.base
+        features = [s for s in e.data.get("sections", []) if s.get("kind") == "features"]
+        out.append({**entry, "name": name, "path": path, "tint": e.data["accent"], "id": entry["slug"],
+                    "stack": entry.get("stack", e.data.get("tags", [])),
+                    "features": features[0]["items"] if features else []})
     # its film (the projector across its panel, night): URLs of the site,
-    # its folder's files after its page's path; each file must exist
+    # its folder's files after its page's path; each file must exist. An
+    # app: `screenshots = n` instead, its screenshots in turns, n side by
+    # side (film_frames), the first of them as its still
     for i, p in enumerate(out):
         film = p.get("film")
         if not film:
             continue
         where = f"content/cv.toml projects[{i}].film"
+        e = folders[p["slug"]]
+        if "screenshots" in film:
+            if "store_url" not in e.data:
+                raise BuildError(f"{where}: screenshots is for an app (its page's gallery)")
+            frames = film_frames(e, film["screenshots"], where)
+            if isinstance(frames, dict):
+                p["film"] = {"still": {k: v[0] for k, v in frames.items()}, "frames": {k: v[1:] for k, v in frames.items()}}
+            else:
+                p["film"] = {"still": frames[0], "frames": frames[1:]}
+            continue
         require(film, ["still"], where)
         urls = {}
         for key in ("still", "video"):
@@ -495,22 +487,13 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
             if name.startswith("/"):
                 urls[key], source = name, STATIC / name.lstrip("/")
             else:
-                if p["path"] is None:
-                    raise BuildError(f"{where}: a group of apps has no folder: give {key} as a path of the site (\"/images/...\")")
-                folder_of = folders[entries[i]["slug"]].folder
-                urls[key], source = p["path"] + name, folder_of / name
+                urls[key], source = p["path"] + name, e.folder / name
             if not source.is_file():
                 raise BuildError(f"{where}: {source} does not exist")
-        if "screenshots" in film:
-            # a group of apps: after the still, its apps' screenshots, taken
-            # from their pages' galleries, in turns (films.js)
-            if not p["apps"]:
-                raise BuildError(f"{where}: screenshots is for a group of apps")
-            urls["frames"] = film_frames([folders[a["slug"]] for a in entries[i]["apps"]], film["screenshots"], where)
         p["film"] = urls
     ids = [p["id"] for p in out]
     if len(set(ids)) != len(ids):
-        raise BuildError("content/cv.toml: two projects would have the same panel (a project twice, or two groups of apps)")
+        raise BuildError("content/cv.toml: a project is there twice")
     return out
 
 

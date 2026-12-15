@@ -21,6 +21,7 @@
   generate.js:
     bridge   under a footbridge between two towers: the panel hangs from it
     rooftop  high on a sky deck off the roofs, the street far below, ahead
+             (the two chapters' lists: their far views turned opposite ways)
     market   a night market on a square, seen from low down
     roofs    the buildings round it low, roof terraces seen from above
     mega     a megastructure's atrium and its giant screen
@@ -38,40 +39,47 @@
 // the streets of the way: their middle, half the road's width, where the
 // fronts are. The side streets of the detours are made by makeRoute.
 export const MAIN = { name: 'main', axis: 'z', c: 0, road: 800, front: 1100 };
-export const AVENUE = { name: 'avenue', axis: 'z', c: 8200, road: 650, front: 1000 };
+export const AVENUE = { name: 'avenue', axis: 'z', c: 10000, road: 650, front: 1000 };
 const SIDE = { axis: 'x', road: 650, front: 1000 };
 
 const RADIUS = 800;      // of the corners
 const START = 3000;      // the way starts this far behind the first stop
-const MORE = 2700;       // from one stop of the main street to the next
+const MORE = 3300;       // from one stop of the main street to the next
+const FIRST_GAP = 4500;  // ... from the first (the intro) to the second: the next scene well behind it
 // from a chapter's stop to the side street where its detour turns off
 // (room for its panel, and for its special place: a megastructure runs
 // 2700 past its stop, generate.js)
-const OUT = { bridge: 2900, mega: 4200, default: 3900 };
-const BACK = 3300;       // from the side street back to the next stop of the main street
+const OUT = { bridge: 2900, mega: 4200, default: 4300 };
+const BACK = 4000;       // from the side street back to the next stop of the main street
 // a side street's straight part, between the corners at its two ends
 const SIDE_LENGTH = AVENUE.c - MAIN.c - 2 * RADIUS;
 // a detour's stops along a straight part: the first this far past the
 // corner, the last this far before the next one (room for its panel)
-const FIRST = 400, LAST = 2200, STEP = 2200;
+const FIRST = 400, LAST = 2200, STEP = 2700;
+// (the avenue's straight part between a detour's corners: at least AVE_MIN)
+const AVE_MIN = 6000;
 
 // The stops of the main road, in order: on which side of the way the
 // panel hangs (1: to the right of the way, -1: left), how high (its
 // middle), what is there. hang: the panel hangs from a footbridge, this
 // far ahead of the stop (along the way), its top this high (the bridge's
 // underside): cv.js puts it there whatever its size, and frames it from
-// the right distance. roofs: on both sides of the street, the buildings
+// the right distance; style: the bridge's (generate.js footbridge: 1 a glass
+// tube, 2 an open truss; 0, arches, curved). bridge: a footbridge across
+// the street, this far ahead, this high, of this style, no panel on it.
+// before: this much further from the stop before it than MORE.
+// roofs: on both sides of the street, the buildings
 // round it stop well below it: roof terraces in glass seen from above
 // (generate.js). rooftop: high on a sky deck off the roofs, the street far
 // below and ahead (ROOFTOP_Y). Past these, plain stops, on alternate sides.
 const ROOFTOP_Y = 6800;
 const MAIN_STOPS = [
-  { side: -1, y: 3000, scene: 'street' },
-  { side: 1, y: 2200, scene: 'bridge', hang: { ahead: 1300, y: 2750 } },
-  { side: -1, y: ROOFTOP_Y, scene: 'rooftop' },
-  { side: 1, y: 1300, scene: 'market' },
-  { side: -1, y: 2600, scene: 'street', roofs: true },
-  { side: -1, y: 3200, scene: 'mega' },
+  { side: -1, y: 3000, scene: 'street' },                                                     // the intro
+  { side: 1, y: ROOFTOP_Y, scene: 'rooftop', bridge: { ahead: 1300, y: 2400, style: 1 } },    // Experience
+  { side: -1, y: ROOFTOP_Y, scene: 'rooftop' },                                               // Side projects
+  { side: 1, y: 1300, scene: 'market' },                                                      // Skills
+  { side: -1, y: 2200, scene: 'bridge', hang: { ahead: 1300, y: 2750, style: 2 } },           // Education
+  { side: -1, y: 3200, scene: 'mega', before: 1700 },                                         // Languages
 ];
 // the heights of a detour's panels, in turn
 const DETOUR_Y = [2600, 3200, 2300, 3400, 2500, 3000, 2200, 3300, 2700];
@@ -83,7 +91,7 @@ const GROUND_Y = 560;
 // The credits: a billboard sticking out of a front on the main street,
 // AHEAD past the last stop, on the side of the way `side`; its middle y
 // high, its size. It faces the camera coming (+z).
-export const CREDITS = { ahead: 6000, side: -1, y: 2900, width: 1500, height: 640 };
+export const CREDITS = { ahead: 9000, side: -1, y: 2900, width: 1500, height: 640 };
 
 // At a job's panel (a ticker: generate.js "jobs' places") the camera
 // turns toward what the city has for it, round the panel (cv.js: the
@@ -209,7 +217,7 @@ function spread(length, k) {
 //            z, yaw, side, y, scene, street, hang, roofs, room (how far its
 //            street goes on straight ahead of it: its panel stays short of
 //            the next corner), words, screen, caption, added, film, ticker,
-//            station, sign (from its plan), aim (aimOf) }
+//            station, sign, chapter (from its plan), aim (aimOf) }
 //   main     the panels of the main road, in order
 //   detours  [{ chapter (its list's panel), panels (in order), rejoin (the
 //            next panel of the main road, or -1), road, out, back (its side
@@ -229,17 +237,18 @@ export function makeRoute(plan) {
   let z = 0;
   main.forEach((i, k) => {
     const def = MAIN_STOPS[k] ?? { side: k % 2 ? 1 : -1, y: k % 2 ? 2300 : 3300, scene: 'street' };
-    stops[i] = { ...def, x: MAIN.c, z, street: MAIN, hang: def.hang ?? null, roofs: !!def.roofs, room: Infinity };
+    z -= def.before ?? 0;
+    stops[i] = { ...def, x: MAIN.c, z, street: MAIN, hang: def.hang ?? null, bridge: def.bridge ?? null, roofs: !!def.roofs, room: Infinity };
     const name = plan[i].chapter;
     const panels = name ? plan.map((p, j) => (p.detour === name ? j : -1)).filter((j) => j >= 0) : [];
-    if (!panels.length) { z -= MORE; return; }
+    if (!panels.length) { z -= k === 0 ? FIRST_GAP : MORE; return; }
     // its detour: how many stops on the side street out, on the avenue,
     // on the side street back; the avenue as long as its stops need
     const n = panels.length;
     const outN = Math.min(3, Math.ceil(n / 3));
     const backN = Math.min(3, Math.ceil((n - outN) / 2));
     const aveN = n - outN - backN;
-    const aveLength = Math.max(4800, LAST + FIRST + (aveN - 1) * STEP);
+    const aveLength = Math.max(AVE_MIN, LAST + FIRST + (aveN - 1) * STEP);
     const out = { ...SIDE, name: `side${sides.length + 1}`, c: z - (OUT[def.scene] ?? OUT.default) };
     const back = { ...SIDE, name: `side${sides.length + 2}`, c: out.c - aveLength - 2 * RADIUS };
     sides.push(out, back);
@@ -281,7 +290,7 @@ export function makeRoute(plan) {
       const s = road.sOf(p.x, p.z);
       stops[i] = {
         ...p, road: d.road, s, yaw: road.at(s).yaw,
-        side: j % 2 ? 1 : -1, y: DETOUR_Y[j % DETOUR_Y.length], scene: 'street', hang: null, roofs: false,
+        side: j % 2 ? 1 : -1, y: DETOUR_Y[j % DETOUR_Y.length], scene: 'street', hang: null, bridge: null, roofs: false,
       };
     });
     // the first detour's special places: in the middle of its side
@@ -306,7 +315,7 @@ export function makeRoute(plan) {
   const cx = MAIN.c + CREDITS.side * (MAIN.front - 60 - CREDITS.width / 2);
   const credits = { s: roads[0].sOf(MAIN.c, cz), x: cx, y: CREDITS.y, z: cz, width: CREDITS.width, height: CREDITS.height, side: CREDITS.side };
   // what the city round each stop says about its panel (generate.js)
-  plan.forEach((p, i) => Object.assign(stops[i], { words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null, film: p.film ?? null,
+  plan.forEach((p, i) => Object.assign(stops[i], { chapter: p.chapter ?? null, words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null, film: p.film ?? null,
     ticker: p.ticker ?? null, station: p.station ?? null, sign: p.sign ?? null }));
   // where the camera looks at a job's panel (aimOf)
   stops.forEach((st) => { st.aim = aimOf(st); });

@@ -79,8 +79,8 @@ const footer = document.querySelector('.site-footer');
 // data-screen: the pixel ad of its screens, data-caption: their name;
 // data-neon-added: "below|word", a sign added under each sign of `below`;
 // data-film, data-film-video: what its projector shows, city/films.js
-// (data-film-frames: pictures shown in turns after the still, "," between
-// them, each "a|b|c": images side by side);
+// (data-film: its still, "a|b|c" for images side by side; data-film-frames:
+// pictures shown in turns after it, "," between them, each "a|b|c" too);
 // a job's data-ticker: its LED ticker's text, data-station: its metro
 // station's name, data-sign: big letters on a roof by it)
 const plan = panels.map((panel) => ({
@@ -91,7 +91,7 @@ const plan = panels.map((panel) => ({
   caption: panel.dataset.caption ?? null,
   added: panel.dataset.neonAdded ? Object.fromEntries(panel.dataset.neonAdded.split('|').map((v, k) => [k ? 'word' : 'below', v])) : null,
   film: panel.dataset.film ? {
-    still: panel.dataset.film,
+    still: panel.dataset.film.split('|'),
     video: panel.dataset.filmVideo ?? null,
     frames: panel.dataset.filmFrames ? panel.dataset.filmFrames.split(',').map((f) => f.split('|')) : [],
   } : null,
@@ -132,6 +132,14 @@ const TRAIL = 0.55;                    // s, how long the light trails of a flyi
 // how far each panel flies up (+) or down (-) on its way, most a third of
 // the way along: they part, some over the street, some down into it
 const ARCS = [0, 900, -650, 1350, -850, 1750];
+// At the lift-off, every other panel whose way crosses under a stop's own
+// footbridge (route.js `bridge`) dives under it and climbs back: its top
+// UNDER_GAP below the bridge's deck when there, down from UNDER_FROM
+// before it and back up by UNDER_FROM after it (along the way). Not a
+// panel landing within UNDER_LAND past it (no plunge at the end).
+const UNDER_GAP = 220, UNDER_AT = 700, UNDER_FROM = 2600, UNDER_LAND = 3500;
+const underBridges = route.main.map((i) => route.stops[i]).filter((st) => st.bridge)
+  .map((st) => ({ s: st.s + st.bridge.ahead, y: st.bridge.y }));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
 
@@ -537,14 +545,18 @@ let speed = 0;         // how fast it changes (places a second)
 // city sideways, where the same turn of the camera sweeps by three times
 // as fast): up to twice as slow. Slower too between two places far apart
 // (the main road past a whole detour: several blocks): up to twice.
-const GLIDE = 3.6;     // the spring's rate (1/s) on a wide screen: most of a step in ~1.1 s
-const FAR = 4500;      // a step longer than this (units along the way) is slower
+// A step's length counts its corners as longer (warpOf): round a corner
+// the camera goes slower, so it turns slowly.
+const GLIDE = 3.0;     // the spring's rate (1/s) on a wide screen: most of a step in ~1.3 s
+const FAR = 4500;      // a step longer than this (units along the way) is slower...
+const FAR_MAX = 3;     // ... up to this many times
 function glide(target, dt) {
   if (reduceMotion) { progress = target; speed = 0; return; }
   const narrow = Math.min(2, Math.max(1, 1.6 / (view.W / view.H)));
   const path = view.path;
   const j = Math.max(0, Math.min(path.length - 2, Math.floor(Math.min(progress, target))));
-  const far = path.length > 1 ? Math.min(2, Math.max(1, Math.sqrt(Math.abs(path[j + 1].s - path[j].s) / FAR))) : 1;
+  const road = route.roads[view.active.road];
+  const far = path.length > 1 ? Math.min(FAR_MAX, Math.max(1, (warpOf(road, path[j], path[j + 1]).total / FAR) ** 0.7)) : 1;
   const w = GLIDE / narrow / far;
   const x = progress - target, e = Math.exp(-w * dt);
   progress = target + (x + (speed + w * x) * dt) * e;
@@ -594,6 +606,9 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const CAM_SHIFT = 1.6;
 let camShift = null;   // { lat, y, start, duration }: what it still has to go
 
+// across the way, the camera moves over between these shares of a move
+// (spread over it: no quick sideways swing)
+const LAT_FROM = 0.05, LAT_TO = 0.95;
 // the camera's pose for a place along its path (p: 1.5, half way from
 // the second place to the third), with the mouse's sway
 // A camera place (cam: { lat, y }, `distance` before a panel whose middle
@@ -615,6 +630,40 @@ function orbit(cam, distance, pLat, pY, aim) {
   return { lat: pLat - l1 * k, y: pY - u2, ds: distance - a1 * k, aimYaw: aim.yaw, aimPitch: aim.pitch };
 }
 
+// Round a corner the camera goes slower: from a place to the next, how
+// far along the way it is at f (0..1 of the move) follows a table where
+// the stretches where its heading turns (it looks LOOK_AHEAD ahead: from
+// before the corner to after it) count CORNER_SLOW times longer per
+// radian turned over a RADIUS (route.js corners). total: the move's
+// length so counted. Made once per pair of places (kept on the first).
+const LOOK_AHEAD = 900, CORNER_SLOW = 2.5, CORNER_R = 800, WARP_N = 64;
+function warpOf(road, a, b) {
+  if (a.warp && a.warp.to === b.s) return a.warp;
+  const lookYaw = (s) => { const p = road.at(s), q = road.at(s + LOOK_AHEAD); return Math.atan2(-(q.x - p.x), -(q.z - p.z)); };
+  const ds = (b.s - a.s) / WARP_N;
+  const cum = [0];
+  let prev = lookYaw(a.s);
+  for (let k = 1; k <= WARP_N; k++) {
+    const yaw = lookYaw(a.s + ds * k);
+    let turn = yaw - prev;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));   // (the short way round)
+    prev = yaw;
+    cum.push(cum[k - 1] + Math.abs(ds) + CORNER_SLOW * CORNER_R * Math.abs(turn));
+  }
+  a.warp = { to: b.s, cum, total: cum[WARP_N] };
+  return a.warp;
+}
+// where along the way, f (0..1) of the move from place a to place b
+function alongAt(road, a, b, f) {
+  if (a.s === b.s) return a.s;
+  const { cum, total } = warpOf(road, a, b);
+  const want = f * total;
+  let k = 1;
+  while (k < WARP_N && cum[k] < want) k++;
+  const u = cum[k] > cum[k - 1] ? (want - cum[k - 1]) / (cum[k] - cum[k - 1]) : 0;
+  return a.s + (b.s - a.s) * (k - 1 + u) / WARP_N;
+}
+
 function cameraPose(p, t) {
   const road = route.roads[view.active.road];
   const last = view.path.length - 1;
@@ -622,11 +671,13 @@ function cameraPose(p, t) {
   const j = Math.min(last, i + 1);
   const f = Math.min(1, Math.max(0, p - i));
   const a = view.path[i], b = view.path[j];
-  // along the way, from one stop to the next; across it, the camera moves
-  // over in the middle of the move, so it passes beside the panel it leaves;
-  // up or down to the next panel's height
-  const base = road.at(lerp(a.s, b.s, f));
-  let lat = lerp(a.cam.lat, b.cam.lat, smoothstep(0.15, 0.85, f));
+  // along the way, from one stop to the next (slower round corners:
+  // alongAt); across it, the camera moves over through the move, a
+  // little later than it goes along, so it passes beside the panel it
+  // leaves; up or down to the next panel's height
+  const along = alongAt(road, a, b, f);
+  const base = road.at(along);
+  let lat = lerp(a.cam.lat, b.cam.lat, smoothstep(LAT_FROM, LAT_TO, f));
   let y = lerp(a.cam.y, b.cam.y, smoothstep(a.riseFrom ?? 0, 1, f));
   // just after the lift-off: from where it was, gliding to its place
   if (camShift) {
@@ -638,10 +689,10 @@ function cameraPose(p, t) {
   let x = base.x + rx * lat, z = base.z + rz * lat;
   // it looks a little ahead along the way, so it turns into a corner
   // before reaching it, smoothly
-  const ahead = road.at(lerp(a.s, b.s, f) + 900);
+  const ahead = road.at(along + LOOK_AHEAD);
   let yaw = Math.atan2(-(ahead.x - base.x), -(ahead.z - base.z)), pitch = -LOOK_DOWN;
   // turned at a job's panel (orbit), and back, as the camera moves across
-  const turn = smoothstep(0.15, 0.85, f);
+  const turn = smoothstep(LAT_FROM, LAT_TO, f);
   yaw += lerp(a.cam.aimYaw ?? 0, b.cam.aimYaw ?? 0, turn);
   pitch += lerp(a.cam.aimPitch ?? 0, b.cam.aimPitch ?? 0, turn);
   if (!reduceMotion) {
@@ -702,7 +753,7 @@ function railAt(rail, s) {
   const a = path[j], b = path[Math.min(j + 1, path.length - 1)];
   const f = b.s > a.s ? Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s))) : 0;
   return {
-    lat: lerp(a.cam.lat, b.cam.lat, smoothstep(0.15, 0.85, f)),
+    lat: lerp(a.cam.lat, b.cam.lat, smoothstep(LAT_FROM, LAT_TO, f)),
     y: lerp(a.cam.y, b.cam.y, smoothstep(a.riseFrom ?? 0, 1, f)),
   };
 }
@@ -736,8 +787,10 @@ function makeFlight(i, from, start, shortest = FLIGHT_MIN) {
   const o0 = toRail(rail, s0, [from.x, from.y, from.z]);
   const o1 = toRail(rail, s1, [top[12], top[13], top[14]]);
   const duration = Math.min(FLIGHT_MAX, Math.max(shortest, 0.6 + Math.abs(s1 - s0) / SPEED));
+  // (every other panel, its way under a bridge: underBridges)
+  const under = i % 2 ? underBridges.find((b) => s0 < b.s - UNDER_FROM && s1 > b.s + UNDER_LAND) ?? null : null;
   return {
-    rail, start, duration, s0, s1, o0, o1, w: st.w, arc: ARCS[i % ARCS.length] * (i < ARCS.length ? 1 : 0.5),
+    rail, start, duration, s0, s1, o0, o1, w: st.w, arc: ARCS[i % ARCS.length] * (i < ARCS.length ? 1 : 0.5), under,
     yaw0: from.yaw - rail.road.at(s0).yaw, yaw1: st.yaw - rail.road.at(s1).yaw,
     pitch0: from.pitch, pitch1: st.pitch,
     trail: [],   // the places it went through lately (its light trails)
@@ -778,6 +831,12 @@ function panelPose(i, t) {
   const inside = Math.min(room, Math.max(-room, rail.lat + o.lat)) - rail.lat;
   o.lat = lerp(o.lat, inside, smoothstep(0, 0.2, k) * (1 - smoothstep(0.85, 1, k)));
   const p = fromRail(flight.rail, along, o);
+  // under a bridge on the way: down below its deck as it passes it
+  if (flight.under) {
+    const b = flight.under;
+    const dip = 1 - smoothstep(UNDER_AT, UNDER_FROM, Math.abs(along - b.s));
+    p.y = Math.min(p.y, lerp(p.y, b.y - UNDER_GAP, dip));
+  }
   const yaw = p.yaw + lerp(flight.yaw0, flight.yaw1, turn);
   const pitch = lerp(flight.pitch0, flight.pitch1, turn);
   if (k >= 1) flights[i] = null;
@@ -1542,6 +1601,7 @@ menu.addEventListener('click', (event) => {
   if (!what) return;
   setMenu(false);
   if (what === 'plain') toggle.click();
+  else if (what === 'restart') restart.click();
   else if (what === 'blackout') setDark(!dark);
   else window.print();
 });
