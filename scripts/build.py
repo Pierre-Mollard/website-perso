@@ -362,7 +362,28 @@ def load_cv(projects: list[Project], drafts: bool) -> dict | None:
     data["stations"] = cv_stations(data["jobs"])
     data["most_used"] = cv_most_used(data["jobs"], data.get("most_used", []), datetime.date.today())
     data["projects"] = cv_projects(data["projects"], {p.slug: p for p in projects})
+    cv_neon_more(data)
     return data
+
+
+def cv_neon_more(cv: dict) -> None:
+    """Night look: the words of the signs round each panel beyond its own:
+    those of its themes (cv.toml [neon_themes]), each once. A job's and a
+    project's go in its `neon_more`; the other sections' in the CV's
+    `neon_more`, by name ([neon_scenes])."""
+    themes = cv.get("neon_themes", {})
+
+    def words(names: list[str], where: str) -> list[str]:
+        for name in names:
+            if name not in themes:
+                raise BuildError(f"content/cv.toml {where}: {name!r} is not one of [neon_themes]: {sorted(themes)}")
+        return list(dict.fromkeys(word for name in names for word in themes[name]))
+
+    cv["neon_more"] = {key: words(names, f"[neon_scenes] {key}") for key, names in cv.get("neon_scenes", {}).items()}
+    for i, job in enumerate(cv["jobs"]):
+        job["neon_more"] = words(job.get("neon_themes", []), f"job {i + 1}")
+    for project in cv["projects"]:
+        project["neon_more"] = words(project.get("neon_themes", []), f"project {project['id']}")
 
 
 def cv_jobs(experience: list[dict]) -> list[dict]:

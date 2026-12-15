@@ -172,6 +172,19 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- CV, night: the neon signs no longer repeat themselves (there were seven
+  "RTOS" round the Experience list, eleven "TOEIC" round Education): no two
+  with the same word within sight of each other, and they talk about the
+  panel they are near. Their themes are in `content/cv.toml`
+  (`[neon_themes]`, `[neon_scenes]`, a job's or project's `neon_themes`).
+  Every sign keeps its place and colour; a few are a little smaller.
+- CV, night: clearer air near the camera. The widest blurs of the bloom
+  laid a grey veil over the dark walls beside it (half the light of the
+  picture); they count less now, and the fog and the glow of the lights in
+  it start a little way ahead. The halos round the signs and the haze down
+  the streets stay.
+- CV, night: the city goes grey behind a panel only after the mouse has
+  been over it for 7 seconds, the camera at rest (it was at once).
 - A project's page no longer has the menu of its category's other projects
   above it ("Terminal / braille-snake, terminal-anim"): it looked like the
   project's own pages. Tabs are now only for a project with several pages

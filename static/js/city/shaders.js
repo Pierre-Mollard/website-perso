@@ -66,6 +66,7 @@ float opticalDepth(vec3 ro, vec3 rd, float t) {
 // others' glow hardly shows, and this runs for every pixel.
 // (fewer at the lowest quality levels: uFogLights, renderer.js LEVELS)
 const int FOG_LIGHTS = 8;
+const float GLOW_CORE = 200.0;   // a light's glow is no sharper than this: not a ball of light in the air
 uniform int uFogLights;
 vec3 inscatter(vec3 ro, vec3 rd, float t) {
   vec3 sum = vec3(0.0);
@@ -73,7 +74,7 @@ vec3 inscatter(vec3 ro, vec3 rd, float t) {
     if (i >= uLightCount || i >= uFogLights || i >= MAX_LIGHTS) break;
     vec3 d = uLightPos[i].xyz - ro;
     float tc = dot(d, rd);
-    float h = sqrt(max(dot(d, d) - tc * tc, 900.0));
+    float h = sqrt(max(dot(d, d) - tc * tc, GLOW_CORE * GLOW_CORE));
     // atan(a) + atan(b), as one arctangent: atan2(a + b, 1 - a b), the
     // same angle (this runs for every light of every pixel)
     float a = (t - tc) / h, b = tc / h;
@@ -89,12 +90,26 @@ vec3 inscatter(vec3 ro, vec3 rd, float t) {
 // city fades into it, out to where it ends
 float haze(float t) { return uHaze.z * smoothstep(uHaze.x, uHaze.y, t); }
 
+// The air round the camera is clear: the fog, and the lights' glow in it,
+// start CLEAR units away (a little past the fronts of its street). Without it, a
+// wall next to the camera was seen through the glow of every strong light
+// near it: a grey veil.
+const float CLEAR = 1500.0;
+// the fog between the camera and a point t away along rd
+float fogDepth(vec3 rd, float t) {
+  return opticalDepth(uCamPos + rd * CLEAR, rd, max(t - CLEAR, 0.0));
+}
+// the lights' glow in it
+vec3 fogGlow(vec3 rd, float t) {
+  return inscatter(uCamPos + rd * CLEAR, rd, max(t - CLEAR, 0.0));
+}
+
 vec3 applyFog(vec3 color, vec3 p) {
   vec3 v = p - uCamPos;
   float t = length(v);
   vec3 rd = v / t;
-  float transmit = exp(-opticalDepth(uCamPos, rd, t));
-  vec3 c = color * transmit + uFogColor * (1.0 - transmit) + inscatter(uCamPos, rd, t);
+  float transmit = exp(-fogDepth(rd, t));
+  vec3 c = color * transmit + uFogColor * (1.0 - transmit) + fogGlow(rd, t);
   return mix(c, uFogColor * 1.25, haze(t));
 }
 `;
@@ -1470,7 +1485,7 @@ void main() {
     // than a thing is: it is the fog itself, lit)
     vec3 dv = p - uCamPos;
     float d = length(dv);
-    float through = sqrt(exp(-opticalDepth(uCamPos, dv / d, d)) * (1.0 - haze(d)));
+    float through = sqrt(exp(-fogDepth(dv / d, d)) * (1.0 - haze(d)));
     outColor = vec4(searchColor(p) * through * uEncode, 0.0);
     return;
   }
@@ -1478,7 +1493,7 @@ void main() {
     // a drive-in's beam: light added (alpha 0), dimmed by the fog before it
     vec3 dv = p - uCamPos;
     float d = length(dv);
-    float through = exp(-opticalDepth(uCamPos, dv / d, d)) * (1.0 - haze(d));
+    float through = exp(-fogDepth(dv / d, d)) * (1.0 - haze(d));
     outColor = vec4(beamColor(p) * through * uEncode, 0.0);
     return;
   }
@@ -1487,7 +1502,7 @@ void main() {
     vec4 g = glassColor(p, n, v);
     vec3 dv = p - uCamPos;
     float d = length(dv);
-    float through = exp(-opticalDepth(uCamPos, dv / d, d)) * (1.0 - haze(d));
+    float through = exp(-fogDepth(dv / d, d)) * (1.0 - haze(d));
     outColor = vec4(g.rgb * through * uEncode, g.a * through);
     return;
   }
@@ -1610,7 +1625,7 @@ void main() {
   float disc = smoothstep(0.99965, 0.99985, m);
   sky += uMoonColor * (disc * 9.0 + pow(m, 600.0) * 0.6 + pow(m, 24.0) * 0.05) * (1.0 - 0.85 * cloud);
   sky = mix(uFogColor, sky, smoothstep(-0.02, 0.18, rd.y));
-  sky += inscatter(uCamPos, rd, 40000.0);
+  sky += fogGlow(rd, 40000.0);
   outColor = vec4(sky * uEncode, 1.0);
 }
 `;
@@ -1665,6 +1680,7 @@ uniform sampler2D uSrc;
 uniform vec2 uTexel;
 uniform vec2 uUsed;   // the part of uSrc in use (as in DOWN_FS)
 uniform float uRadius;
+uniform float uShare;  // how much of this wider blur is added to the step before
 out vec4 outColor;
 vec3 s(vec2 o) { return texture(uSrc, clamp(vUv * uUsed + o, 0.5 * uTexel, uUsed - 0.5 * uTexel)).rgb; }
 void main() {
@@ -1672,7 +1688,7 @@ void main() {
   vec3 c = s(vec2(0.0)) * 4.0;
   c += (s(vec2(-o.x, 0)) + s(vec2(o.x, 0)) + s(vec2(0, -o.y)) + s(vec2(0, o.y))) * 2.0;
   c += s(vec2(-o.x, -o.y)) + s(vec2(o.x, -o.y)) + s(vec2(-o.x, o.y)) + s(vec2(o.x, o.y));
-  outColor = vec4(c / 16.0, 1.0);
+  outColor = vec4(c / 16.0 * uShare, 1.0);
 }
 `;
 

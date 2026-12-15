@@ -206,6 +206,7 @@ function spread(length, k) {
 // (its detour turns off after it), { detour } for a panel of a chapter's
 // detour (its name), {} for the others; and, if any, what the city round
 // it says about it: words (its neon signs, the first on its big sign),
+// more (its themes' words, for the smaller signs: generate.js spreadWords),
 // screen (the pixel ad its screens play, generate.js SCREEN_CAPTIONS),
 // caption (the name they show), added ({ below, word }: a sign added
 // under each sign of `below`, generate.js addOn), film ({ still, video }:
@@ -315,7 +316,7 @@ export function makeRoute(plan) {
   const cx = MAIN.c + CREDITS.side * (MAIN.front - 60 - CREDITS.width / 2);
   const credits = { s: roads[0].sOf(MAIN.c, cz), x: cx, y: CREDITS.y, z: cz, width: CREDITS.width, height: CREDITS.height, side: CREDITS.side };
   // what the city round each stop says about its panel (generate.js)
-  plan.forEach((p, i) => Object.assign(stops[i], { chapter: p.chapter ?? null, words: p.words ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null, film: p.film ?? null,
+  plan.forEach((p, i) => Object.assign(stops[i], { chapter: p.chapter ?? null, words: p.words ?? [], more: p.more ?? [], screen: p.screen ?? null, caption: p.caption ?? null, added: p.added ?? null, film: p.film ?? null,
     ticker: p.ticker ?? null, station: p.station ?? null, sign: p.sign ?? null }));
   // where the camera looks at a job's panel (aimOf)
   stops.forEach((st) => { st.aim = aimOf(st); });

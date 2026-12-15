@@ -62,6 +62,10 @@ const HEROES = 6;          // signs with shadows at a time: the nearest (assignS
 const LAMP_ROWS = 12;      // rows of street lamps the shader knows (generate.js lampRow)
 const SPOT_COLS = 3;       // their shadow maps, side by side in one texture
 const SPOT_ROWS = 2;
+// the bloom: how much of each wider blur is added to the one before. Below
+// 1 the halos round the lights stay, and the widest blurs, as wide as the
+// screen, no longer lay a grey veil over the dark walls near the camera.
+const BLOOM_SHARE = 0.8;
 const ALL_LIGHTS = 0xffffffff;   // a light mask with every light in it (lightMask)
 
 // The quality levels: share of the screen's pixels drawn (across and up),
@@ -1048,6 +1052,7 @@ export class CityRenderer {
       gl.uniform2f(this.up.u.uTexel, 1 / from.w, 1 / from.h);
       gl.uniform2f(this.up.u.uUsed, from.used[0] / from.w, from.used[1] / from.h);
       gl.uniform1f(this.up.u.uRadius, 1);
+      gl.uniform1f(this.up.u.uShare, BLOOM_SHARE);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.disable(gl.BLEND);

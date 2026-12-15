@@ -177,6 +177,16 @@ const HORIZONTAL = ['/dev/ttyUSB0', '115200 8N1', 'maxicom', 'ESP-IDF', 'FreeRTO
 const HERO = ['/dev/ttyUSB0', 'maxicom', 'make flash', '115200 8N1', 'git push', 'idf.py monitor', 'ESP-IDF', 'CTRL-A X', 'EOF'];
 // the names over the shops (megastructures, sky streets, the market)
 const SHOPS = ['NOODLES', 'SOLDER', 'PCB', 'RAM', 'CHIPS', 'LEDs', 'REPAIR', 'BAR', 'HOTEL', 'TEA', 'SCOPES', 'CABLES', 'FUSES'];
+// (These three lists are drawn from at random while the city is made:
+// changing their order or length changes how the whole city looks. More
+// words for the same signs, given out at the end (spreadWords), go here.)
+const MORE_WORDS = ['GO', 'OK', '5G', 'TCP', 'UDP', 'DNS', 'LAN', 'SSD', 'VRAM', 'DIFF', 'LOOP', 'NULL', 'VOID', 'WIFI', 'CLOCK', 'RESET', 'PATCH', 'TURBO', 'REBOOT', 'ONLINE', 'OVERFLOW', 'LOW BATTERY', 'PIXEL BAR', 'NIGHT SHIFT', 'HELLO WORLD', 'TAXI', 'SUSHI', 'KARAOKE', 'PARKING', 'CINEMA'];
+const MORE_SHOPS = ['RAMEN', 'SUSHI', 'PIZZA', 'COFFEE', 'BAKERY', 'DINER', 'ARCADE', 'VINYL', 'BOOKS', 'TATTOO', 'PAWN', 'RADIO', 'VIDEO', 'KEYS', 'TOOLS', 'GAMES', 'COMICS', 'CAFE', 'SPA', 'GYM', 'SOUP', 'SAKE', 'LAMPS', 'MODEMS'];
+// no two signs with the same word closer than this (farther than a sign is
+// read down a street), while there are words enough (spreadWords)
+const SPREAD = 9000;
+// how far from a panel the signs still talk about it
+const SCENE_REACH = 6000;
 
 // glass tints (the colour it glows faintly, the colour of its frame's light)
 const GLASS_COOL = [0.45, 0.75, 0.9];
@@ -1003,7 +1013,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     const word = 'LAB', width = 260, height = width * aspect(word, false);
     const [lx, lz] = at(POD_OUT - 10), [lsx, lsz] = size(12, width), [px, pz] = at(POD_OUT + 160);
     sign(lx, y + POD_H + 14, lz, lsx, height, lsz, word, false, neon[4], -6,
-      [px, y + POD_H, pz], [face.nx, -0.2, face.nz], -0.15, 1.2e5, {}, on);
+      [px, y + POD_H, pz], [face.nx, -0.2, face.nz], -0.15, 1.2e5, { fixed: true }, on);
     const [ox, oz] = at(POD_OUT + 200);
     if (!quiet) lights.push({ pos: [ox, y + POD_H * 0.6, oz], color: [0.75, 0.88, 1], power: 2e5, range: 1600, dir: [face.nx, -0.2, face.nz], cone: -0.2, state: on, hero: -1 });
   }
@@ -1837,7 +1847,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     // (its room, its add-on's under it too: nothing else goes there)
     const below = ADDON_GAP + width * ADDON_SCALE * aspect(h.st.added.word, false);
     onFront(roomOf(x, y - below, z, sx, height + below, sz), () => sign(x, y, z, sx, height, sz, word, false, neon[1], 6,
-      [lx, y + height / 2, lz], [h.face.nx, -0.25, h.face.nz], -0.15, 2.2e5 * (width / 900), {}, on), true);
+      [lx, y + height / 2, lz], [h.face.nx, -0.25, h.face.nz], -0.15, 2.2e5 * (width / 900), { fixed: true }, on), true);
   }
 
   // a sign facing along z (a blade sticking out of a front: its two faces
@@ -1847,10 +1857,13 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   function sign(x, y, z, w, h, d, word, vertical, color, strength, lightPos, lightDir, cone, power, extra = {}, st = signState(z, x, extra)) {
     // strength < 0: a lightbox (filled letters) instead of tubes
     const offset = box(KIND.SIGN, x, y, z, w, h, d, st, ...color, strength);
-    if (offset >= 0) words.push({ offset, word: { text: word, vertical } });
+    // free: spreadWords may give it another word (not a panel's big sign, a
+    // station's name, a sign with another hanging under it); shop: a shop's
+    const entry = { offset, word: { text: word, vertical }, free: !extra.fixed && !extra.addOn && !(extra.hero >= 0), shop: !!extra.shop };
+    if (offset >= 0) words.push(entry);
     const light = { pos: lightPos, color, power, range: extra.range ?? 3200, dir: lightDir, cone, state: st, hero: extra.hero ?? -1 };
     if (!quiet) lights.push(light);
-    if (offset >= 0 && !extra.addOn) addOn(x, y, z, w, h, d, word, vertical, color, lightPos, lightDir, cone);
+    if (offset >= 0 && !extra.addOn && addOn(x, y, z, w, h, d, word, vertical, color, lightPos, lightDir, cone)) entry.free = false;
     return light;
   }
 
@@ -1859,15 +1872,16 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // orange, hanging from it on two cables, powering on a moment after it.
   // No room is taken (it hangs in the one under its sign, BLADE_GAP_Y for
   // a blade) and no random number drawn: the rest of the city stays the same.
+  // Returns whether one was hung.
   function addOn(x, y, z, w, h, d, word, vertical, color, lightPos, lightDir, cone) {
     const st = stopNear(x, z);
-    if (!st?.added || st.added.below !== word) return;
+    if (!st?.added || st.added.below !== word) return false;
     const text = st.added.word;
     const thinX = w < d;                     // its face across z (thin along x), or across x
     const span = (thinX ? d : w) * ADDON_SCALE;
     const height = span * aspect(text, vertical);
     const y2 = y - ADDON_GAP - height;
-    if (y2 < ADDON_LOW) return;              // no room down there: no add-on
+    if (y2 < ADDON_LOW) return false;              // no room down there: no add-on
     const orange = neon[2] === color ? neon[3] : neon[2];
     const on = state({ type: 'sign', delay: waveDelay(z, x) + 0.25 + ADDON_LATE, temper: 'steady', seed: 0 });
     // (its light as its sign's, lower down)
@@ -1877,6 +1891,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     for (const k of [-0.35, 0.35]) {
       box(KIND.SOLID, thinX ? x : x + k * span, y2 + height, thinX ? z + k * span : z, 6, ADDON_GAP, 6, 0, 0.05, 0.05, 0.05, 0.3);
     }
+    return true;
   }
 
   function rooftopSign(x, y, z, width) {
@@ -1977,7 +1992,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
             if (y0 + 40 + wh + sh < openH * (k + 1) / levels - 20) {
               const sx = s * (backX - 14);
               sign(sx, y0 + 34 + wh, z - w / 2, 10, sh, sw, word, false, pick(neon), chance(0.5) ? between(4, 8) : -between(2, 4),
-                [s * (backX - 160), y0 + 34 + wh + sh / 2, z - w / 2], [-s, -0.3, 0], -0.1, 0.6e5 * (sw / 300));
+                [s * (backX - 160), y0 + 34 + wh + sh / 2, z - w / 2], [-s, -0.3, 0], -0.1, 0.6e5 * (sw / 300), { shop: true });
             }
           }
         }
@@ -2042,7 +2057,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
           const sw = Math.min(w * 0.8, between(150, 240));
           const sh = sw * aspect(word, false);
           sign(S.c + side * (S.front - 14), y + 30 + wh, z - w / 2, 10, sh, sw, word, false, pick(neon), chance(0.5) ? between(4, 8) : -between(2, 4),
-            [S.c + side * (S.front - 160), y + 30 + wh + sh / 2, z - w / 2], [-side, -0.3, 0], -0.1, 0.5e5 * (sw / 300), { range: 900 });
+            [S.c + side * (S.front - 160), y + 30 + wh + sh / 2, z - w / 2], [-side, -0.3, 0], -0.1, 0.5e5 * (sw / 300), { range: 900, shop: true });
         }
       }
       z -= w + between(30, 120);
@@ -2684,7 +2699,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
         const [sx, sz] = sg.axis ? [width, 12] : [12, width];
         const [cx, cz] = [(sb.x0 + sb.x1) / 2, (sb.z0 + sb.z1) / 2];
         const lp = sg.axis ? [cx, TRACK_Y + 250, cz + facing * 200] : [cx + facing * 200, TRACK_Y + 250, cz];
-        sign(cx, sb.y0, cz, sx, height, sz, stn.name, false, [0.9, 0.95, 1], -5, lp, sg.axis ? [0, -0.2, facing] : [facing, -0.2, 0], -0.2, 1.1e5, {}, on);
+        sign(cx, sb.y0, cz, sx, height, sz, stn.name, false, [0.9, 0.95, 1], -5, lp, sg.axis ? [0, -0.2, facing] : [facing, -0.2, 0], -0.2, 1.1e5, { fixed: true }, on);
         const [px, pz] = sg.axis ? [sg.lat + k * 100, stn.at] : [stn.at, sg.lat + k * 100];
         lights.push({ pos: [px, TRACK_Y + 250, pz], color: WARM, power: 1.4e5, range: 1300, dir: [0, 0, 0], cone: -2, state: on, hero: -1 });
       }
@@ -2738,7 +2753,7 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     // (seen along the way: thin along it, its face toward the camera coming)
     const [sx, sz] = F.zAxis ? [width, 16] : [16, width];
     sign(cx, y, cz, sx, height, sz, st.sign, false, siteOrange, 9,
-      [cx - F.fwd[0] * 400, y + height / 2, cz - F.fwd[1] * 400], [-F.fwd[0], -0.3, -F.fwd[1]], -0.2, 3e5 * width / 1000, {}, on);
+      [cx - F.fwd[0] * 400, y + height / 2, cz - F.fwd[1] * 400], [-F.fwd[0], -0.3, -F.fwd[1]], -0.2, 3e5 * width / 1000, { fixed: true }, on);
     // its frame behind it: posts from the roof, bars across every 260
     const back = [cx + F.fwd[0] * 50, cz + F.fwd[1] * 50];
     for (const t of [-0.42, 0, 0.42]) {
@@ -3244,6 +3259,75 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     data[o + 1] = y0; data[o + 2] = zc; data[o + 5] = SURF_TALL; data[o + 6] = width;
     data[frame + 1] = y0 - 30; data[frame + 2] = zc; data[frame + 5] = SURF_TALL + 60; data[frame + 6] = width + 60;
   }
+
+  // The words of the signs, given out again now that all are up. Drawn one
+  // by one, the few words of a panel that fit a blade came again and again
+  // (seven RTOS round the Experience list). Each free sign gets a word that
+  // no sign within SPREAD has: one of the nearest panel's own, else of its
+  // themes' (cv.toml [neon_themes]), else of the street's. Those nearest
+  // the panels choose first. Every word that fits already near: the one
+  // whose copy is the farthest.
+  // Nothing random is drawn and no sign is added, moved or left out: the
+  // new word has as many letters, or one or two fewer, and the sign is
+  // then that much smaller (a vertical one keeps its top, where it hangs).
+  function spreadWords() {
+    const at = ({ offset: o }) => [data[o], data[o + 1], data[o + 2]];
+    const count = (text) => [...text].length;
+    const placed = new Map();   // a word (in capitals) -> where it is already
+    const atlasHas = new Set();   // the words used so far, "text|vertical"
+    const put = (w) => {
+      const key = w.word.text.toUpperCase();
+      if (!placed.has(key)) placed.set(key, []);
+      placed.get(key).push(at(w));
+      atlasHas.add(`${w.word.text}|${w.word.vertical}`);
+    };
+    const nearestCopy = (text, p) => Math.min(...(placed.get(text.toUpperCase()) ?? []).map((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])), Infinity);
+    const free = [];
+    for (const w of words) {
+      if (data[w.offset + 5] <= 0) continue;   // (taken away: enlargeSurf)
+      if (!w.free) { put(w); continue; }
+      const p = at(w);
+      let scene = null, near = SCENE_REACH;
+      for (const st of stops) {
+        const d = Math.hypot(st.x - p[0], st.z - p[2]);
+        if (d < near) { scene = st; near = d; }
+      }
+      free.push({ w, p, scene, near });
+    }
+    free.sort((a, b) => a.near - b.near || a.w.offset - b.w.offset);
+    for (const { w, p, scene } of free) {
+      const { text, vertical } = w.word, long = count(text);
+      const fits = (t) => count(t) > 1 && count(t) <= long && count(t) >= long - 2;
+      const street = [...(vertical ? VERTICAL : HORIZONTAL), ...MORE_WORDS];
+      const lists = (w.shop ? [[...SHOPS, ...MORE_SHOPS]] : scene ? [scene.words, scene.more, street] : [street]).map((list) => list.filter(fits));
+      let best = null;
+      for (const list of lists) {
+        const open = list.filter((t) => nearestCopy(t, p) >= SPREAD);
+        if (!open.length) continue;
+        const longest = Math.max(...open.map(count));   // (the sign keeps its size if it can)
+        let same = open.filter((t) => count(t) === longest);
+        // (the street's words: rather one the atlas has already, for a sign
+        // far away, than one more to paint: its picture stays small)
+        if (list === lists[lists.length - 1]) {
+          const painted = same.filter((t) => atlasHas.has(`${t}|${vertical}`));
+          if (painted.length) same = painted;
+        }
+        best = same[Math.floor(hash(p[0] * 0.013 + p[1] * 0.0071 + p[2] * 0.0037) * same.length)];
+        break;
+      }
+      best ??= [text, ...lists.flat()].reduce((a, b) => (nearestCopy(b, p) > nearestCopy(a, p) ? b : a));
+      const ratio = aspect(best, vertical) / aspect(text, vertical), o = w.offset;
+      if (vertical) {
+        data[o + 1] += data[o + 5] * (1 - ratio);
+        data[o + 5] *= ratio;
+      } else {
+        data[o + (data[o + 4] > data[o + 6] ? 4 : 6)] /= ratio;   // (its width: along x or z)
+      }
+      w.word = { text: best, vertical };
+      put(w);
+    }
+  }
+  spreadWords();
 
   // where each word is in the atlas (the picture is painted where there is
   // a page: renderer.js, atlas.js paintAtlas)

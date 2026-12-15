@@ -54,8 +54,11 @@
      placed in it by cv.js; in the plain look, it changes nothing #}
   <div class="cv-camera">
 
+  {# data-neon-more: the words of the smaller signs round a panel (night;
+     cv.toml [neon_themes], build.py cv_neon_more) #}
+  {% macro neon_more(words) %}{% if words %} data-neon-more="{{ words | join('|') }}"{% endif %}{% endmacro %}
   {# each .cv-section is one panel of the night look #}
-  <section class="cv-section cv-intro">
+  <section class="cv-section cv-intro"{{ neon_more(cv.neon_more.intro) }}>
   <header class="cv-head">
     <img class="cv-photo" src="/images/me.jpg" alt="" width="112" height="112">
     <div>
@@ -113,7 +116,7 @@
       {% if item not in techs %}{% set _ = techs.append(item) %}{% endif %}
     {% endfor %}
   {% endfor %}
-  <section class="cv-section cv-chapter" id="cv-experience" data-chapter="experience" data-name="{{ cv.headings.experience }}"{% if cv.experience_neon is defined %} data-neon="{{ cv.experience_neon | join('|') }}"{% endif %}{% if cv.experience_neon_added is defined %} data-neon-added="{{ cv.experience_neon_added.below }}|{{ cv.experience_neon_added.word }}"{% endif %}>
+  <section class="cv-section cv-chapter" id="cv-experience" data-chapter="experience"{{ neon_more(cv.neon_more.experience) }} data-name="{{ cv.headings.experience }}"{% if cv.experience_neon is defined %} data-neon="{{ cv.experience_neon | join('|') }}"{% endif %}{% if cv.experience_neon_added is defined %} data-neon-added="{{ cv.experience_neon_added.below }}|{{ cv.experience_neon_added.word }}"{% endif %}>
     <h2 class="cv-heading"><span class="cv-index">01</span>{{ cv.headings.experience }}</h2>
     {# night only: the jobs as a menu, each entry flies to its panel (cv.js);
        on paper the jobs follow in full #}
@@ -178,7 +181,7 @@
   {% set ticker = [job.summary] if job.summary is defined else [job.role] %}
   {% for point in job.points if point is mapping %}{% set _ = ticker.append(point.title ~ ' ' ~ point.dates) %}{% endfor %}
   {% set station = job.place if job.place is defined else job.employer.place if job.employer is defined and job.employer.place is defined else '' %}
-  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience" data-neon="{{ (job.neon if job.neon is defined else job.stack | default([])) | join('|') }}" data-ticker="{{ ticker | join('  //  ') }}"{% if station %} data-station="{{ station }}"{% endif %}{% if job.screen is defined %} data-screen="{{ job.screen }}" data-caption="{{ job.caption if job.caption is defined else job.screen }}"{% endif %}{% if job.roof_sign is defined %} data-sign="{{ job.roof_sign }}"{% endif %}>
+  <section class="cv-section cv-job{% if job.employer is defined %} cv-of{% endif %}" id="cv-exp-{{ loop.index }}" data-detour="experience"{{ neon_more(job.neon_more) }} data-neon="{{ (job.neon if job.neon is defined else job.stack | default([])) | join('|') }}" data-ticker="{{ ticker | join('  //  ') }}"{% if station %} data-station="{{ station }}"{% endif %}{% if job.screen is defined %} data-screen="{{ job.screen }}" data-caption="{{ job.caption if job.caption is defined else job.screen }}"{% endif %}{% if job.roof_sign is defined %} data-sign="{{ job.roof_sign }}"{% endif %}>
     {% if job.employer is defined %}
     {# a role at a company where I had several: the company's line, above
        them on paper (with the first one: they are set in under it), at
@@ -225,7 +228,7 @@
      how many projects (a group of apps counts each), their technologies
      (the chips of their panels) #}
   {% set tags = [] %}{% for p in cv.projects %}{% for tag in p.stack %}{% if tag not in tags %}{% set _ = tags.append(tag) %}{% endif %}{% endfor %}{% endfor %}
-  <section class="cv-section cv-chapter" id="cv-projects" data-chapter="projects" data-name="{{ cv.headings.projects }}">
+  <section class="cv-section cv-chapter" id="cv-projects" data-chapter="projects"{{ neon_more(cv.neon_more.projects) }} data-name="{{ cv.headings.projects }}">
     <h2 class="cv-heading"><span class="cv-index">02</span>{{ cv.headings.projects }}</h2>
     {# on paper: a line each, "maxicom (Rust, open source): ...", the name
        a link to its page #}
@@ -266,7 +269,7 @@
      name, the CV's words for it, then its page's features #}
   {# round its panel: its name on the big sign, its tags on the others;
      its screens play its ad (data-screen), named after it #}
-  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects" data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% if p.film.frames is defined and p.film.frames %} data-film-frames="{{ p.film.frames | join(',') }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
+  <section class="cv-section cv-proj" id="cv-p-{{ p.id }}" data-detour="projects"{{ neon_more(p.neon_more) }} data-neon="{{ ([p.name] + p.stack) | join('|') }}"{% if p.screen is defined %} data-screen="{{ p.screen }}" data-caption="{{ p.name }}"{% endif %}{% if p.film is defined %} data-film="{{ p.film.still }}"{% if p.film.video is defined %} data-film-video="{{ p.film.video }}"{% endif %}{% if p.film.frames is defined and p.film.frames %} data-film-frames="{{ p.film.frames | join(',') }}"{% endif %}{% endif %} style="--tint: {{ p.tint }}" hidden>
     <h3 class="cv-proj-name">{{ p.name }}</h3>
     <p class="cv-tags">{{ p.tags }}</p>
     <p class="cv-meta">{{ p.text[:1] | upper }}{{ p.text[1:] }}</p>
@@ -298,7 +301,7 @@
   </section>
   {% endfor %}
 
-  <section class="cv-section" id="cv-skills">
+  <section class="cv-section" id="cv-skills"{{ neon_more(cv.neon_more.skills) }}>
     <h2 class="cv-heading"><span class="cv-index">03</span>{{ cv.headings.skills }}</h2>
     <dl class="cv-skills">
       {% for group in cv.skills %}
@@ -331,7 +334,7 @@
     {% endif %}
   </section>
 
-  <section class="cv-section" id="cv-education"{% if cv.education_neon is defined %} data-neon="{{ cv.education_neon | join('|') }}"{% endif %}>
+  <section class="cv-section" id="cv-education"{{ neon_more(cv.neon_more.education) }}{% if cv.education_neon is defined %} data-neon="{{ cv.education_neon | join('|') }}"{% endif %}>
     <h2 class="cv-heading"><span class="cv-index">04</span>{{ cv.headings.education }}</h2>
     {% for school in cv.education %}
     <div class="cv-item" style="--k: {{ loop.index0 }}">
@@ -347,7 +350,7 @@
     {% endfor %}
   </section>
 
-  <section class="cv-section" id="cv-languages">
+  <section class="cv-section" id="cv-languages"{{ neon_more(cv.neon_more.languages) }}>
     <h2 class="cv-heading"><span class="cv-index">05</span>{{ cv.headings.languages }}</h2>
     <dl class="cv-skills">
       {% for l in cv.languages %}

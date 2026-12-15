@@ -76,6 +76,7 @@ const footer = document.querySelector('.site-footer');
 // what each panel is (route.js plan): a chapter's list (data-chapter), a
 // panel of its detour (data-detour), or of the main road; and what the city
 // round it says about it (data-neon: its words, "|" between them;
+// data-neon-more: its themes' words, for the smaller signs, the same way;
 // data-screen: the pixel ad of its screens, data-caption: their name;
 // data-neon-added: "below|word", a sign added under each sign of `below`;
 // data-film, data-film-video: what its projector shows, city/films.js
@@ -87,6 +88,7 @@ const plan = panels.map((panel) => ({
   chapter: panel.dataset.chapter,
   detour: panel.dataset.detour,
   words: panel.dataset.neon ? panel.dataset.neon.split('|') : [],
+  more: panel.dataset.neonMore ? panel.dataset.neonMore.split('|') : [],
   screen: panel.dataset.screen ?? null,
   caption: panel.dataset.caption ?? null,
   added: panel.dataset.neonAdded ? Object.fromEntries(panel.dataset.neonAdded.split('|').map((v, k) => [k ? 'word' : 'below', v])) : null,
@@ -872,7 +874,12 @@ let finale = 0;   // how much the credits are on
 // it fades to grey (most of its colour gone, renderer.js) over a second
 // or so, and the colour comes back a little quicker when the mouse leaves
 // it. (Not on a phone: its sheet covers the city anyway.)
+// Not at once: the mouse has to stay over a panel, the camera at rest, for
+// READ_WAIT first. Passing over one, or flying to the next, keeps the city
+// in colour, and each panel starts with its colours.
 let reading = 0;
+let readingFor = 0;          // s, how long the mouse has been over the panel
+const READ_WAIT = 7;         // s, before the colour starts to go
 const READ_FADE_IN = 0.45;   // s, time constant of the fade to grey
 const READ_FADE_OUT = 0.25;  // s, ... and of the colour coming back
 let overPanel = false;       // the mouse over a panel (a real one, not a phone's twin)
@@ -951,7 +958,8 @@ function frame(now) {
   renderer.setFinale(finale);
 
   // reading: the mouse over a panel, in the street (not a phone's sheet)
-  const onText = overPanel && !view.compact && root.classList.contains('cv-3d');
+  readingFor = overPanel && resting && !view.compact && root.classList.contains('cv-3d') ? readingFor + dt : 0;
+  const onText = readingFor > READ_WAIT;
   if (reduceMotion) reading = onText ? 1 : 0;
   else reading += ((onText ? 1 : 0) - reading) * (1 - Math.exp(-dt / (onText ? READ_FADE_IN : READ_FADE_OUT)));
 

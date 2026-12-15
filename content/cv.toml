@@ -81,6 +81,44 @@ experience_neon_added = { below = "C / C++", word = "RUST" }
 # the signs near it): the school, the classes, the certifications
 education_neon = ["ESIEE PARIS", "PCSI / PSI", "SCRUM MASTER", "TOEIC"]
 
+# ... and what the smaller signs round each section's panel talk about:
+# first its own words (its neon words above; a job's `neon`, a project's
+# tags), then these themes ([neon_themes]). A job and a project say theirs
+# themselves (`neon_themes`).
+[neon_scenes]
+intro = ["embedded", "buses"]
+experience = ["embedded", "buses", "security", "testing"]
+projects = ["terminal", "serial", "city"]
+skills = ["skills", "terminal", "embedded"]
+education = ["school", "maths"]
+languages = ["hello", "city"]
+
+# The themes, words of 2 to 14 letters. A word goes on a sign of its length,
+# never twice close together (generate.js spreadWords): so many short ones,
+# most of the signs have 3 or 4 letters. Only decor: no skill is claimed.
+[neon_themes]
+embedded = ["ISR", "DMA", "IRQ", "HAL", "BSP", "RAM", "ROM", "MCU", "SRAM", "BOOT", "GPIO", "HEAP", "TASK", "TICK", "FLASH", "STACK", "MUTEX", "TIMER", "DEBUG", "KERNEL", "DRIVER", "LINKER", "WATCHDOG", "REAL TIME", "HARD FAULT", "0xDEADBEEF"]
+buses = ["SPI", "I2C", "CAN", "PWM", "ADC", "CRC", "ACK", "NAK", "USB", "SCL", "SDA", "8N1", "UART", "MISO", "MOSI", "SCLK", "RXTX", "FIFO", "BAUD", "PARITY", "115200", "CHECKSUM"]
+radar = ["FFT", "SNR", "ECHO", "BEAM", "SWEEP", "PULSE", "RANGE", "NOISE", "SIGNAL", "DOPPLER", "ANTENNA", "X-BAND"]
+aviation = ["ILS", "ALT", "GPS", "IMU", "YAW", "ROLL", "WING", "TAXI", "PITCH", "PILOT", "RUNWAY", "HANGAR", "COCKPIT", "AVIONICS"]
+security = ["AES", "RSA", "KEY", "HASH", "ROOT", "SEAL", "LOCK", "TRUST", "SIGNED", "CIPHER", "SHA-256", "VERIFIED"]
+testing = ["RUN", "LOG", "BUG", "FIX", "PASS", "FAIL", "MOCK", "ASSERT", "REPORT", "NIGHTLY", "COVERAGE", "ALL GREEN", "REGRESSION"]
+maths = ["PHI", "SIN", "COS", "TAN", "BODE", "SINE", "SIGMA", "DELTA", "OMEGA", "VECTOR", "MATRIX", "KALMAN", "LAPLACE", "FOURIER"]
+multicore = ["L1", "L2", "CPU", "SMP", "NUMA", "CORE", "LOCK", "SYNC", "CACHE", "CORE 0", "CORE 1", "THREAD", "ATOMIC", "BARRIER", "PARALLEL", "DEADLOCK"]
+business = ["KPI", "VAT", "TEAM", "DEAL", "PLAN", "AUDIT", "QUOTE", "CLIENT", "BUDGET", "INVOICE", "MEETING", "PROJECT", "DEADLINE", "OPEN SPACE"]
+terminal = ["VIM", "TTY", "SSH", "SED", "AWK", "ZSH", "MAN", "ESC", "TMUX", "BASH", "GREP", "SUDO", "PIPE", "ANSI", "STDIN", "CTRL-C", "PROMPT", "NEOVIM", "ls -la", "git push", "chmod +x", "CTRL-A X"]
+serial = ["RX", "TX", "HEX", "DTR", "RTS", "LOG", "COM1", "DUMP", "PLOT", "9600", "BREAK", "RS-232", "TELNET", "HEXDUMP", "NO SIGNAL", "115200 8N1"]
+leds = ["RGB", "GRB", "HUE", "LED", "5 V", "GLOW", "FADE", "SPIN", "WAVE", "PIXEL", "CHASE", "GAMMA", "STRIP", "WS2812", "BREATHE", "RAINBOW"]
+syntax = ["AST", "LUA", "SRC", "NODE", "TREE", "LEAF", "TOKEN", "QUERY", "LEXER", "PARSER", "SYNTAX", "GRAMMAR", "COLOURS", "HIGHLIGHT"]
+arcade = ["XP", "HP", "1UP", "TOP", "PLAY", "COIN", "TAIL", "APPLE", "SCORE", "LEVEL", "RETRY", "SNAKE", "ARCADE", "BRAILLE", "GAME OVER", "HIGH SCORE", "INSERT COIN"]
+cube = ["3D", "RGB", "SPIN", "CUBE", "MESH", "COMBO", "MATCH", "VOXEL", "BONUS", "SHADER", "SPHERE", "PUZZLE", "ROTATE", "NEXT LEVEL"]
+france = ["AIN", "VAR", "LOT", "EURE", "GARD", "GERS", "JURA", "NORD", "ORNE", "TARN", "LYON", "NICE", "METZ", "PARIS", "BREST", "LILLE", "CORSE", "NANTES", "RENNES", "SAVOIE", "LANDES", "GIRONDE", "LA ROCHELLE"]
+habits = ["RUN", "ZEN", "NAP", "GOAL", "DONE", "WALK", "READ", "REST", "YOGA", "DAILY", "WATER", "SLEEP", "FOCUS", "STREAK", "CHECK", "ROUTINE", "7 DAYS", "EARLY BIRD"]
+school = ["EXAM", "QUIZ", "NOTES", "THESIS", "STUDY", "AMPHI", "CLASS", "CAMPUS", "SPRINT", "LIBRARY", "LECTURE", "DIPLOMA", "PHYSICS", "SEMINAR"]
+hello = ["OUI", "YES", "HEY", "OLÉ", "HOLA", "CAFÉ", "HELLO", "SALUT", "MERCI", "AMIGO", "CHEERS", "VOILÀ", "BONJOUR", "GRACIAS", "WELCOME", "THANK YOU", "BIENVENUE"]
+skills = ["GIT", "ROS", "C++", "BASH", "MAKE", "JTAG", "RUST", "JIRA", "SAFe", "CMAKE", "POSIX", "LINUX", "PYTHON", "KOTLIN", "KANBAN", "MATLAB", "ESP-IDF", "JENKINS", "FreeRTOS"]
+city = ["BAR", "TEA", "SPA", "GYM", "INN", "24H", "TAXI", "CLUB", "JAZZ", "OPEN", "SOUP", "SAKE", "RAMEN", "SUSHI", "PIZZA", "DINER", "HOTEL", "METRO", "CINEMA", "GARAGE", "BAKERY", "KARAOKE", "LAUNDRY", "NOODLES", "OPEN 24/7", "NIGHT MARKET"]
+
 # Night look: the side panels that drop down next to some sections on
 # arrival. In the plain CV they are small boxes at the end of the section.
 [now]
@@ -130,6 +168,7 @@ languages = { en = "Languages", fr = "Langues" }
 # company's) makes a station of the metro line in the Experience box at
 # night, `trips` (optional) the places it went to from there, a branch of
 # the line; "– present" in `dates` lights the station as the current one.
+# `neon_themes`: what the smaller signs round it talk about ([neon_themes]).
 # `neon`: the words of the neon signs round its panel in the night look,
 # the first on its big sign (without it: its stack). Also round its panel
 # at night: an LED ticker scrolling its summary and its missions' titles,
@@ -155,6 +194,7 @@ place = "Bordeaux"
     { title = { en = "Mission computer of a military aircraft", fr = "Calculateur de mission d'un avion militaire" }, dates = "2024 – 2025", text = { en = "platform and middleware, in a team of 13; debugging and fixing the drivers and BSP of the in-house OS, middleware integration, the H.264 encoder's driver; testing, validation, documentation and fixing technical issues", fr = "plateforme et middleware, en équipe de 13 ; débogage et correction des pilotes et du BSP de l'OS interne, intégration middleware, pilote de l'encodeur H.264 ; tests, validation, documentation et correction de faits techniques" } },
   ]
   neon = ["SECURE BOOT", "FPGA", "H.264", "U-BOOT", "DRIVERS", "POSIX", "RADAR"]
+  neon_themes = ["embedded", "security", "aviation", "radar"]
   screen = "RADAR"
   stack = ["C", "Bash", { en = "Drivers", fr = "Pilotes" }, "Middleware", "U-Boot", "Secure boot", "BSP", "POSIX", "FPGA", "H.264", "Jenkins", "Make", "Kanban"]
 
@@ -173,6 +213,7 @@ place = "Bordeaux"
     { en = "Qt tools to speed up integration, verification and validation (IV&V): module simulators, tracking the chamber's temperature against the target profile", fr = "Outils Qt pour accélérer l'intégration, vérification et validation (IVV) : simulateurs de modules, suivi de la température de l'étuve par rapport au profil cible" },
   ]
   neon = ["TEST BENCH", "PYTHON", "SCRUM", "Qt", "JINJA", "UDP", "IV&V"]
+  neon_themes = ["testing", "buses", "embedded"]
   screen = "SCOPE 1GS/s"
   stack = ["Python", "Qt", "UDP", "JSON", "Jinja", "Elasticsearch", "TestLink", "Jira", "Scrum"]
 
@@ -190,6 +231,7 @@ points = [
   { en = "System validated by the end customer at the end of the assignment", fr = "Système validé par le client final en fin de mission" },
 ]
 neon = ["RADAR", "C++", "MATLAB", "SAFe", "JENKINS", "JIRA"]
+neon_themes = ["radar", "maths", "testing"]
 screen = "FFT 1024"
 stack = ["C++", "MATLAB", "Jenkins", "Visual Studio", "SAFe", "Jira"]
 
@@ -208,6 +250,7 @@ points = [
   { en = "Worked independently, with the system architect and a low-level software developer", fr = "Travail en autonomie, en lien avec l'architecte système et un développeur couches basses" },
 ]
 neon = ["MULTICORE", "OpenMP", "RTOS", "JTAG", "DSP", "BARE METAL", "TRACE32"]
+neon_themes = ["multicore", "embedded", "maths"]
 screen = "MULTICORE"
 stack = ["C", "Bare metal", "RTOS", "OpenMP", "OpenCL", "JTAG", "TRACE32"]
 
@@ -225,6 +268,7 @@ points = [
   { en = "Helped organise the regional congress of Junior Enterprises", fr = "Participation à l'organisation du congrès régional des Junior-Entreprises" },
 ]
 neon = ["BUSINESS UNIT", "35 000 €", "QUALITY", "QUOTES"]
+neon_themes = ["business", "city"]
 roof_sign = "JUNIOR ESIEE"
 stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", { en = "Client relations", fr = "Relation client" }]
 
@@ -243,6 +287,7 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # screenshots of its page's gallery in turns, n side by side.
 [[projects]]
 slug = "maxicom"
+neon_themes = ["serial", "buses", "terminal"]
 screen = "/dev/ttyUSB0"   # the serial console
 film = { still = "plots-live-poster.webp", video = "plots-live.mp4" }
 tags = "Rust, open source"
@@ -250,12 +295,14 @@ text = { en = "a command-line serial terminal in the spirit of minicom: terminal
 
 [[projects]]
 slug = "esp32-ledstripfx-lib"
+neon_themes = ["leds", "embedded"]
 screen = "WS2812"   # a rainbow running on a strip
 tags = { en = "C, ESP-IDF, FreeRTOS, in progress", fr = "C, ESP-IDF, FreeRTOS, en cours" }
 text = { en = "an ESP-IDF component for animated effects on WS2812 LED strips (rainbow, breathe, chase, progress bars), set up from a C struct or a JSON preset.", fr = "composant ESP-IDF d'effets animés pour rubans LED WS2812 (rainbow, breathe, chase, progress bars), configurables via une struct C ou un preset JSON." }
 
 [[projects]]
 slug = "tree-sitter-ptuscript"
+neon_themes = ["syntax", "terminal"]
 screen = "SYNTAX"   # highlighted code scrolling
 film = { still = "film.webp" }   # its code window, rendered from its page
 tags = "tree-sitter, open source"
@@ -263,6 +310,7 @@ text = { en = "a tree-sitter grammar for the PTU test scripts of IBM Rational Te
 
 [[projects]]
 slug = "braille-snake"
+neon_themes = ["arcade", "terminal"]
 screen = "braille-snake"   # the snake
 film = { still = "tmux-poster.webp", video = "tmux.mp4" }
 tags = "C, terminal"
@@ -270,6 +318,7 @@ text = { en = "a Snake game drawn entirely in Unicode Braille characters, playab
 
 [[projects]]
 slug = "neoncuber"
+neon_themes = ["cube", "arcade"]
 screen = "CUBE.EXE"   # a turning cube
 film = { screenshots = 3 }
 tags = "Android, C#, Unity"
@@ -278,6 +327,7 @@ stack = ["Unity", "C#", "Android"]
 
 [[projects]]
 slug = "francoquiz"
+neon_themes = ["france"]
 screen = "QUIZ"   # the map of France, a department blinking
 film = { screenshots = 3 }
 tags = "Android, Flutter"
@@ -286,6 +336,7 @@ stack = ["Flutter", "Dart", "Android"]
 
 [[projects]]
 slug = "check-it"
+neon_themes = ["habits"]
 screen = "HABITS"   # its logger: goals ticked day after day
 film = { screenshots = 3 }
 tags = "Android, Kotlin, Android Studio"
