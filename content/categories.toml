@@ -1,17 +1,51 @@
-# The project categories (content/projects/<project>/project.toml says
-# `category = "terminal"`). The "Projects" menu and the home page group the
-# projects by these, in the order written here; a category without any
-# project is left out. The category is not in the URL: a project's page is
-# /<project>/ whatever its category, so moving one never breaks a link.
+# How the projects are sorted. Every project (content/projects/<project>/)
+# is of one category (`category = "terminal"` in its project.toml), and
+# every category is in one family.
+#
+# The category is not in the URL: a project's page is /<project>/ whatever
+# its category, so moving one, or renaming a category, never breaks a link.
 
-[tools]
+# A family is a drop-down list of the main menu (`menu`: its name there) and
+# a block of the home page (`title`: its heading), in the order written here.
+# cards: how the home page draws its projects:
+#   "logo"  a large card with the project's logo and its `summary`
+#   "text"  a small card with its name, subtitle and tags
+# Its address on the home page is /#<its key here> (/#projects).
+[families.apps]
+menu = { en = "Apps", fr = "Apps" }
+title = { en = "Apps", fr = "Applications" }
+cards = "logo"
+
+# the projects whose code is public on GitHub. (Its key stays "projects": the
+# address /#projects is in use, content/redirects.toml)
+[families.projects]
+menu = { en = "Open source", fr = "Open source" }
+title = { en = "Open source", fr = "Open source" }
+cards = "text"
+
+# The categories, in the order of the menu and of the home page. One without
+# any project is left out. The names show (a title in the menu, a filter
+# button on the home page) once a family has projects of two categories or
+# more. A new kind, for example VR next to the mobile apps:
+#   [categories.vr]
+#   family = "apps"
+#   name = { en = "VR", fr = "VR" }
+[categories.mobile]
+family = "apps"
+name = { en = "Mobile", fr = "Mobile" }
+
+[categories.tools]
+family = "projects"
 name = { en = "Tools", fr = "Outils" }
 
-[terminal]
+[categories.terminal]
+family = "projects"
 name = { en = "Terminal", fr = "Terminal" }
 
-[embedded]
+[categories.embedded]
+family = "projects"
 name = { en = "Embedded", fr = "Embarqué" }
 
-[config]
+[categories.config]
+family = "projects"
 name = { en = "Config", fr = "Config" }

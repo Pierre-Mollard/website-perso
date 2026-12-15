@@ -1,10 +1,10 @@
 {#
-  A legal document of an app (privacy policy, terms, delete account): its
+  A legal document of a project (privacy policy, terms, delete account): its
   markdown, turned into HTML by scripts/build.py, shown as is.
 #}
 {% extends "base.html" %}
 {% block content %}
-{% include "_section_nav.html" %}
+{% include "_tabs.html" %}
 <article class="doc">
   {{ html | safe }}
 </article>

@@ -113,14 +113,14 @@ def extract(html: str, css_class: str) -> list[str]:
 
 
 def legal_paths() -> list[str]:
-    """Every legal page, in every language: /<app>/<document>/ and /fr/..."""
+    """Every legal page, in every language: /<project>/<document>/ and /fr/..."""
     with (CONTENT / "site.toml").open("rb") as f:
         languages = tomllib.load(f)["languages"]
-    docs = sorted({(md.parent.name, md.name.split(".")[0]) for md in (CONTENT / "apps").glob("*/*.md")})
+    docs = sorted({(md.parent.name, md.name.split(".")[0]) for md in (CONTENT / "projects").glob("*/*.md")})
     paths = []
     for lang in languages:
         prefix = "" if lang == languages[0] else f"/{lang}"
-        paths += [f"{prefix}/{app}/{doc}/" for app, doc in docs]
+        paths += [f"{prefix}/{project}/{doc}/" for project, doc in docs]
     return paths
 
 

@@ -172,6 +172,17 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- A project's page no longer has the menu of its category's other projects
+  above it ("Terminal / braille-snake, terminal-anim"): it looked like the
+  project's own pages. Tabs are now only for a project with several pages
+  (an app and its legal documents).
+- Apps and projects are one thing for the build: every one is a folder of
+  `content/projects/` with a `project.toml`, drawn by one template from what
+  it has (logo, store, GitHub, legal documents). `content/categories.toml`
+  sorts them into families (Apps, Open source) and categories. No address
+  changed.
+- "Projects" is now "Open source", in the menu and on the home page: the
+  apps are projects too, what sets the others apart is their public code.
 - The apps' pages are laid out like the projects' pages: logo, tags,
   name, pitch and a longer description, then a sideways-scrolling row of
   phone screenshots (from their Google Play listings, the French ones on

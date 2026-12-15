@@ -1,0 +1,4 @@
+{# A project's badge, if any: a draft (preview only), or status = "wip".
+   Expects `badge_of`: its project.toml. #}
+{% if badge_of.draft %}<span class="badge badge-draft">{{ t.projects.draft }}</span>
+{% elif badge_of.status == 'wip' %}<span class="badge">{{ t.projects.wip }}</span>{% endif %}

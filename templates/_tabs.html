@@ -1,0 +1,14 @@
+{#
+  The tabs above a project's pages, when it has several: its presentation
+  and its legal documents (`tabs`, from project_tabs in scripts/build.py).
+  A project with a single page has none. Included by project.html, doc.html.
+#}
+{% if tabs %}
+<nav class="tabs" aria-label="{{ project.name }}" style="--accent: {{ project.data.accent }}">
+  <ul>
+    {% for tab in tabs %}
+    <li><a href="{{ url(tab.path) }}"{% if tab.path == page.path %} aria-current="page"{% endif %}>{{ tr(tab.key) }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}

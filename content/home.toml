@@ -1,9 +1,7 @@
-# The home page (/). The apps come from content/apps/, the projects from
-# content/projects/ (grouped by content/categories.toml).
+# The home page (/). Its projects come from content/projects/, their blocks
+# and headings from content/categories.toml.
 name = "Pierre Mollard"
 tagline = { en = "Developer · Bordeaux", fr = "Développeur · Bordeaux" }
-apps_title = { en = "Apps", fr = "Applications" }
-projects_title = { en = "Projects", fr = "Projets" }
 
 # For search engines: the text under the title in Google's results, and who
 # the site is about (structured data).

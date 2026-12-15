@@ -1,44 +1,70 @@
 {#
-  A project's page (/braille-snake/): content/projects/<project>/project.toml.
-  data = that file with the texts in the page's language. Each [[sections]]
-  entry is drawn by its kind (templates/_sections.html).
-  A media file is an image, or an .mp4 video with a `poster` (its first
-  frame as an image; scripts/make_video.py makes both). Optional:
-  `links` (more buttons next to GitHub; primary = true for a solid one), `status = "wip"` (a badge).
+  The page of any project, an app or a tool: content/projects/<project>/
+  project.toml. data = that file with the texts in the page's language.
+
+  There is one template for all of them: each part is drawn if the project
+  has it, so a new kind of project needs no new template.
+    logo         above the name
+    description  a paragraph; the subtitle then becomes the one-line pitch above it
+    store_url    the Google Play button, here and at the end of the page
+    github       the GitHub button, here and at the end of the page
+    links        more buttons (another store, a guide...); primary = true: a solid one
+    status       "wip": a badge
+    sections     the rest of the page, each drawn by its kind (_sections.html)
+  and tabs above it if it has legal documents (_tabs.html).
 #}
 {% extends "base.html" %}
 {% block content %}
-{% include "_section_nav.html" %}
+{% include "_tabs.html" %}
 <div class="project" style="--accent: {{ data.accent }}">
 
   <section class="project-hero">
+    {% if data.logo is defined %}<img class="project-logo" src="{{ project.file_url(data.logo) | webp }}" alt="" width="128" height="128">{% endif %}
     {% if data.draft %}<p class="badge badge-draft">{{ t.projects.draft }}</p>
     {% elif data.status == 'wip' %}<p class="badge">{{ t.projects.wip }}</p>{% endif %}
     <ul class="tags">
       {% for tag in data.tags %}<li>{{ tag }}</li>{% endfor %}
     </ul>
-    <h1><span class="glitch" data-text="{{ data.title | join('') }}">{{ data.title[0] }}<span class="accent">{{ data.title[1] }}</span></span></h1>
+    <h1><span class="glitch" data-text="{{ project.title }}">{{ data.title[0] }}{% if data.title | length > 1 %}<span class="accent">{{ data.title[1] }}</span>{% endif %}</span></h1>
+    {% if data.description is defined %}
+    <p class="project-pitch">{{ data.subtitle }}</p>
+    <p class="project-subtitle">{{ data.description }}</p>
+    {% else %}
     <p class="project-subtitle">{{ data.subtitle }}</p>
+    {% endif %}
     <p class="buttons">
-      <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
+      {% if data.store_url is defined %}
+      <a class="btn-primary glitch-hover" href="{{ data.store_url }}" target="_blank" rel="noopener">{{ t.download }}</a>
+      {% endif %}
+      {% if data.github is defined %}
+      {# the main button, unless there is a store's #}
+      <a class="{{ 'btn-ghost' if data.store_url is defined else 'btn-primary' }} glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{% include "_github_icon.svg" %} {{ t.view_on_github }}</a>
+      {% endif %}
       {% for link in data.links | default([]) %}
       {# primary = true: a solid button, like GitHub's; otherwise an outline #}
       <a class="{{ 'btn-primary' if link.primary | default(false) else 'btn-ghost' }} glitch-hover" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }} ↗</a>
       {% endfor %}
-      {% if data.sections and data.sections[0].kind == 'media' %}
-      <a class="btn-ghost glitch-hover" href="#demo">{{ t.see_demo }}</a>
+      {# the page opens with pictures: a button down to them #}
+      {% if data.sections and data.sections[0].kind in ('media', 'gallery') %}
+      <a class="btn-ghost glitch-hover" href="#demo">{{ t.see_screens if data.sections[0].kind == 'gallery' else t.see_demo }}</a>
       {% endif %}
     </p>
   </section>
 
-  {% set entry = project %}
   {% set ns = namespace(video=false) %}
   {% include "_sections.html" %}
 
+  {% if data.store_url is defined %}
+  <section class="project-cta">
+    <p>{{ t.try_app }}</p>
+    <a class="btn-primary glitch-hover" href="{{ data.store_url }}" target="_blank" rel="noopener">{{ t.download }} →</a>
+  </section>
+  {% elif data.github is defined %}
   <section class="project-cta">
     <p>{{ t.contribute }}</p>
     <a class="btn-primary glitch-hover" href="{{ data.github }}" target="_blank" rel="noopener">{{ t.open_on_github }}</a>
   </section>
+  {% endif %}
 </div>
 {% if ns.video %}<script src="/js/video.js" defer></script>{% endif %}
 {% endblock %}

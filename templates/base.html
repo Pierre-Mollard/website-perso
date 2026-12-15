@@ -10,8 +10,8 @@
     url(path) a path in the page's language: url("/contact/") -> /fr/contact/
     url(path, lang) the same path in another language
     text(v)   a { en, fr } table in the page's language: text(category.name)
-    nav       the main menu (make_nav in build.py); apps, projects; site, languages, year
-    section_nav the menu above an app's or project's pages, or None
+    nav       the main menu (make_nav in build.py); projects; site, languages, year
+    tabs      the tabs above a project's pages, or None (project_tabs)
     md        filter: a one-line markdown text as HTML ({{ text | md }})
     starfield true on the pages with the animated star background
 #}
@@ -83,7 +83,7 @@
         <img src="{{ '/images/logo.png' | webp }}" alt="" width="32" height="32">
       </a>
       {#
-        Home, then a drop-down list per entry of `nav` (Apps, Projects), then
+        Home, then a drop-down list per family of projects (Apps, Open source), then
         its plain links (the CV; see
         make_nav in build.py). A drop-down is a <details> element: the
         browser opens and closes it on a click by itself, no JavaScript
@@ -96,14 +96,14 @@
           {% for menu in nav %}
           {% if menu.path is defined %}
           {# a plain link (the CV), no drop-down #}
-          <li><a href="{{ url(menu.path) }}"{% if page.path == menu.path %} aria-current="page"{% endif %}>{{ tr(menu.key) }}</a></li>
+          <li><a href="{{ url(menu.path) }}"{% if page.path == menu.path %} aria-current="page"{% endif %}>{{ text(menu.label) }}</a></li>
           {% else %}
           {# the list the visitor is in: its title is drawn as current (site.css) #}
           {% set ns = namespace(here=false) %}
           {% for group in menu.groups %}{% for item in group['items'] if page.path.startswith(item.section) %}{% set ns.here = true %}{% endfor %}{% endfor %}
           <li>
             <details class="menu">
-              <summary{% if ns.here %} class="current"{% endif %}>{{ tr(menu.key) }}</summary>
+              <summary{% if ns.here %} class="current"{% endif %}>{{ text(menu.label) }}</summary>
               <div class="menu-panel">
                 {% for group in menu.groups %}
                 {% if group.title %}<p class="menu-group">{{ text(group.title) }}</p>{% endif %}
@@ -111,10 +111,9 @@
                   {% for item in group['items'] %}
                   <li>
                     <a href="{{ url(item.path) }}"{% if page.path.startswith(item.section) %} aria-current="true"{% endif %}>
-                      {% if item.logo is defined %}<img src="{{ item.logo | webp }}" alt="" width="24" height="24">{% endif %}
+                      {% if item.logo %}<img src="{{ item.logo | webp }}" alt="" width="24" height="24">{% endif %}
                       {{ item.label }}
-                      {% if item.draft is defined and item.draft %}<span class="badge badge-draft">{{ t.projects.draft }}</span>
-                      {% elif item.status is defined and item.status == 'wip' %}<span class="badge">{{ t.projects.wip }}</span>{% endif %}
+                      {% with badge_of = item %}{% include "_badge.html" %}{% endwith %}
                     </a>
                   </li>
                   {% endfor %}

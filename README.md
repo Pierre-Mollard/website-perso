@@ -31,13 +31,14 @@ Inside `content/`:
 - `site.toml`: address and languages (the first at `/`, the others under `/<lang>/`)
 - `strings.toml`: the interface text (menus, buttons) in each language
 - `home.toml`, `contact.toml`: those two pages
-- `apps/<app>/`: `app.toml` (presentation), the legal documents
-  `<document>.<lang>.md` (`privacy-policy`, `terms-conditions`,
-  `delete-account`) and the images
-- `projects/<project>/`: `project.toml` (the page, section by section) and its
-  images. Served at `/<project>/`, whatever its category
-- `categories.toml`: the project categories (Tools, Terminal, Embedded,
-  Config), in the order of the "Projects" menu and the home page
+- `projects/<project>/`: every project, app or tool alike: `project.toml`
+  (the page, section by section), its images and, for an app in a store, its
+  legal documents `<document>.<lang>.md` (`privacy-policy`,
+  `terms-conditions`, `delete-account`). Served at `/<project>/`, whatever
+  its category
+- `categories.toml`: how they are sorted. A family (Apps, Open source) is a list
+  of the menu and a block of the home page; a category (Mobile, Tools,
+  Terminal...) is in one family
 - `redirects.toml`: old addresses sent to their new place
 
 A text that differs by language is written `{ en = "...", fr = "..." }`; the
@@ -48,13 +49,17 @@ build stops if a language is missing.
 - **Edit a legal text**: edit the `.md` file in both languages. Before
   releasing, `python scripts/compare_live.py` lists what differs from the live
   site: it should only be what you changed.
-- **Add an app**: a new folder in `content/apps/` with `app.toml`, `logo.png`
-  and its legal documents. The menu, the home page and the pages follow.
-  Add its addresses to `scripts/frozen-urls.txt` once it is online.
-- **Add a project**: a new folder in `content/projects/` with `project.toml`
-  and its images (copy an existing one). Its `category` places it in the
-  menu and on the home page; `status = "wip"` adds a "Work in progress"
-  badge; `links` adds buttons next to GitHub (see `maxicom`).
+- **Add a project** of any kind: a new folder in `content/projects/` with
+  `project.toml` and its images (copy the closest existing one). Its
+  `category` places it in the menu and on the home page. Its page shows what
+  it has, all optional: `logo`, `store_url` (Google Play button), `github`
+  (GitHub button), `links` (more buttons, another store for example: see
+  `maxicom`), `description`, `status = "wip"` (a badge), and tabs if it has
+  legal documents. Add its addresses to `scripts/frozen-urls.txt` once it is
+  online.
+- **Add a kind of project** (VR, hardware...): a `[categories.<name>]` in
+  `content/categories.toml`, in an existing family; or a new
+  `[families.<name>]` for a list of its own in the menu and on the home page.
 - **Help search engines find a project**: in its `project.toml`,
   `seo_title` (the browser tab and the link in Google's results; the name
   otherwise), `seo_description` (the text under it, about 155 characters;
@@ -78,7 +83,7 @@ build stops if a language is missing.
   the way the editor shows it; the command is at the top of the script).
   Rerun it when the source changes: the build doesn't need Neovim.
 - **Change the "New: ..." link of the header**: `latest` in
-  `content/site.toml` (the folder name of a project or an app).
+  `content/site.toml` (the folder name of a project).
 - **Prepare a project that isn't ready**: add `draft = true` to its
   `project.toml`. The preview (`serve.py`) shows it with a "Draft" badge;
   CI and releases leave it out. Remove the line to publish it.

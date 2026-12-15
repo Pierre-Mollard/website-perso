@@ -2,15 +2,17 @@
 # one per legal document: the <document>.<lang>.md files of this folder.
 # The images of this folder are published next to them.
 name = "NeonCuber"
-order = 3  # position in the menu and on the home page
+# its page's address, kept from the old site (scripts/frozen-urls.txt). A new
+# project leaves `page` out: its page is then at /<project>/
+page = "/neoncuber/neoncuber/"
+order = 3  # position in its category (menu, home page)
 logo = "logo.png"
-# its kind, for search engines (schema.org applicationCategory)
-category = "GameApplication"
+category = "mobile"  # see content/categories.toml
+store_category = "GameApplication"  # for search engines (schema.org applicationCategory)
 accent = "#5EEAD4"  # its page's colour (tabs, tags, buttons): readable on the dark background
-color = "#0C0059"  # glow of its card on the home page
+card_glow = "#0C0059"  # glow of its card on the home page
 store_url = "https://play.google.com/store/apps/details?id=com.creepierre.turbocube"  # published as "turbocube"
-# Its page, laid out like a project's: `tags` (chips above its name),
-# `description` (the paragraph under it, also given to search engines),
+# Its page: `tags` (chips above its name), `description` (the paragraph under it, also given to search engines),
 # then [[sections]] drawn by templates/_sections.html. Screenshots: from its
 # Google Play listing (phone ones, WebP 960 px high), shot-<lang>-<n>.webp
 # where the listing has one set per language.

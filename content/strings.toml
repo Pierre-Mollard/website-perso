@@ -12,7 +12,7 @@ download = "Download on Google Play"
 view_on_github = "View on GitHub"
 see_demo = "See demo ↓"
 see_screens = "Screenshots ↓"
-# the end of an app's page, above the store's button
+# the end of the page of a project that has a store_url, above its button
 try_app = "Free on Android: give it a try!"
 open_on_github = "Open on GitHub →"
 contribute = "Want to try it or contribute?"
@@ -25,8 +25,6 @@ doc_description = "{doc} of the {app} app, by Pierre Mollard."
 home = "Home"
 # before the latest thing, on the right of the header (site.toml latest)
 latest = "New:"
-apps = "Apps"
-projects = "Projects"
 cv = "CV"
 contact = "Contact"
 presentation = "Presentation"
@@ -65,8 +63,6 @@ doc_description = "{doc} de l'application {app}, par Pierre Mollard."
 home = "Accueil"
 # before the latest thing, on the right of the header (site.toml latest)
 latest = "Nouveau :"  # a space before ":" in French
-apps = "Apps"
-projects = "Projets"
 cv = "CV"
 contact = "Contact"
 presentation = "Présentation"

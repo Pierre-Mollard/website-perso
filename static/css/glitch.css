@@ -80,9 +80,9 @@
 
   /* app cards (home) and the app logo (presentation page): the logo's
      colours split for a moment, then settle */
-  .app-card:hover img,
-  .app-logo:hover { animation: glitch-split 0.45s steps(1, end) 1; }
-  .app-card:hover strong { animation: glitch-shake 0.35s steps(1, end) 1; }
+  .logo-card:hover img,
+  .project-logo:hover { animation: glitch-split 0.45s steps(1, end) 1; }
+  .logo-card:hover strong { animation: glitch-shake 0.35s steps(1, end) 1; }
 }
 
 /* the bursts: each step shows a different horizontal slice (clip-path),

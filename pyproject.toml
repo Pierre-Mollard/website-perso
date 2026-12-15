@@ -4,7 +4,7 @@
 
 [project]
 name = "website-perso"
-description = "www.pierremollard.com: the apps' legal pages, the apps and side projects"
+description = "www.pierremollard.com: the apps' legal pages, the apps and the other projects"
 # The site's version. A release is a git tag v<version> (e.g. v2.0.0):
 # release.yml refuses a tag that doesn't match this line or that has no
 # section in CHANGELOG.md, so bump both before tagging.

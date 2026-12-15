@@ -1,6 +1,10 @@
 {#
-  The home page: content/home.toml, a card per app (content/apps/), then the
-  projects (content/projects/) with their category filter: _home_projects.html.
+  The home page: content/home.toml, then a block per family of projects
+  (content/categories.toml: the apps, the others), each a grid of cards.
+
+  A family with several categories gets a button per category above its
+  grid. The buttons need JavaScript (static/js/filter.js): they stay hidden
+  without it, and the grid then simply shows everything.
 #}
 {% extends "base.html" %}
 {% block content %}
@@ -8,28 +12,28 @@
   <h1><span class="glitch" data-text="{{ home.name }}">{{ home.name }}</span></h1>
   <p class="tagline">{{ home.tagline }}</p>
 </section>
-<section class="home-section" aria-labelledby="apps-title">
-  <h2 class="section-heading" id="apps-title"><span class="prompt">$</span> {{ home.apps_title }}</h2>
-  <ul class="app-cards">
-    {% for app, data in localized_apps() %}
-    <li>
-      <a class="app-card" href="{{ url(app.base ~ app.slug ~ '/') }}" style="--glow: {{ data.color }}">
-        <img src="{{ app.file_url(data.logo) | webp }}" alt="" width="96" height="96">
-        <span class="app-card-text">
-          <strong>{{ app.name }}</strong>
-          <span>{{ data.summary }}</span>
-        </span>
-      </a>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% set groups = project_groups() %}
-{% if groups %}
+{% for family in home_families() %}
 {# id="projects": the old /others/ address leads here (content/redirects.toml) #}
-<section class="home-section" id="projects" aria-labelledby="projects-title">
-  <h2 class="section-heading" id="projects-title"><span class="prompt">$</span> {{ home.projects_title }}</h2>
-  {% include "_home_projects.html" %}
+<section class="home-section" id="{{ family.key }}" aria-labelledby="{{ family.key }}-title">
+  <h2 class="section-heading" id="{{ family.key }}-title"><span class="prompt">$</span> {{ family.title }}</h2>
+  <div{% if family.groups | length > 1 %} data-filter{% endif %}>
+    {% if family.groups | length > 1 %}
+    <div class="chips" role="group" aria-label="{{ t.projects.filter }}" hidden>
+      <button type="button" aria-pressed="true" data-category="">{{ t.projects.all }}</button>
+      {% for group in family.groups %}
+      <button type="button" aria-pressed="false" data-category="{{ group.key }}">{{ group.name }} <span>{{ group.members | length }}</span></button>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <ul class="{{ 'logo-cards' if family.cards == 'logo' else 'project-cards' }}">
+      {% for group in family.groups %}
+      {% for project, data in group.members %}
+      <li data-category="{{ group.key }}">{% include "_logo_card.html" if family.cards == 'logo' else "_project_card.html" %}</li>
+      {% endfor %}
+      {% endfor %}
+    </ul>
+  </div>
 </section>
-{% endif %}
+{% endfor %}
+<script src="/js/filter.js" defer></script>
 {% endblock %}

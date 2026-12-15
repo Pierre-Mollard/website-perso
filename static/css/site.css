@@ -168,7 +168,7 @@ body.has-starfield main ::selection { text-shadow: none; }
 .brand { display: flex; flex-shrink: 0; }
 .brand img { display: block; width: 32px; height: 32px; }
 
-/* the menu: Home, then the drop-down lists (Apps, Projects) */
+/* the menu: Home, then the drop-down lists (Apps, Open source) */
 .main-nav { flex: 1; min-width: 0; }
 .main-nav > ul { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 1.25rem; white-space: nowrap; }
 .main-nav a { color: var(--text-muted); text-decoration: none; }
@@ -177,6 +177,19 @@ body.has-starfield main ::selection { text-shadow: none; }
 /* phones: no "Home", the logo on the left leads there too */
 @media (max-width: 40rem) {
   .nav-home { display: none; }
+}
+
+/* narrow phones: everything closer together, so the menu doesn't run under
+   the language button; the narrowest, smaller letters too */
+@media (max-width: 26rem) {
+  .header-bar { padding: 0.5rem 0.75rem; gap: 0.75rem; }
+  .main-nav > ul { gap: 0.8rem; }
+  .header-end { gap: 0.5rem; }
+}
+@media (max-width: 22rem) {
+  .site-header { font-size: 0.75rem; }
+  .header-bar { gap: 0.6rem; }
+  .main-nav > ul { gap: 0.6rem; }
 }
 
 /* a drop-down list: a <details> element (see base.html). <summary> is its
@@ -199,6 +212,7 @@ body.has-starfield main ::selection { text-shadow: none; }
   left: -0.75rem;
   z-index: 20;
   min-width: 15rem;
+  width: max-content;          /* wide enough for a long name and its badge */
   padding: 0.4rem;
   background: var(--bg);
   border: 1px solid var(--border-strong);
@@ -208,7 +222,7 @@ body.has-starfield main ::selection { text-shadow: none; }
 /* phones: the panel spans the width of the screen, under the header */
 @media (max-width: 40rem) {
   .menu { position: static; }   /* the panel is then placed in .site-header */
-  .menu-panel { top: 100%; left: 0.5rem; right: 0.5rem; }
+  .menu-panel { top: 100%; left: 0.5rem; right: 0.5rem; width: auto; }
 }
 .menu-panel ul { list-style: none; margin: 0; padding: 0; }
 .menu-panel a {
@@ -327,25 +341,6 @@ body.has-starfield main ::selection { text-shadow: none; }
 
 /* ---------------------------------------------------------------- shared pieces */
 
-/* the menu of a section: an app's pages, the projects */
-.section-nav { margin-bottom: 2rem; font-family: var(--font-mono); font-size: 0.85rem; }
-.section-nav ul {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0.75rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  border-bottom: 1px solid var(--border);
-}
-.section-nav a { color: var(--text-muted); text-decoration: none; }
-.section-nav a[aria-current] { color: var(--accent); }
-.section-nav a:hover { color: var(--link-hover); }
-.section-nav a[aria-current]::before { content: "> "; }
-/* a project's category, before the projects it holds: "Terminal /" */
-.section-nav-title { color: var(--text-faint); }
-.section-nav-title::after { content: " /"; }
-
 /* a small label: "Work in progress", "Draft" */
 .badge {
   display: inline-block;
@@ -416,7 +411,7 @@ body.has-starfield main ::selection { text-shadow: none; }
   color: var(--text-muted);
 }
 
-.app-cards {
+.logo-cards {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -424,7 +419,7 @@ body.has-starfield main ::selection { text-shadow: none; }
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 1rem;
 }
-.app-card {
+.logo-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -440,24 +435,24 @@ body.has-starfield main ::selection { text-shadow: none; }
   backdrop-filter: blur(4px);
   transition: border-color 200ms ease, transform 200ms ease;
 }
-.app-card img { width: 96px; height: 96px; border-radius: 20px; transition: box-shadow 200ms ease; }
-.app-card strong { display: block; font-family: var(--font-mono); font-size: 1.1rem; color: var(--text-strong); }
-.app-card-text span { font-size: 0.9rem; color: var(--text-muted); }
-.app-card:hover { border-color: var(--hover-border); transform: translateY(-2px); color: var(--text); }
+.logo-card img { width: 96px; height: 96px; border-radius: 20px; transition: box-shadow 200ms ease; }
+.logo-card strong { display: block; font-family: var(--font-mono); font-size: 1.1rem; color: var(--text-strong); }
+.logo-card-text > span:not(.badge) { font-size: 0.9rem; color: var(--text-muted); }
+.logo-card:hover { border-color: var(--hover-border); transform: translateY(-2px); color: var(--text); }
 /* a soft halo in the app's colour, at half strength (the full colour was too much) */
-.app-card:hover img { box-shadow: 0 0 14px 1px color-mix(in srgb, var(--glow) 45%, transparent); }
+.logo-card:hover img { box-shadow: 0 0 14px 1px color-mix(in srgb, var(--glow) 45%, transparent); }
 
 /* wide screens: the cards are rows, logo on the left (same size), so they
    take less height */
 @media (min-width: 64rem) {
-  .app-cards { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
-  .app-card { flex-direction: row; text-align: left; gap: 1.25rem; }
-  .app-card img { flex-shrink: 0; }
+  .logo-cards { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+  .logo-card { flex-direction: row; text-align: left; gap: 1.25rem; }
+  .logo-card img { flex-shrink: 0; }
 }
 /* phones: the cards become rows, logo on the left */
 @media (max-width: 40rem) {
-  .app-card { flex-direction: row; text-align: left; padding: 0.75rem; }
-  .app-card img { width: 64px; height: 64px; border-radius: 14px; flex-shrink: 0; }
+  .logo-card { flex-direction: row; text-align: left; padding: 0.75rem; }
+  .logo-card img { width: 64px; height: 64px; border-radius: 14px; flex-shrink: 0; }
 }
 
 .home-section { margin-bottom: 1.5rem; }
@@ -521,43 +516,37 @@ body.has-starfield main ::selection { text-shadow: none; }
 .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .chips button[aria-pressed="true"] span { color: var(--on-accent); }
 
-/* ---------------------------------------------------------------- app presentation */
+/* ---------------------------------------------------------------- a project's tabs */
 
-/* laid out like a project's page (.project-hero...), with its logo above
-   the title and its one-line pitch, mono, in its colour */
-.app-logo {
-  width: 128px;
-  height: 128px;
-  border-radius: 24px;
-  margin-bottom: 1.25rem;
-  box-shadow: 0 0 24px 2px var(--accent-subtle);
-}
-.app .project-hero h1 { margin-bottom: 0.5rem; }
-.app-subtitle { font-family: var(--font-mono); color: var(--accent); margin: 0 0 1.25rem; }
-
-/* an app's tabs: its page and its legal documents (_section_nav.html, tabs) */
-.section-nav.tabs ul {
-  gap: 0.5rem;
+/* its page and its legal documents, when it has some (_tabs.html) */
+.tabs { margin-bottom: 2rem; font-family: var(--font-mono); font-size: 0.85rem; }
+.tabs ul {
+  list-style: none;
+  margin: 0;
   padding: 0;
-  flex-wrap: nowrap;              /* one row: on a phone it scrolls sideways */
-  overflow-x: auto;
+  display: flex;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;               /* one row: on a phone it scrolls sideways */
   scrollbar-width: none;
 }
-.section-nav.tabs li { flex: none; }
-.section-nav.tabs a {
+.tabs li { flex: none; }
+.tabs a {
   display: block;
   padding: 0.5rem 1rem;
   margin-bottom: -1px;            /* over the line under the row */
   border: 1px solid transparent;
   border-radius: 8px 8px 0 0;
+  color: var(--text-muted);
+  text-decoration: none;
 }
-.section-nav.tabs a[aria-current] {
+.tabs a[aria-current] {
+  color: var(--accent);
   border-color: var(--border);
   border-bottom-color: var(--bg);  /* the current tab opens onto the page */
   background: var(--bg);
 }
-.section-nav.tabs a[aria-current]::before { content: none; }
-.section-nav.tabs a:hover { background: var(--hover-subtle); }
+.tabs a:hover { color: var(--link-hover); background: var(--hover-subtle); }
 
 /* ---------------------------------------------------------------- legal documents */
 
@@ -585,7 +574,7 @@ body.has-starfield main ::selection { text-shadow: none; }
 /* ---------------------------------------------------------------- project pages */
 
 .project-hero { text-align: center; padding: 1.5rem 0 3rem; margin-bottom: 3rem; border-bottom: 1px solid var(--border); }
-.project-hero > .badge { margin: 0 0 1rem; }
+.project-hero > .badge { display: block; width: fit-content; margin: 0 auto 1rem; }   /* a line of its own, under the logo */
 .project-hero h1 {
   font-family: var(--font-mono);
   font-size: clamp(2.25rem, 9vw, 3.75rem);
@@ -594,6 +583,17 @@ body.has-starfield main ::selection { text-shadow: none; }
   color: var(--text-strong);
   margin: 0 0 1rem;
 }
+/* if it has them: its logo above the title, and its one-line pitch under
+   it, mono, in its colour, above the description */
+.project-logo {
+  width: 128px;
+  height: 128px;
+  border-radius: 24px;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 0 24px 2px var(--accent-subtle);
+}
+.project-hero h1:has(+ .project-pitch) { margin-bottom: 0.5rem; }
+.project-pitch { font-family: var(--font-mono); color: var(--accent); margin: 0 0 1.25rem; }
 .accent { color: var(--accent); }
 .project-subtitle { max-width: 38rem; margin: 0 auto 2rem; font-size: 1.05rem; color: var(--text-muted); }
 

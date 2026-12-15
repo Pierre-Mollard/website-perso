@@ -1,6 +1,6 @@
 /*
-  The category buttons above the projects on the home page
-  (templates/_home_projects.html). Without JavaScript the buttons stay hidden and
+  The category buttons above the projects on the home page, for a family
+  with several categories (templates/home.html). Without JavaScript the buttons stay hidden and
   every project is shown; with it, a button shows only its category.
 
   Each card's <li> carries data-category="terminal"; each button the same,

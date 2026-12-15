@@ -114,6 +114,11 @@ def main() -> int:
     # are checked like the others
     own_host = urlsplit(config["url"]).netloc
 
+    # redirects of no language (content/redirects.toml [as_written]): one page
+    # each, without a copy per language
+    with (ROOT / "content" / "redirects.toml").open("rb") as f:
+        one_page = set(tomllib.load(f).get("as_written", {}))
+
     files = {"/" + p.relative_to(SITE).as_posix() for p in SITE.rglob("*") if p.is_file()}
     pages = sorted(p for p in SITE.rglob("*.html"))
     errors: dict[str, list[str]] = {
@@ -159,8 +164,9 @@ def main() -> int:
             errors["languages"].append(f"{url} says lang={parser.lang!r}, expected {lang!r}")
         path = url.removeprefix(f"/{lang}") if lang != default else url
         # a page (.../index.html) exists in every language; a single file
-        # like 404.html (one for the whole site) doesn't
-        others = languages if url.endswith("/") else []
+        # like 404.html (one for the whole site) doesn't, nor does a
+        # redirect of no language (/en/)
+        others = languages if url.endswith("/") and url not in one_page else []
         for other in others:
             if other == lang:
                 continue

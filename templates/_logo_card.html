@@ -1,0 +1,13 @@
+{#
+  A project's large card on the home page, with its logo (a family with
+  cards = "logo", content/categories.toml). Expects `project` and `data`,
+  like _project_card.html. `card_glow`: the halo, its accent colour if not given.
+#}
+<a class="logo-card" href="{{ url(project.page) }}" style="--glow: {{ data.card_glow | default(data.accent) }}">
+  <img src="{{ project.file_url(data.logo) | webp }}" alt="" width="96" height="96">
+  <span class="logo-card-text">
+    <strong>{{ project.name }}</strong>
+    <span>{{ data.summary }}</span>
+    {% with badge_of = data %}{% include "_badge.html" %}{% endwith %}
+  </span>
+</a>

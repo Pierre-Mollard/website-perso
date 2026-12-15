@@ -1,5 +1,5 @@
 /*
-  The drop-down lists of the main menu (Apps, Projects) are <details>
+  The drop-down lists of the main menu (Apps, Open source) are <details>
   elements: the browser opens and closes them on a click by itself, so the
   menu works without this file. This file only adds comfort:
   - opening one closes the other;

@@ -4,6 +4,8 @@
 #
 #   "old path" = "new path"
 
+# the three first apps: their page is in a folder of the same name (`page`
+# in their project.toml); a new project is at /<project>/ and needs none
 "/check-it/" = "/check-it/check-it/"
 "/francoquiz/" = "/francoquiz/francoquiz/"
 "/neoncuber/" = "/neoncuber/neoncuber/"

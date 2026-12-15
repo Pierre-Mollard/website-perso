@@ -54,9 +54,8 @@ TEMPLATES = ROOT / "templates"
 STATIC = ROOT / "static"
 OUT = ROOT / "site"
 
-# files of content/apps/<app>/ and content/projects/<project>/ that are data,
-# not files to publish (images and others are copied next to the page)
-# not copied to site/: read by the build. An .html in content/ is a fragment
+# files of content/projects/<project>/ that are data, read by the build and
+# not copied to site/ (images and others are, next to the page). An .html in content/ is a fragment
 # included in a page (a "code" section), not a page of its own.
 DATA_SUFFIXES = {".toml", ".md", ".html"}
 
@@ -79,7 +78,7 @@ STATIC_WEBP = {"/images/logo.png": 64, "/images/contact.png": 512}
 # the graphics card): minify_assets takes their comments and indentation
 # out too (the JavaScript minifier leaves strings as they are).
 GLSL_FILES = ["js/city/shaders.js"]
-APP_LOGO_WEBP = 256  # app logos: shown at 24 (menu), 96 (home) and 128 px (app page)
+LOGO_WEBP = 256  # the projects' logos: shown at 24 (menu), 96 (home) and 128 px (their page)
 
 
 class BuildError(Exception):
@@ -106,19 +105,33 @@ class Page:
 
 
 @dataclass
-class Entry:
-    """An app (content/apps/<slug>/) or a project (content/projects/<slug>/)."""
+class Project:
+    """A project, of any kind: an app, a tool... (content/projects/<slug>/).
+
+    Nothing here says which kind it is: what its folder has (a logo, a
+    store address, legal documents...) decides what its page shows."""
 
     slug: str
     folder: Path
     base: str  # URL folder of its pages and files: "/check-it/", "/braille-snake/"
-    data: dict  # its .toml file, translations not yet picked
-    # legal documents (apps only): name ("privacy-policy") -> language -> file
+    data: dict  # its project.toml, translations not yet picked
+    # its legal documents, if any: name ("privacy-policy") -> language -> file
     docs: dict[str, dict[str, Path]] = field(default_factory=dict)
 
     @property
     def name(self) -> str:
         return self.data["name"]
+
+    @property
+    def title(self) -> str:
+        """Its name as its page writes it: title = ["led", "stripfx"], in two
+        colours, is "ledstripfx"."""
+        return "".join(self.data["title"])
+
+    @property
+    def page(self) -> str:
+        """URL of its presentation page: its folder, unless `page` says else."""
+        return self.data.get("page", self.base)
 
     def file_url(self, name: str) -> str:
         """URL of a file of the folder (an image...), the same in every language."""
@@ -221,67 +234,105 @@ def require(data: dict, keys: list[str], where: str) -> None:
             raise BuildError(f"{where}: missing '{key}'")
 
 
-def load_apps(languages: list[str], doc_names: list[str]) -> list[Entry]:
-    """content/apps/<slug>/: app.toml, <document>.<lang>.md files, images."""
-    apps = []
-    for folder in sorted((CONTENT / "apps").glob("*/")):
-        rel = folder.relative_to(ROOT)
-        data = load_toml(folder / "app.toml")
-        require(data, ["name", "order", "logo", "category", "store_url", "subtitle", "description", "summary", "accent", "tags"], f"{rel}/app.toml")
-        docs: dict[str, dict[str, Path]] = {}
-        for md in sorted(folder.glob("*.md")):
-            # "privacy-policy.fr.md" -> ("privacy-policy", "fr")
-            doc, _, lang = md.stem.rpartition(".")
-            if lang not in languages or doc not in doc_names:
-                raise BuildError(
-                    f"{rel}/{md.name}: expected <document>.<lang>.md with a"
-                    f" document of {doc_names} and a language of {languages}"
-                )
-            docs.setdefault(doc, {})[lang] = md
-        for doc, files in docs.items():
-            missing = [lang for lang in languages if lang not in files]
-            if missing:
-                raise BuildError(f"{rel}: {doc} has no version in {missing}")
-        # documents in the order of [docs] in strings.toml (privacy, terms, delete)
-        docs = {doc: docs[doc] for doc in doc_names if doc in docs}
-        apps.append(Entry(folder.name, folder, f"/{folder.name}/", data, docs))
-    return sorted(apps, key=lambda app: app.data["order"])
+def load_docs(folder: Path, languages: list[str], doc_names: list[str]) -> dict[str, dict[str, Path]]:
+    """A project's legal documents, its <document>.<lang>.md files, as
+    { document: { language: file } }; empty for most projects."""
+    rel = folder.relative_to(ROOT)
+    docs: dict[str, dict[str, Path]] = {}
+    for md in sorted(folder.glob("*.md")):
+        # "privacy-policy.fr.md" -> ("privacy-policy", "fr")
+        doc, _, lang = md.stem.rpartition(".")
+        if lang not in languages or doc not in doc_names:
+            raise BuildError(
+                f"{rel}/{md.name}: expected <document>.<lang>.md with a"
+                f" document of {doc_names} and a language of {languages}"
+            )
+        docs.setdefault(doc, {})[lang] = md
+    for doc, files in docs.items():
+        missing = [lang for lang in languages if lang not in files]
+        if missing:
+            raise BuildError(f"{rel}: {doc} has no version in {missing}")
+    # in the order of [docs] in strings.toml (privacy, terms, delete)
+    return {doc: docs[doc] for doc in doc_names if doc in docs}
 
 
 # what a project's `status` may be; only "wip" is shown (a badge)
 STATUSES = ("stable", "wip")
 
 
-def load_categories() -> dict[str, dict]:
-    """content/categories.toml: the project categories, in menu order."""
-    categories = load_toml(CONTENT / "categories.toml")
+# how the home page may draw a family's projects
+CARDS = ("logo", "text")
+
+
+def load_categories() -> tuple[dict[str, dict], dict[str, dict]]:
+    """content/categories.toml: the families (a drop-down list of the menu and
+    a block of the home page each) and the categories, both in menu order."""
+    where = "content/categories.toml"
+    data = load_toml(CONTENT / "categories.toml")
+    require(data, ["families", "categories"], where)
+    families, categories = data["families"], data["categories"]
+    for key, family in families.items():
+        require(family, ["menu", "title", "cards"], f"{where} [families.{key}]")
+        if family["cards"] not in CARDS:
+            raise BuildError(f"{where} [families.{key}]: cards {family['cards']!r} is not one of {list(CARDS)}")
     for key, category in categories.items():
-        require(category, ["name"], f"content/categories.toml [{key}]")
-    return categories
+        require(category, ["family", "name"], f"{where} [categories.{key}]")
+        if category["family"] not in families:
+            raise BuildError(f"{where} [categories.{key}]: family {category['family']!r} is not one of {list(families)}")
+    return families, categories
 
 
-def load_projects(categories: dict, drafts: bool) -> list[Entry]:
-    """content/projects/<slug>/: project.toml and its images.
+def load_projects(families: dict, categories: dict, languages: list[str], doc_names: list[str], drafts: bool) -> list[Project]:
+    """content/projects/<slug>/: project.toml, its images, and its legal
+    documents if it has some.
 
-    A project's pages are at /<slug>/, next to the apps: the category is in
-    the data, not in the URL, so moving a project to another category never
-    breaks a link. Sorted by category (the order of categories.toml), then
-    by `order` within it.
+    A project's pages are at /<slug>/: its category is in the data, not in
+    the URL, so moving a project to another category never breaks a link.
+    Sorted like the menu: by family, by category, then by `order`.
     """
     projects = []
     for folder in sorted((CONTENT / "projects").glob("*/")):
         rel = folder.relative_to(ROOT)
         data = load_toml(folder / "project.toml")
-        require(data, ["name", "title", "category", "order", "language", "github", "accent", "subtitle"], f"{rel}/project.toml")
+        where = f"{rel}/project.toml"
+        require(data, ["name", "category", "order", "accent", "subtitle", "tags"], where)
         if data["category"] not in categories:
-            raise BuildError(f"{rel}/project.toml: category {data['category']!r} is not one of {list(categories)} (content/categories.toml)")
+            raise BuildError(f"{where}: category {data['category']!r} is not one of {list(categories)} (content/categories.toml)")
+        # what the rest of its data calls for
+        if families[categories[data["category"]]["family"]]["cards"] == "logo":
+            require(data, ["logo", "summary"], f"{where} (its family's cards show them)")
+        if "store_url" in data:
+            require(data, ["store_category"], f"{where} (it has a store_url)")
+        if "github" in data:
+            require(data, ["language"], f"{where} (it has a github)")
         if data.setdefault("status", "stable") not in STATUSES:
-            raise BuildError(f"{rel}/project.toml: status {data['status']!r} is not one of {list(STATUSES)}")
+            raise BuildError(f"{where}: status {data['status']!r} is not one of {list(STATUSES)}")
+        data.setdefault("title", [data["name"]])
+        data.setdefault("sections", [])
+        project = Project(folder.name, folder, f"/{folder.name}/", data, load_docs(folder, languages, doc_names))
+        if not project.page.startswith(project.base):
+            raise BuildError(f"{where}: page {project.page!r} must start with {project.base!r}")
         if data.setdefault("draft", False) and not drafts:
             continue  # not online yet: only in the preview
-        projects.append(Entry(folder.name, folder, f"/{folder.name}/", data))
-    order = list(categories)
+        projects.append(project)
+    order = [key for family in families for key, c in categories.items() if c["family"] == family]
     return sorted(projects, key=lambda p: (order.index(p.data["category"]), p.data["order"]))
+
+
+def by_family(projects: list[Project], families: dict, categories: dict) -> list[tuple[str, dict, list]]:
+    """The projects as the menu and the home page group them:
+    [(family key, family, [(category key, category, [project, ...]), ...]), ...],
+    without the empty categories and families."""
+    out = []
+    for key, family in families.items():
+        groups = []
+        for name, category in categories.items():
+            members = [p for p in projects if p.data["category"] == name]
+            if category["family"] == key and members:
+                groups.append((name, category, members))
+        if groups:
+            out.append((key, family, groups))
+    return out
 
 
 def has_placeholder(value):
@@ -293,13 +344,12 @@ def has_placeholder(value):
     return False
 
 
-def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | None:
+def load_cv(projects: list[Project], drafts: bool) -> dict | None:
     """content/cv.toml, or None while it is a draft and drafts aren't built.
 
     Two of its lists are made ready for the page: `jobs`, every role one
     after the other (cv_jobs), and `projects`, each with what its own
-    folder of content/projects/ or content/apps/ says (cv_projects): a
-    project's name, page and tags are written once, in its folder; the CV
+    folder of content/projects/ says (cv_projects): a project's name, page and tags are written once, in its folder; the CV
     only adds its own words for it."""
     data = load_toml(CONTENT / "cv.toml")
     if data.get("draft", False) and not drafts:
@@ -311,7 +361,7 @@ def load_cv(apps: list[Entry], projects: list[Entry], drafts: bool) -> dict | No
     data["jobs"] = cv_jobs(data["experience"])
     data["stations"] = cv_stations(data["jobs"])
     data["most_used"] = cv_most_used(data["jobs"], data.get("most_used", []), datetime.date.today())
-    data["projects"] = cv_projects(data["projects"], {e.slug: e for e in apps + projects})
+    data["projects"] = cv_projects(data["projects"], {p.slug: p for p in projects})
     return data
 
 
@@ -408,8 +458,8 @@ def cv_most_used(jobs: list[dict], picked: list, today: datetime.date) -> list[d
     return [{"item": item, "years": max(1, round(years)), "share": years / longest} for item, years in rows]
 
 
-def film_frames(app: Entry, per_frame: int, where: str):
-    """The pictures an app's projector shows (night CV): its screenshots,
+def film_frames(project: Project, per_frame: int, where: str):
+    """The pictures a projector shows of an app (night CV): its screenshots,
     each picture "a|b|c", the URLs of those side by side in it. From the
     gallery of its page: its upright (phone) screenshots `per_frame` at a
     time (a last one with fewer is left out, unless it would be the only
@@ -419,23 +469,23 @@ def film_frames(app: Entry, per_frame: int, where: str):
     def frames(images: list[dict]) -> list[str]:
         tall, wide = [], []
         for image in images:
-            m = app.media(image)
+            m = project.media(image)
             (wide if m["width"] > m["height"] else tall).append(m["src"])
         groups = [tall[k:k + per_frame] for k in range(0, len(tall), per_frame)]
         if len(groups) > 1 and len(groups[-1]) < per_frame:
             groups.pop()
         return ["|".join(g) for g in groups] + wide
 
-    found = [s for s in app.data.get("sections", []) if s.get("kind") == "gallery"]
+    found = [s for s in project.data.get("sections", []) if s.get("kind") == "gallery"]
     if not found:
-        raise BuildError(f"{where}: {app.slug}'s page has no gallery of screenshots")
+        raise BuildError(f"{where}: {project.slug}'s page has no gallery of screenshots")
     images = found[0]["images"]
     if isinstance(images, dict):
         return {lang: frames(list_) for lang, list_ in images.items()}
     return frames(images)
 
 
-def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
+def cv_projects(entries: list[dict], folders: dict[str, Project]) -> list[dict]:
     """cv.toml's projects, each with what its folder says, all the template
     needs: id (its panel is #cv-p-<id>), name, path (its page), tint (its
     colour), stack (the chips of its panel), features (its page's list of
@@ -445,18 +495,11 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
         where = f"content/cv.toml projects[{i}]"
         require(entry, ["slug", "tags", "text"], where)
         if entry["slug"] not in folders:
-            raise BuildError(f"{where}: {entry['slug']!r} is not a folder of content/projects/ or content/apps/ (or it is a draft)")
+            raise BuildError(f"{where}: {entry['slug']!r} is not a folder of content/projects/ (or it is a draft)")
         e = folders[entry["slug"]]
-        # its name as its page writes it (a project's title: ["maxi",
-        # "com"] is "maxicom"), its page (an app's is /<slug>/<slug>/, a
-        # project's /<slug>/), its colour (an app's page colour: its card's
-        # may be too dark on the night)
-        if "store_url" in e.data:
-            name, path = e.name, f"{e.base}{e.slug}/"
-        else:
-            name, path = "".join(e.data["title"]), e.base
+        # its colour: its page's (its card's may be too dark on the night)
         features = [s for s in e.data.get("sections", []) if s.get("kind") == "features"]
-        out.append({**entry, "name": name, "path": path, "tint": e.data["accent"], "id": entry["slug"],
+        out.append({**entry, "name": e.title, "path": e.page, "tint": e.data["accent"], "id": entry["slug"],
                     "stack": entry.get("stack", e.data.get("tags", [])),
                     "features": features[0]["items"] if features else []})
     # its film (the projector across its panel, night): URLs of the site,
@@ -470,8 +513,6 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
         where = f"content/cv.toml projects[{i}].film"
         e = folders[p["slug"]]
         if "screenshots" in film:
-            if "store_url" not in e.data:
-                raise BuildError(f"{where}: screenshots is for an app (its page's gallery)")
             frames = film_frames(e, film["screenshots"], where)
             if isinstance(frames, dict):
                 p["film"] = {"still": {k: v[0] for k, v in frames.items()}, "frames": {k: v[1:] for k, v in frames.items()}}
@@ -487,7 +528,7 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
             if name.startswith("/"):
                 urls[key], source = name, STATIC / name.lstrip("/")
             else:
-                urls[key], source = p["path"] + name, e.folder / name
+                urls[key], source = e.base + name, e.folder / name
             if not source.is_file():
                 raise BuildError(f"{where}: {source} does not exist")
         p["film"] = urls
@@ -497,15 +538,15 @@ def cv_projects(entries: list[dict], folders: dict[str, Entry]) -> list[dict]:
     return out
 
 
-def check_slugs(apps: list[Entry], projects: list[Entry], languages: list[str]) -> None:
-    """Apps, projects, /contact/, /cv/, /fr/ and the folders of static/ all
-    share the root of the site: two of them with the same name would
-    overwrite each other."""
+def check_slugs(projects: list[Project], languages: list[str]) -> None:
+    """Projects, /contact/, /cv/, /fr/ and the folders of static/ all share
+    the root of the site: two of them with the same name would overwrite
+    each other."""
     taken = {name: "a language" for name in languages}
     taken["contact"] = "the contact page"
     taken["cv"] = "the CV page"
     taken.update({f.name: f"static/{f.name}" for f in STATIC.iterdir()})
-    for entry in apps + projects:
+    for entry in projects:
         if entry.slug in taken:
             raise BuildError(f"{entry.folder.relative_to(ROOT)}: the name {entry.slug!r} is already used by {taken[entry.slug]}")
         taken[entry.slug] = str(entry.folder.relative_to(ROOT))
@@ -544,7 +585,42 @@ ONGOING = re.compile(r"\b(?:19|20)\d\d\s*[–-]\s*[^\W\d]")
 # ---------------------------------------------------------------- pages
 
 
-def make_pages(site, languages, strings, apps, projects, categories, redirects, cv) -> list[Page]:
+def project_structured(data: dict, url: str, image: str, author: dict) -> dict:
+    """What a project is, for search engines (schema.org): an app if it is in
+    a store, else source code if it is on GitHub, else just a work. `data`:
+    its project.toml in the page's language; `url`, `image`: full addresses."""
+    tags = ", ".join(dict.fromkeys(data["tags"] + data.get("keywords", [])))
+    about = {"name": data["name"], "description": data.get("description", data["subtitle"]), "url": url, "author": author}
+    if image:
+        about["image"] = image
+    if "store_url" in data:
+        about |= {
+            "@type": "MobileApplication",
+            "operatingSystem": "Android",
+            "applicationCategory": data["store_category"],
+            "downloadUrl": data["store_url"],
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+        }
+    elif "github" in data:
+        about |= {"@type": "SoftwareSourceCode", "codeRepository": data["github"], "programmingLanguage": data["language"], "keywords": tags}
+    else:
+        about |= {"@type": "CreativeWork", "keywords": tags}
+    # a "faq" section is also given to search engines as questions and
+    # answers (schema.org FAQPage), next to the project
+    faq = [item for s in data.get("sections", []) if s["kind"] == "faq" for item in s["items"]]
+    if not faq:
+        return {"@context": "https://schema.org", **about}
+    return {"@context": "https://schema.org", "@graph": [
+        about,
+        {"@type": "FAQPage", "url": url, "mainEntity": [
+            {"@type": "Question", "name": item["q"],
+             "acceptedAnswer": {"@type": "Answer", "text": str(markdown_inline(item["a"]))}}
+            for item in faq
+        ]},
+    ]}
+
+
+def make_pages(site, languages, strings, projects, redirects, cv) -> list[Page]:
     default = languages[0]
 
     def address(path: str, lang: str) -> str:
@@ -563,7 +639,7 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects, 
         require(home, ["description", "job_title", "city"], "content/home.toml")
         require(contact, ["meta_description"], "content/contact.toml")
 
-        # who the site is about, for search engines; the apps and projects
+        # who the site is about, for search engines; the projects
         # point to it as their author
         person = {
             "@type": "Person",
@@ -600,86 +676,37 @@ def make_pages(site, languages, strings, apps, projects, categories, redirects, 
                      structured={"@context": "https://schema.org", "@type": "ProfilePage",
                                  "url": address("/cv/", lang), "mainEntity": person})
             )
-        for app in apps:
-            data = loc(app.data, f"content/apps/{app.slug}/app.toml")
-            path = f"{app.base}{app.slug}/"
-            logo = app.file_url(data["logo"])
-            # show_label: whether the menu starts with its name (not for an app:
-            # its name is the page's title already)
-            section_nav = {"label": app.name, "show_label": False, "tabs": True,
-                           "accent": app.data["accent"], "children": app_menu(app)}
+        for project in projects:
+            data = loc(project.data, f"content/projects/{project.slug}/project.toml")
+            tabs = project_tabs(project)
+            logo = project.file_url(data["logo"]) if "logo" in data else ""
+            # for search engines, all optional: seo_title (the browser tab and
+            # Google's blue link, the name otherwise), seo_description (the
+            # text under it; the subtitle otherwise, with the summary if any)
+            description = data["subtitle"]
+            if "summary" in data:
+                description = f"{description}. {data['summary']}"
             pages.append(
-                Page(path, lang, "app.html", app.name, {"app": app, "data": data, "section_nav": section_nav},
-                     description=f"{data['subtitle']}. {data['summary']}",
+                Page(project.page, lang, "project.html", data.get("seo_title", project.name),
+                     # (the stars: not behind tabs, whose other pages are long texts)
+                     {"project": project, "data": data, "tabs": tabs, "starfield": not tabs},
+                     description=data.get("seo_description", description),
                      image=logo,
-                     structured={
-                         "@context": "https://schema.org",
-                         "@type": "MobileApplication",
-                         "name": app.name,
-                         "description": data["description"],
-                         "url": address(path, lang),
-                         "image": site["url"] + logo,
-                         "operatingSystem": "Android",
-                         "applicationCategory": data["category"],
-                         "downloadUrl": data["store_url"],
-                         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
-                         "author": author,
-                     })
+                     structured=project_structured(data, address(project.page, lang), site["url"] + logo if logo else "", author))
             )
-            for doc, files in app.docs.items():
+            for doc, files in project.docs.items():
                 html = render_markdown(files[lang].read_text(encoding="utf-8"))
                 pages.append(
                     Page(
-                        f"{app.base}{doc}/",
+                        f"{project.base}{doc}/",
                         lang,
                         "doc.html",
-                        f"{t['docs'][doc]} · {app.name}",
-                        {"app": app, "doc": doc, "html": html, "section_nav": section_nav},
-                        description=t["doc_description"].format(doc=t["docs"][doc], app=app.name),
+                        f"{t['docs'][doc]} · {project.name}",
+                        {"project": project, "doc": doc, "html": html, "tabs": tabs},
+                        description=t["doc_description"].format(doc=t["docs"][doc], app=project.name),
                         image=logo,
                     )
                 )
-        for project in projects:
-            data = loc(project.data, f"content/projects/{project.slug}/project.toml")
-            # the menu above the page: the other projects of its category
-            category = project.data["category"]
-            section_nav = {
-                "label": loc(categories[category]["name"], f"content/categories.toml [{category}]"),
-                "show_label": True,
-                "children": [{"label": p.name, "path": p.base} for p in projects if p.data["category"] == category],
-            }
-            # for search engines, all optional: seo_title (the browser tab and
-            # Google's blue link, the name otherwise), seo_description (the
-            # text under it, the subtitle otherwise), keywords (with the tags)
-            structured = {
-                "@context": "https://schema.org",
-                "@type": "SoftwareSourceCode",
-                "name": project.name,
-                "description": data["subtitle"],
-                "url": address(project.base, lang),
-                "codeRepository": data["github"],
-                "programmingLanguage": data["language"],
-                "keywords": ", ".join(dict.fromkeys(data.get("tags", []) + data.get("keywords", []))),
-                "author": author,
-            }
-            # a "faq" section is also given to search engines as questions
-            # and answers (schema.org FAQPage), next to the project
-            faq = [item for s in data.get("sections", []) if s["kind"] == "faq" for item in s["items"]]
-            if faq:
-                structured = {"@context": "https://schema.org", "@graph": [
-                    {k: v for k, v in structured.items() if k != "@context"},
-                    {"@type": "FAQPage", "url": address(project.base, lang), "mainEntity": [
-                        {"@type": "Question", "name": item["q"],
-                         "acceptedAnswer": {"@type": "Answer", "text": str(markdown_inline(item["a"]))}}
-                        for item in faq
-                    ]},
-                ]}
-            pages.append(
-                Page(project.base, lang, "project.html", data.get("seo_title", project.name),
-                     {"project": project, "data": data, "starfield": True, "section_nav": section_nav},
-                     description=data.get("seo_description", data["subtitle"]),
-                     structured=structured)
-            )
         for old, new in redirects.items():
             if old == "as_written":
                 continue
@@ -718,61 +745,53 @@ def make_sitemap(site, languages, pages: list[Page]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def app_menu(app: Entry) -> list[dict]:
-    """An app's own menu, above its pages: presentation and legal documents.
+def project_tabs(project: Project) -> list[dict] | None:
+    """The tabs above a project's pages: its presentation and its legal
+    documents. None without documents: one page needs no tabs.
     Labels are string keys ("docs.privacy-policy"), translated by the template."""
-    children = [{"key": "nav.presentation", "path": f"{app.base}{app.slug}/"}]
-    children += [{"key": f"docs.{doc}", "path": f"{app.base}{doc}/"} for doc in app.docs]
-    return children
+    if not project.docs:
+        return None
+    tabs = [{"key": "nav.presentation", "path": project.page}]
+    return tabs + [{"key": f"docs.{doc}", "path": f"{project.base}{doc}/"} for doc in project.docs]
 
 
-def make_nav(apps: list[Entry], projects: list[Entry], categories: dict, cv: dict | None) -> list[dict]:
-    """The main menu: two drop-down lists, "Apps" and "Projects", then a
-    plain link to the CV (an entry with a `path` and no `groups`), left out
-    while the CV is a draft and drafts aren't built.
+def make_nav(projects: list[Project], families: dict, categories: dict, cv: dict | None, strings: dict) -> list[dict]:
+    """The main menu: a drop-down list per family of projects ("Apps",
+    "Open source"), then a plain link to the CV (an entry with a `path` and no
+    `groups`), left out while the CV is a draft and drafts aren't built.
 
-    Each has groups (the apps: one group without a title; the projects: one
-    group per category, in the order of categories.toml, empty ones left
-    out) of entries. An entry: `label` (a name, the same in every language),
+    Each list has groups, one per category, with its name as a title if there
+    are several, of entries: `label` (a name, the same in every language),
     `path` (its page), `section` (the URL folder that marks the list as the
-    one the visitor is in), and for a project its `status`.
-    Titles are string keys or { en, fr } tables, translated by the template,
-    so the menu is written once for every language.
+    one the visitor is in), `logo` (or None), `status` and `draft` (its badge).
+    Labels and titles are { en, fr } tables, translated by the template, so
+    the menu is written once for every language.
     """
     nav = []
-    if apps:
-        items = [{"label": a.name, "path": f"{a.base}{a.slug}/", "section": a.base, "logo": a.file_url(a.data["logo"])} for a in apps]
-        nav.append({"key": "nav.apps", "groups": [{"title": None, "items": items}]})
-    groups = []
-    for key, category in categories.items():
-        items = [
-            {"label": p.name, "path": p.base, "section": p.base, "status": p.data["status"], "draft": p.data["draft"]}
-            for p in projects
-            if p.data["category"] == key
-        ]
-        if items:
-            groups.append({"title": category["name"], "items": items})
-    if groups:
-        nav.append({"key": "nav.projects", "groups": groups})
+    for _, family, groups in by_family(projects, families, categories):
+        nav.append({"label": family["menu"], "groups": [
+            {"title": category["name"] if len(groups) > 1 else None, "items": [
+                {"label": p.name, "path": p.page, "section": p.base, "status": p.data["status"], "draft": p.data["draft"],
+                 "logo": p.file_url(p.data["logo"]) if "logo" in p.data else None}
+                for p in members
+            ]}
+            for _, category, members in groups
+        ]})
     if cv:
-        nav.append({"key": "nav.cv", "path": "/cv/"})
+        nav.append({"label": {lang: t["nav"]["cv"] for lang, t in strings.items()}, "path": "/cv/"})
     return nav
 
 
-def find_latest(site: dict, apps: list[Entry], projects: list[Entry]) -> dict | None:
-    """site.toml's `latest`: the project or app shown on the right of the
-    header ("New: maxicom"), with its page and its own colour (the one of
-    its card: a project's accent, an app's colour)."""
+def find_latest(site: dict, projects: list[Project]) -> dict | None:
+    """site.toml's `latest`: the project shown on the right of the header
+    ("New: maxicom"), with its page and its own colour."""
     slug = site.get("latest")
     if not slug:
         return None
     for p in projects:
         if p.slug == slug:
-            return {"label": p.name, "path": p.base, "color": p.data["accent"]}
-    for a in apps:
-        if a.slug == slug:
-            return {"label": a.name, "path": f"{a.base}{a.slug}/", "color": a.data["color"]}
-    raise BuildError(f"content/site.toml: latest = {slug!r} is not a project or an app (or it is a draft)")
+            return {"label": p.name, "path": p.page, "color": p.data["accent"]}
+    raise BuildError(f"content/site.toml: latest = {slug!r} is not a project (or it is a draft)")
 
 
 def check_paths(pages: list[Page]) -> None:
@@ -785,13 +804,13 @@ def check_paths(pages: list[Page]) -> None:
         seen.add((page.lang, page.path))
 
 
-def copy_files(entries: list[Entry], out: Path) -> None:
-    """The images (and any other non-data file) of each app and project, next
-    to its pages: content/apps/check-it/logo.png -> site/check-it/logo.png."""
-    for entry in entries:
-        for f in entry.folder.iterdir():
+def copy_files(projects: list[Project], out: Path) -> None:
+    """The images (and any other non-data file) of each project, next to
+    its pages: content/projects/check-it/logo.png -> site/check-it/logo.png."""
+    for project in projects:
+        for f in project.folder.iterdir():
             if f.is_file() and f.suffix not in DATA_SUFFIXES:
-                target = out / entry.base.strip("/") / f.name
+                target = out / project.base.strip("/") / f.name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, target)
 
@@ -859,14 +878,13 @@ def main() -> int:
         languages = site["languages"]
         default = languages[0]
         strings = load_strings(languages)
-        apps = load_apps(languages, list(strings[default]["docs"]))
-        categories = load_categories()
-        projects = load_projects(categories, args.drafts)
-        check_slugs(apps, projects, languages)
-        latest = find_latest(site, apps, projects)
-        cv = load_cv(apps, projects, args.drafts)
+        families, categories = load_categories()
+        projects = load_projects(families, categories, languages, list(strings[default]["docs"]), args.drafts)
+        check_slugs(projects, languages)
+        latest = find_latest(site, projects)
+        cv = load_cv(projects, args.drafts)
         redirects = load_toml(CONTENT / "redirects.toml")
-        pages = make_pages(site, languages, strings, apps, projects, categories, redirects, cv)
+        pages = make_pages(site, languages, strings, projects, redirects, cv)
         check_paths(pages)
     except BuildError as e:
         print(f"build failed: {e}", file=sys.stderr)
@@ -886,7 +904,7 @@ def main() -> int:
     webp_made: set[str] = set()  # the URLs of the WebP copies (make_webp)
 
     def webp(url: str) -> str:
-        """The URL of the small WebP copy of a PNG (STATIC_WEBP, app logos)."""
+        """The URL of the small WebP copy of a PNG (STATIC_WEBP, the projects' logos)."""
         small = url.rsplit(".", 1)[0] + ".webp"
         if small not in webp_made:
             raise BuildError(f"{url}: no WebP copy is made of it (STATIC_WEBP in build.py)")
@@ -897,13 +915,12 @@ def main() -> int:
         site=site,
         languages=languages,
         default_lang=default,
-        nav=make_nav(apps, projects, categories, cv),
+        nav=make_nav(projects, families, categories, cv, strings),
         latest=latest,  # the "New: ..." link of the header, or None
-        apps=apps,
         projects=projects,
         year=datetime.date.today().year,
         starfield=False,  # the animated background, on the pages that ask for it
-        section_nav=None,  # the menu above an app's or a project's pages
+        tabs=None,  # the tabs above a project's pages, if it has legal documents
         wide=False,  # a wider page (the home page)
     )
 
@@ -914,16 +931,17 @@ def main() -> int:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(STATIC, out)
-    copy_files(apps + projects, out)
+    copy_files(projects, out)
     join_css(out)
     minify_assets(out)
     for url, width in STATIC_WEBP.items():
         small = url.rsplit(".", 1)[0] + ".webp"
         make_webp(STATIC / url.lstrip("/"), out / small.lstrip("/"), width, small, webp_made)
-    for app in apps:
-        logo = app.data["logo"]
-        small = logo.rsplit(".", 1)[0] + ".webp"
-        make_webp(app.folder / logo, out / app.slug / small, APP_LOGO_WEBP, app.base + small, webp_made)
+    for project in projects:
+        if "logo" in project.data:
+            logo = project.data["logo"]
+            small = logo.rsplit(".", 1)[0] + ".webp"
+            make_webp(project.folder / logo, out / project.slug / small, LOGO_WEBP, project.base + small, webp_made)
 
     def render(template: str, page: Page, **context) -> str:
         t = strings[page.lang]
@@ -939,20 +957,19 @@ def main() -> int:
             """A site path in a language: url("/contact/") -> "/fr/contact/"."""
             return prefix(lang) + path
 
-        def localized_apps():
-            """The apps with their texts in the page's language (home cards)."""
-            return [(app, localize(app.data, page.lang, languages, app.slug)) for app in apps]
+        def home_families():
+            """The families with their projects (by_family), texts in the
+            page's language, for the home page's blocks of cards."""
+            def loc(value, where):
+                return localize(value, page.lang, languages, where)
 
-        def project_groups():
-            """The projects by category, texts in the page's language (home):
-            [(category key, category name, [(project, data), ...]), ...],
-            empty categories left out."""
-            groups = []
-            for key, category in categories.items():
-                members = [(p, localize(p.data, page.lang, languages, p.slug)) for p in projects if p.data["category"] == key]
-                if members:
-                    groups.append((key, localize(category["name"], page.lang, languages, key), members))
-            return groups
+            return [
+                {"key": key, "title": loc(family["title"], key), "cards": family["cards"], "groups": [
+                    {"key": name, "name": loc(category["name"], name), "members": [(p, loc(p.data, p.slug)) for p in members]}
+                    for name, category, members in groups
+                ]}
+                for key, family, groups in by_family(projects, families, categories)
+            ]
 
         def text(value):
             """A { en, fr } table in the page's language; a plain text as is."""
@@ -960,7 +977,7 @@ def main() -> int:
 
         return env.get_template(template).render(
             page=page, lang=page.lang, t=t, tr=tr, url=url, text=text,
-            localized_apps=localized_apps, project_groups=project_groups, **context
+            home_families=home_families, **context
         )
 
     try:

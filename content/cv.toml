@@ -229,7 +229,7 @@ roof_sign = "JUNIOR ESIEE"
 stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", { en = "Client relations", fr = "Relation client" }]
 
 # Side projects, in this order. Each names a folder of content/projects/
-# or content/apps/ (`slug`), whose page gives its name, its colour, its
+# (`slug`), whose page gives its name, its colour, its
 # tags (the chips of its panel, night) and its features; here, the CV's
 # own words for it: `tags` (in brackets after its name) and `text`;
 # `stack` for the chips instead of its page's tags. In the night look
@@ -239,8 +239,8 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # as their caption. `film`: what a projector across the street shows of
 # it, like a drive-in cinema: `still` (an image) and, if any, `video` (an
 # .mp4 looping, the still until it plays), files of its folder (or,
-# starting with "/", of the site). An app: `screenshots = n` instead, its
-# screenshots (its page's gallery) in turns, n side by side.
+# starting with "/", of the site). An app: `screenshots = n` instead, the
+# screenshots of its page's gallery in turns, n side by side.
 [[projects]]
 slug = "maxicom"
 screen = "/dev/ttyUSB0"   # the serial console

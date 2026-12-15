@@ -1,10 +1,11 @@
 {#
-  The [[sections]] of a project's or an app's page, each drawn by its kind:
-  media, gallery, features, terminal, code, faq, stack. Included by
-  project.html and app.html, with `entry` (the project or the app: its
-  files), `data` (its .toml, in the page's language) and `ns`, a
-  namespace(video=false): ns.video is set when a video is on the page (the
-  including page then loads video.js).
+  The [[sections]] of a project's page, each drawn by its kind: media,
+  gallery, features, terminal, code, faq, stack. Included by project.html,
+  with `project` (its files), `data` (its .toml, in the page's language)
+  and `ns`, a namespace(video=false): ns.video is set when a video is on
+  the page (the including page then loads video.js).
+  A media file is an image, or an .mp4 video with a `poster` (its first
+  frame as an image; scripts/make_video.py makes both).
 
   gallery: screenshots of a phone app side by side, all the same height, in
   a row that scrolls sideways (a wide screenshot just takes more room).
@@ -16,7 +17,7 @@
 
     {% if section.kind == 'media' %}
     {% for image in section.images %}
-    {% set m = entry.media(image) %}
+    {% set m = project.media(image) %}
     <figure class="frame">
       {% if m.poster %}
       {# a video: nothing is loaded but the poster until it is on screen,
@@ -38,7 +39,7 @@
        too; its images load when they come near the screen #}
     <ul class="gallery" tabindex="0" aria-label="{{ section.title }}">
       {% for image in section.images %}
-      {% set m = entry.media(image) %}
+      {% set m = project.media(image) %}
       <li><img src="{{ m.src }}" alt="{{ image.alt }}" width="{{ m.width }}" height="{{ m.height }}" {% if first_section and loop.index <= 3 %}fetchpriority="high"{% else %}loading="lazy"{% endif %}></li>
       {% endfor %}
     </ul>
@@ -68,7 +69,7 @@
     {% if section.text is defined %}<p class="section-text">{{ section.text | md }}</p>{% endif %}
     <div class="terminal code">
       <div class="terminal-bar"><span></span><span></span><span></span><em>{{ section.window }}</em></div>
-      <pre><code>{{ entry.fragment(section.file) }}</code></pre>
+      <pre><code>{{ project.fragment(section.file) }}</code></pre>
     </div>
 
     {% elif section.kind == 'faq' %}
