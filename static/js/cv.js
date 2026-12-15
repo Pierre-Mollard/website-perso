@@ -66,6 +66,7 @@ const camera = document.querySelector('.cv-camera');
 const panels = [...document.querySelectorAll('.cv-section')];
 let canvas = document.querySelector('.cv-gl');   // (a new one after a release: release())
 const controls = document.querySelector('.cv-controls');
+const spacer = document.querySelector('.cv-scroll');
 const toggle = document.querySelector('.cv-toggle');
 const where = document.querySelector('.cv-where');
 const restart = document.querySelector('.cv-restart');
@@ -126,7 +127,7 @@ const LOOKS = {
   free: { yaw: 0.32, pitch: 0.16, slide: 140, box: 0.82, band: 0.15 },
 };
 let free = false;                      // free view: wide look, the camera stops anywhere
-const lookNow = () => (free ? LOOKS.free : LOOKS.guided);
+let freeMix = 0;                       // ease into that wider view, even with the mouse still
 const SPEED = 9000;                    // a panel's flight from the page: units a second, along the way...
 const FLIGHT_MIN = 1.3, FLIGHT_MAX = 4;  // ...but never shorter nor longer than that (s)
 const TRAIL = 0.55;                    // s, how long the light trails of a flying panel last
@@ -182,7 +183,7 @@ function prepare() {
       neon: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssColor(`--cv-neon-${i}`)),
     };
     // the code that draws the city, fetched at once (its imports with it)
-    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas', 'films']) preload(`./city/${module}.js`);
+    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas', 'films', 'visibility']) preload(`./city/${module}.js`);
     // (made once: after a release, the night again only needs a renderer)
     let made = cityData;
     if (!made) {
@@ -202,8 +203,9 @@ function prepare() {
       cityData = await made;
       await r.load(cityData);
       await new Promise(requestAnimationFrame);
+      r.resize();   // the window may have turned while the shaders compiled
       const start = route.roads[0].at(0);
-      r.warm(pose(start.x, 3000, start.z, start.yaw, -LOOK_DOWN), FOV);
+      await r.warm(pose(start.x, 3000, start.z, start.yaw, -LOOK_DOWN), FOV);
       // the quality this computer can draw smoothly (renderer.js pickLevel);
       // even the lowest far too slow (no graphics card: drawn by the
       // processor), the plain CV only (?night: the night anyway, to try)
@@ -295,23 +297,26 @@ let view = null;
 let activeKey = 'main';   // the camera's path now (view.active): 'main', or a detour's
 
 function layout() {
+  // Measure in one pass. In the street, sheets have a known border-box
+  // size; there's no need to unfold and lay out every job to find it.
+  const street = root.classList.contains('cv-3d');
+  if (street && !phone) root.classList.add('cv-measure');
   // the window (what .cv fills once it is the street: not the paper's size
   // before, or the camera would be placed for a page as tall as the CV)
   const W = root.clientWidth || window.innerWidth;
   const H = root.clientHeight || window.innerHeight;
   const focal = H / 2 / Math.tan(FOV / 2);
   const narrow = W < 760;
-  // a phone (upright or sideways), or a narrow window: each panel fills
-  // the width, centred; one taller than the screen is read in steps, the
-  // camera going down it (below)
+  // A phone (upright or sideways), or a narrow window: a scrollable sheet.
   const compact = narrow || phone;
   // (compact and wider than tall, a phone held sideways: the sheet on the
   // right, the whole height; the city, the panel's place, on the left)
   const sideways = compact && W > 1.2 * H;
   // the part of the window free for a panel: under the site's header,
   // above the buttons; a panel shows in its middle
-  const top = (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) + 12;
-  const bottom = (controls.hidden ? H : Math.min(H, controls.getBoundingClientRect().top)) - 12;
+  const head = header?.getBoundingClientRect(), bar = controls.getBoundingClientRect();
+  const top = Math.max(0, head?.bottom ?? 0) + 12;
+  const bottom = (controls.hidden ? H : Math.min(H, bar.top)) - 12;
   const room = Math.max(0.5 * H, bottom - top);
   // (compact: in the band above the sheet, cv-sheet: the panel's place,
   // its big sign, there)
@@ -323,28 +328,28 @@ function layout() {
   // camera sees its twin exactly where its sheet then comes
   const sheetL = sideways ? Math.round(0.42 * W) : 12, sheetR = W - 12;
   const sheetW = sheetR - sheetL, sheetH = bottom - top;
-  root.classList.toggle('cv-compact', compact);
-  root.style.setProperty('--cv-sheet-w', `${sheetW}px`);
-  root.style.setProperty('--cv-sheet-h', `${Math.round(sheetH)}px`);
   // the sizes of the panels unfolded, with their side panels (cv-measure:
-  // all open at once, nothing moving), to frame them as they will be
-  // (as panels in the street, not sheets: cv-sheet put back below)
-  root.classList.remove('cv-sheet');
-  root.classList.add('cv-measure');
+  // all open at once, nothing moving), to frame them as they will be.
+  // Leaving the compact layout on resize: measure as desktop panels.
+  if (!compact) root.classList.remove('cv-sheet', 'cv-compact');
   const sizes = panels.map((panel) => {
+    if (compact && street) return { w: sheetW, h: Math.round(sheetH), aw: 0, ah: 0 };
     const aside = panel.querySelector('.cv-aside');
     const beside = aside && !narrow && !compact;   // on a phone it is inside the panel, at its end
     return { w: panel.offsetWidth, h: panel.offsetHeight, aw: beside ? aside.offsetWidth + ASIDE_GAP : 0, ah: beside ? aside.offsetHeight : 0 };
   });
   root.classList.remove('cv-measure');
+  root.classList.toggle('cv-compact', compact);
+  if (compact) {
+    cv.style.setProperty('--cv-sheet-w', `${sheetW}px`);
+    cv.style.setProperty('--cv-sheet-h', `${Math.round(sheetH)}px`);
+    cv.style.setProperty('--cv-bar', `${Math.round(bar.height)}px`);
+    cv.style.setProperty('--cv-sheet-top', `${Math.round(top)}px`);
+    cv.style.setProperty('--cv-sheet-left', `${sheetL}px`);
+  }
   // what frames a thing of this size: the camera's distance to it (whole
   // on screen; compact: as wide as the screen, as tall as it is)
   const fitAll = (groupW, groupH) => focal * Math.max(1.06, groupH / (0.92 * room), groupW / ((narrow ? 0.94 : 0.7) * W));
-  // (compact: 84% of the width, for its lower edge: nearer the camera,
-  // which looks down a little, it shows wider)
-  // (compact: further back, so the band above the sheet shows its street)
-  // (compact: as far as makes it the sheet's width on the screen)
-  const frameAt = (groupW, groupH) => (compact ? focal * groupW / sheetW : fitAll(groupW, groupH));
   const stops = panels.map((panel, i) => {
     const st = route.stops[i];   // on its road: the main one, or its detour's
     const { w, h, aw, ah } = sizes[i];
@@ -365,7 +370,7 @@ function layout() {
     const toSheet = (sheetL + sheetR) / 2 - W / 2;
     const toTop = top + h * focal / Math.max(1, D) / 2 - H / 2;
     const X = toSheet * D / focal, Y = -toTop * D / focal;
-    const distance = compact ? sinL * Y + cosL * D : frameAt(groupW, groupH);
+    const distance = compact ? sinL * Y + cosL * D : fitAll(groupW, groupH);
     // where along the way: `distance` ahead of the stop (but short of the
     // next corner: st.room; then the camera further back), or, hanging
     // from a footbridge (route.js hang), where the bridge is, the camera
@@ -414,7 +419,7 @@ function layout() {
     // a little above it, looking down at it; higher still to show it lower
     // on screen, in the middle of the free part
     const camY = compact ? y - cosL * Y + sinL * D : y + distance * Math.tan(LOOK_DOWN) + middle * distance / focal;
-    // taller than the free part of the screen (compact): read in steps,
+    // taller than the free part of the screen: read in steps,
     // from its top at the top of the free part down to its bottom at its
     // bottom, each step three quarters of the screen further (camera
     // places: views, its height on screen lower by `off` px each)
@@ -440,7 +445,10 @@ function layout() {
     const yaw = compact ? st.yaw : st.yaw + Math.atan2(v0.lat - lat, distance - (v0.ds ?? 0)) * 0.7 + (aim?.yaw ?? 0) * 0.3;
     // (compact: facing the camera squarely, as flat as the sheet)
     const pitch = compact ? -LOOK_DOWN : (-LOOK_DOWN + (aim?.pitch ?? 0)) * 0.7;
-    return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, road: st.road, s: st.s + ahead - distance, views };
+    const still = pose(x, y, z, yaw, pitch);
+    const matrix = multiply(still, translation(0, h / 2, 0));
+    const parked = { still, matrix, transform: cssObject(matrix), arrived: 1, flying: false };
+    return { x, y, z, yaw, pitch, w, h, aw, ah, side, hang: !!hang, distance, road: st.road, s: st.s + ahead - distance, views, parked };
   });
   // the credits: the camera in front of the billboard, framing it (with
   // its frame and its lamps), a little above it like the panels
@@ -455,7 +463,7 @@ function layout() {
     },
   };
   // The camera's paths: its places in order, along one road, each
-  // knowing its panel (a panel tall on a phone has several: views);
+  // knowing its panel (a tall panel can have several: views);
   // `spans`: each panel's first and last place on the path.
   //   main      the main road: its panels, then the credits
   //   detours   the same places as the main road up to the chapter's list
@@ -515,28 +523,13 @@ function layout() {
   // buttons at most, scrolled with a finger (cv.css cv-sheet); the city
   // flies from place to place behind it.
   root.classList.toggle('cv-sheet', compact);
-  dropPreviews();   // (made again at the next frame, at the new sizes)
-  // (its bottom: above the buttons' bar, in CSS from the bar's height,
-  // not from H: on a phone the browser's address bar comes and goes,
-  // the screen's height with it, the buttons stay at its bottom)
-  root.style.setProperty('--cv-bar', `${Math.round(controls.offsetHeight)}px`);
-  root.style.setProperty('--cv-sheet-top', `${Math.round(top)}px`);   // (top: 12 px under the header)
-  root.style.setProperty('--cv-sheet-left', `${Math.round(sideways ? 0.42 * W : 12)}px`);
+  if (!compact) dropPreviews();
+  shown = '';   // the bar's label depends on the layout, too
   placesChanged = true;   // the panels' shadows are redrawn (placePanels)
   cv.style.perspective = `${focal}px`;
-  fitScroll();
-}
-
-// The page as tall as the whole tour, a step per place: the same on the
-// main road and on a detour, so the scroll bar's thumb keeps its size and
-// a place on the bar is always the same panel. At its bottom at the
-// credits (`rest`: what else is on the page, its margins)
-function fitScroll() {
-  const { tour, step, H } = view;
-  const length = (tour.length - 1) * step;
-  root.style.setProperty('--cv-scroll', `${length + H}px`);
-  const rest = root.scrollHeight - window.innerHeight - length;
-  if (rest > 0) root.style.setProperty('--cv-scroll', `${length + H - rest}px`);
+  // In the street only the sticky header and spacer take up space. A
+  // fixed step per place, on either road, with the credits at the bottom.
+  spacer.style.setProperty('--cv-scroll', `${(tour.length - 1) * step + H - (head?.height ?? 0)}px`);
 }
 
 // Where the visitor is going. `goal` is the only thing that says so: a key,
@@ -574,7 +567,7 @@ function showBar() {
 
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };  // now and target, -1..1
 let progress = 0;      // along the way: 0 at the first panel, 1 at the second...
-let speed = 0;         // how fast it changes (places a second)
+let speed = 0;         // velocity along the road, in warpOf's units per second
 
 // From one place to the next, the camera moves like a weight on a spring
 // that does not bounce (critically damped): it sets off gently, goes,
@@ -582,23 +575,70 @@ let speed = 0;         // how fast it changes (places a second)
 // a narrow screen (a phone held upright: it sees a narrow slice of the
 // city sideways, where the same turn of the camera sweeps by three times
 // as fast): up to twice as slow. Slower too between two places far apart
-// (the main road past a whole detour: several blocks): up to twice.
+// (the main road past a whole detour: several blocks): up to FAR_MAX.
 // A step's length counts its corners as longer (warpOf): round a corner
 // the camera goes slower, so it turns slowly.
 const GLIDE = 3.0;     // the spring's rate (1/s) on a wide screen: most of a step in ~1.3 s
 const FAR = 4500;      // a step longer than this (units along the way) is slower...
 const FAR_MAX = 3;     // ... up to this many times
-function glide(target, dt) {
-  if (reduceMotion) { progress = target; speed = 0; return; }
-  const narrow = Math.min(2, Math.max(1, 1.6 / (view.W / view.H)));
-  const path = view.path;
-  const j = Math.max(0, Math.min(path.length - 2, Math.floor(Math.min(progress, target))));
-  const road = route.roads[view.active.road];
-  const far = path.length > 1 ? Math.min(FAR_MAX, Math.max(1, (warpOf(road, path[j], path[j + 1]).total / FAR) ** 0.7)) : 1;
+
+// A place is useful for navigation, but a poor unit for motion. When
+// stepping several times in a row the camera used to change speed at
+// each stop in proportion to the length of the next street. Run the
+// spring in distance instead, converting only at its two ends.
+function distances(path) {
+  if (path.distances) return path.distances;
+  const road = route.roads[path.road], d = [0];
+  for (let i = 1; i < path.places.length; i++) {
+    const a = path.places[i - 1], b = path.places[i];
+    // Two views of the same tall panel: a vertical move only.
+    d.push(d[i - 1] + (warpOf(road, a, b).total || FAR));
+  }
+  path.distances = d;
+  return d;
+}
+
+function distanceAt(d, p) {
+  return lerp(d[Math.floor(p)], d[Math.ceil(p)], p % 1);
+}
+
+function placeAt(d, s) {
+  if (s <= 0) return 0;
+  for (let i = 1; i < d.length; i++) {
+    if (s < d[i]) return i - 1 + (s - d[i - 1]) / (d[i] - d[i - 1]);
+  }
+  return d.length - 1;
+}
+
+function glide(t, dt) {
+  if (reduceMotion || (Math.abs(goal - progress) < 1e-6 && Math.abs(speed) < 0.01 && Math.abs(goal - lead) < 1e-6)) {
+    progress = lead = goal;
+    speed = 0;
+    return;
+  }
+  const d = distances(view.active);
+  const start = distanceAt(d, progress), end = distanceAt(d, goal);
+  // A reversal should brake straight away. Keep the camera's velocity,
+  // but don't let a stale lead keep accelerating it away from the goal.
+  const from = Math.max(Math.min(start, end), Math.min(Math.max(start, end), distanceAt(d, lead)));
+  // Follow the middle of this frame's lead movement. That keeps the
+  // take-off nearly identical at 30 and 60 Hz, including after a sheet.
+  const elapsed = Math.max(0, Math.min(dt, t - setOff));
+  const to = Math.abs(from - end) < 0.01 ? end : end + (from - end) * Math.exp(-elapsed * LEAD);
+  lead = placeAt(d, to);
+  const target = (from + to) / 2;
+  const narrow = Math.min(2, Math.max(1, 1.6 * view.H / view.W));
+  const last = Math.min(d.length - 1, Math.max(1, end >= start ? Math.ceil(goal) : Math.floor(goal) + 1));
+  // Use the distance remaining at mid-frame, never less than the last
+  // step: the spring shouldn't tighten suddenly just before it lands.
+  const length = Math.max(Math.abs(end - start - speed * dt / 2), d[last] - d[last - 1]);
+  const far = Math.min(FAR_MAX, Math.max(1, (length / FAR) ** 0.7));
   const w = GLIDE / narrow / far;
-  const x = progress - target, e = Math.exp(-w * dt);
-  progress = target + (x + (speed + w * x) * dt) * e;
+  const x = start - target, e = Math.exp(-w * dt);
+  const next = target + (x + (speed + w * x) * dt) * e;
   speed = (speed - w * (speed + w * x) * dt) * e;
+  progress = placeAt(d, next);
+  if (next < 0 || next > d[d.length - 1]) speed = 0;
 }
 let lastTime = 0;
 
@@ -612,7 +652,7 @@ let lastTime = 0;
 let pointer = null;   // where the mouse is, -1..1 of the window
 function aimLook() {
   if (!pointer) return;
-  const { box, band } = lookNow();
+  const { box, band } = free ? LOOKS.free : LOOKS.guided;
   const fade = (a) => (band > 0 ? 1 - smoothstep(box, box + band, Math.abs(a)) : 1);
   const f = fade(pointer[0]) * fade(pointer[1]);
   mouse.tx = Math.max(-1, Math.min(1, pointer[0] / box)) * f;
@@ -741,12 +781,12 @@ function cameraPose(p, t) {
     // breathes without a mouse.
     const dx = mouse.x + Math.sin(t * 0.21) * 0.05;
     const dy = mouse.y + Math.sin(t * 0.17 + 1) * 0.04;
-    const look = lookNow();
-    x += rx * dx * look.slide;
-    z += rz * dx * look.slide;
-    y -= dy * look.slide / 2;
-    yaw -= dx * look.yaw;
-    pitch -= dy * look.pitch;
+    const slide = lerp(LOOKS.guided.slide, LOOKS.free.slide, freeMix);
+    x += rx * dx * slide;
+    z += rz * dx * slide;
+    y -= dy * slide / 2;
+    yaw -= dx * lerp(LOOKS.guided.yaw, LOOKS.free.yaw, freeMix);
+    pitch -= dy * lerp(LOOKS.guided.pitch, LOOKS.free.pitch, freeMix);
   }
   return { matrix: pose(x, y, z, yaw, pitch), yaw, pitch };
 }
@@ -818,8 +858,7 @@ function fromRail(rail, s, o) {
 function makeFlight(i, from, start, shortest = FLIGHT_MIN) {
   const st = view.stops[i];
   const rail = view.rails[st.road];
-  const still = pose(st.x, st.y, st.z, st.yaw, st.pitch);
-  const top = multiply(still, translation(0, st.h / 2, 0));
+  const top = st.parked.matrix;
   const s0 = rail.places[0].s + toRail(rail, rail.places[0].s, [from.x, from.y, from.z]).along;
   const s1 = st.s + st.distance;
   const o0 = toRail(rail, s0, [from.x, from.y, from.z]);
@@ -847,12 +886,9 @@ const steady = (k) => {
 // in place; `still`: the pose of its middle in place (its shadow);
 // `flying`: on its way
 function panelPose(i, t) {
-  const s = view.stops[i];
-  const still = pose(s.x, s.y, s.z, s.yaw, s.pitch);
+  const { parked } = view.stops[i];
   const flight = flights[i];
-  if (!flight) {
-    return { matrix: multiply(still, translation(0, s.h / 2, 0)), arrived: 1, still, flying: false };
-  }
+  if (!flight) return parked;
   const k = Math.min(1, Math.max(0, (t - flight.start) / flight.duration));
   const along = lerp(flight.s0, flight.s1, steady(k));
   const rise = smoothstep(0, 0.35, k);              // up from below the page, early
@@ -878,7 +914,7 @@ function panelPose(i, t) {
   const yaw = p.yaw + lerp(flight.yaw0, flight.yaw1, turn);
   const pitch = lerp(flight.pitch0, flight.pitch1, turn);
   if (k >= 1) flights[i] = null;
-  return { matrix: pose(p.x, p.y, p.z, yaw, pitch), arrived: k, still, flying: k < 1, flight, travelled: Math.abs(along - flight.s0) };
+  return { matrix: pose(p.x, p.y, p.z, yaw, pitch), arrived: k, still: parked.still, flying: k < 1, flight, travelled: Math.abs(along - flight.s0) };
 }
 
 // ------------------------------------------------------------ the loop
@@ -928,38 +964,45 @@ document.addEventListener('mouseleave', () => { overPanel = false; });
 let nextGlitch = 0;
 const startTime = performance.now() / 1000;
 const clock = () => performance.now() / 1000 - startTime;
+let motionTime = 0;   // seconds for the camera, panels and their trails
 
 function frame(now) {
   if (!running) return;
-  const t = clock();
+  const t = now / 1000 - startTime;
   // Resting (the camera at a panel, nothing flying): the city at its best
   // quality, the one this computer holds at 30 frames a second
   // (renderer.js restLevel). Settled as well (the mouse or a finger still
   // for 2 s): 30 frames a second are enough (the signs and the cars move
   // slowly; the battery thanks it). Otherwise at most 60 a second, on a
   // screen of 120 or 144 Hz too (twice the work for a camera this slow,
-  // and a phone warms up). The browser calls frame() at the screen's rate:
-  // a call too early after the last frame drawn is skipped.
-  const resting = !!view && look === 'night' && Math.abs(goal - progress) < 0.002 && Math.abs(speed) < 0.01 && !flights.some(Boolean);
-  const settled = resting && t - lastMove > 2 && Math.abs(mouse.tx - mouse.x) < 0.002;
+  // and a phone warms up). Keep the next deadline on that cadence even if
+  // the screen's rate isn't a multiple of it (e.g. 90 or 144 Hz).
+  const street = look === 'night' && root.classList.contains('cv-3d');
+  const resting = street && !camShift && !flights.some(Boolean)
+    && Math.abs(goal - progress) < 0.002 && Math.abs(speed) < 0.01 * FAR
+    && (reduceMotion || Math.max(Math.abs(mouse.tx - mouse.x), Math.abs(mouse.ty - mouse.y), Math.abs(Number(free) - freeMix)) < 0.002);
+  const settled = resting && (view.compact || t - lastMove > 2);
   // (resting at a quality that can't hold 60 a second: a steady 30 rather
   // than an uneven 35 to 50)
   const slowRest = resting && renderer.restMs > 14 && renderer.restLevel < renderer.level;
-  // (a phone with a sheet fully in: the city is only seen through its
-  // glass, nine tenths opaque, and round its edges: 20 a second, even while
-  // a finger scrolls the sheet's text, which then gets the graphics chip
-  // to itself and scrolls smoothly; the phone stays cooler)
-  const behindSheet = resting && sheetCovers && Math.abs(mouse.tx - mouse.x) < 0.002;
-  const gap = (behindSheet ? 1 / 20 : settled || slowRest ? 1 / 30 : 1 / 60) - 0.004;   // (a little less: a frame may come a little early)
-  if (now / 1000 - lastDrawn < gap) { requestAnimationFrame(frame); return; }
-  lastDrawn = now / 1000;
-  const dt = Math.min(0.25, Math.max(0, t - lastTime));
+  const gap = settled || slowRest ? 1 / 30 : 1 / 60;
+  const due = Math.min(nextFrame, lastTime + gap);
+  if (t + 0.001 < due) { requestAnimationFrame(frame); return; }
+  // Resizing the drawing buffer clears it. Update the layout, camera and
+  // image in the same frame, even when the camera is resting at 30 Hz.
+  if (resizePending) resizeView(street);
+  // Use the display timestamp for both motion and pacing. After a stall
+  // (or a tab in the background) resume the glide instead of jumping.
+  const dt = Math.min(0.05, Math.max(0, t - lastTime));
+  nextFrame = (t - due < gap ? due : t) + gap;
   lastTime = t;
+  // The lift-off and the camera use the same bounded step. A long first
+  // paint mustn't skip part of the flight. Keep real time for measuring
+  // the frame rate, the city's lights and input deadlines.
+  motionTime += dt;
   const work = performance.now();
 
-  // the camera glides to the goal (glide)
-  if (t >= setOff) lead = Math.abs(goal - lead) < 1e-4 ? goal : goal + (lead - goal) * Math.exp(-dt * LEAD);
-  glide(reduceMotion ? goal : lead, dt);
+  glide(t, dt);
   // on a detour: back on the main road's path where they are the same
   // place again, once the camera is there (and staying there)
   byBar = barHeld;
@@ -977,6 +1020,7 @@ function frame(now) {
   byBar = false;
   mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt * 3));
   mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt * 3));
+  freeMix += (Number(free) - freeMix) * (1 - Math.exp(-dt * 6));
   // the city's light: comes up slowly, goes quickly (back to plain)
   const fade = reduceMotion ? 30 : exposureTarget < exposure ? 6 : 1.6;
   exposure += (exposureTarget - exposure) * (1 - Math.exp(-dt * fade));
@@ -1000,24 +1044,23 @@ function frame(now) {
   if (reduceMotion) reading = onText ? 1 : 0;
   else reading += ((onText ? 1 : 0) - reading) * (1 - Math.exp(-dt / (onText ? READ_FADE_IN : READ_FADE_OUT)));
 
-  const cam = cameraPose(progress, t);
+  const cam = cameraPose(progress, motionTime);
   renderer.setCamera(cam.matrix, FOV);
-  placePanels(cam, t);
+  placePanels(cam, motionTime);
   showWhere();
 
   const panelsMs = performance.now() - work;
-  // (the moving quality is judged on moving frames only; resting has its own)
-  renderer.render(t, { exposure, glitch, reading, resting, adapt: !resting });
+  // The paper's layout transition isn't a measure of the city's speed.
+  renderer.render(t, { exposure, glitch, reading, resting, adapt: street });
   if (debug) showDebug(t, panelsMs);
   // the graphics card gave up: plain, and no button (it would fail again)
-  if (renderer.lost) { goPlain(); stop(); toggle.hidden = true; return; }
+  if (renderer.lost) { goPlain(); stop(); release(); toggle.hidden = true; return; }
   // back to plain, the city faded out: its memory freed (release)
   if (look === 'plain' && exposure < 0.01) { stop(); release(); return; }
   requestAnimationFrame(frame);
 }
 
-let lastDrawn = -1;      // when the last frame was drawn (s, the browser's frame clock)
-let sheetCovers = false; // a phone: a sheet is fully in over the street (placePanels; frame: 20 a second)
+let nextFrame = 0;
 let lastMove = 0;        // when the mouse or a finger last moved (clock)
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove']) {
   window.addEventListener(type, () => { lastMove = clock(); }, { passive: true });
@@ -1039,7 +1082,7 @@ function release() {
 // ?debug: what each frame costs, in a corner (renderer.js stats)
 const debug = new URLSearchParams(location.search).has('debug');
 // (and, for a look from the browser's console: cvDebug)
-if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, clock()), camera: () => cameraPose(progress, clock()), open: (i) => openPanel(i) };
+if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, motionTime), camera: () => cameraPose(progress, motionTime), open: (i) => openPanel(i) };
 let debugBox = null, debugNext = 0, debugLast = 0, debugFrames = 0;
 function showDebug(t, panelsMs) {
   debugFrames++;
@@ -1067,7 +1110,6 @@ function showDebug(t, panelsMs) {
 // edge). Called by each frame, and at once when they leave the page, so
 // that no frame shows them before they are in place.
 function placePanels(cam, t) {
-  sheetCovers = false;
   if (root.classList.contains('cv-3d')) {
     // the camera of the CSS scene: the inverse of the camera's pose
     const viewM = invertPose(cam.matrix);
@@ -1075,15 +1117,51 @@ function placePanels(cam, t) {
     const lens = `translateZ(${view.focal}px) ${cssCamera(viewM)} translate(${view.W / 2}px, ${view.H / 2}px)`;
     camera.style.transform = view.compact ? 'none' : lens;
     previewBox.style.transform = view.compact ? lens : 'none';
-    if (view.compact && !previews) makePreviews();
     const forShadows = [], lights = [], lines = [];
-    // (a phone: the sheet shown, if any, and the opacity of each other twin)
-    let sheetUp = -1, covers = false;
-    const twinOpacity = [];
+    // A flat sheet hides every other twin, even where the glass is
+    // translucent. Don't project and clip the hidden ones underneath it.
+    const to = Math.round(goal);
+    const target = view.path[to]?.panel;
+    const sheetUp = view.compact && Math.abs(progress - to) < 0.03 && !flights[target] ? target : undefined;
     panels.forEach((panel, i) => {
       const p = panelPose(i, t);
       const st = view.stops[i];
       const m = p.matrix;
+      const span = view.active.spans.get(i);
+      const off = !span ? Infinity : progress < span[0] ? span[0] - progress : progress > span[1] ? progress - span[1] : 0;
+      // Flying: it glitches (cv.css); landed: a flash, once.
+      setClass(panel, 'is-flying', p.flying && p.arrived > 0.03);
+      if (p.flight && !p.flying) {
+        panel.classList.add('is-landing');
+        setTimeout(() => panel.classList.remove('is-landing'), 700);
+      }
+      if (off < 0.12 && p.arrived >= 1) { setClass(panel, 'is-open', true); setClass(panel, 'is-here', true); } else {
+        if (off > 0.3) setClass(panel, 'is-here', false);
+        if (off > 0.6 && p.arrived >= 1) setClass(panel, 'is-open', false);
+      }
+      if (view.compact) {
+        const shown = sheetUp === i;
+        if (shown !== !!panel.cvShown) {
+          panel.cvShown = shown;
+          if (shown) {
+            if (panel.cvShownAt !== undefined) panel.scrollTop = 0;
+            panel.cvShownAt = t;
+          }
+          swapGlitch(panel, shown);
+        }
+        if (placesChanged) {
+          setStyle(panel, 'transform', 'none');
+          setStyle(panel, 'clipPath', '');
+        }
+        setStyle(panel, 'transition', shown ? `opacity ${SHEET_IN}s ease` : '');
+        setStyle(panel, 'opacity', shown ? '1' : '0');
+        setStyle(panel, 'pointerEvents', shown ? '' : 'none');
+        setStyle(panel, 'visibility', shown || off < 1 ? '' : 'hidden');
+        if (sheetUp !== undefined && (!shown || t - panel.cvShownAt > SHEET_IN)) {
+          if (previews[i]) setStyle(previews[i], 'opacity', '0');
+          return;
+        }
+      }
       const depth = viewM[2] * m[12] + viewM[6] * m[13] + viewM[10] * m[14] + viewM[14];
       // the next ones, further down the street, dimmer: the one in front
       // reads best; one the camera is passing fades away; behind the
@@ -1102,103 +1180,62 @@ function placePanels(cam, t) {
       // screen)
       const across = viewM[2] * m[0] + viewM[6] * m[1] + viewM[10] * m[2];
       const outer = st.aw ? (st.side > 0 ? -1 : 1) * (st.w / 2 + st.aw) : 0;
-      const nearest = Math.min(-depth, ...[-st.w / 2, st.w / 2, outer].map((x) => -(depth + x * across)));
+      const nearest = -depth - Math.max(Math.abs(across) * st.w / 2, outer * across);
       const near = p.flying ? 1 : smoothstep(0.3 * own, 0.75 * own, nearest);
-      const span = view.active.spans.get(i);
-      const off = !span ? Infinity : progress < span[0] ? span[0] - progress : progress > span[1] ? progress - span[1] : 0;
+      // A flying panel leaves the page whole. Further along, the buildings
+      // and bridges hide it, just as they hide panels in their places.
+      const behind = depth > -150 || (view.compact && outsideView(m, viewM, st));
+      const cut = behind ? 'hidden' : p.flying && p.travelled < CLEAR ? '' : clip(i, p, cam);
+      const seen = cut !== 'hidden';
       if (view.compact) {
-        // a phone: only the panel of the place the camera is at shows,
-        // flat over the city (cv.css cv-sheet); shown again, it starts at
-        // its top
-        // (only once the camera is there, and where it is going: asked to
-        // go elsewhere, it goes at once, before the camera moves: go)
-        const to = Math.round(goal);
-        const shown = p.arrived >= 1 && off < 0.03 && !!span && to >= span[0] && to <= span[1];
-        if (shown && panel.cvStyle?.opacity !== '1') { panel.scrollTop = 0; panel.cvShownAt = t; }
-        // (in or out: a glitch, not a fade, swapGlitch)
-        if (shown !== !!panel.cvShown) { panel.cvShown = shown; swapGlitch(panel, shown); }
-        panel.style.transform = 'none';
-        clear(panel);
-        // (in: fading in over its twin, SHEET_IN s, while the camera
-        // settles: the twin, under it, ends exactly where the sheet is;
-        // out: fading, cv.css)
-        setStyle(panel, 'transition', shown ? `opacity ${SHEET_IN}s ease` : '');
-        setStyle(panel, 'opacity', shown ? '1' : '0');
-        setStyle(panel, 'pointerEvents', shown ? '' : 'none');
-        setStyle(panel, 'visibility', shown || off < 1 ? '' : 'hidden');
-        // its twin in the street, as a panel is on a computer, until the
-        // sheet takes its place
-        const twin = previews[i];
-        const covered = shown && t - panel.cvShownAt > SHEET_IN;   // (the sheet fully in over it)
-        if (shown) sheetUp = i;
-        if (covered) covers = true;
-        if (covered) setStyle(twin, 'opacity', '0');
-        else {
-          twin.style.transform = cssObject(m);
-          const seen = depth <= -150 && (p.flying && p.travelled < CLEAR ? clear(twin) : clip(twin, i, p, cam));
-          // (the one the camera is going to: whole until its sheet takes
-          // its place; the others, the one just left too, gone well before
-          // the camera comes close: it would fill the screen, blurred)
-          const going = !!span && goal >= span[0] && goal <= span[1];
-          const keep = p.flying || going ? 1 : smoothstep(0.7 * own, 1.2 * own, nearest);
-          twinOpacity[i] = seen ? (far * keep).toFixed(2) : '0';
+        const going = !!span && goal >= span[0] && goal <= span[1];
+        const keep = p.flying || going ? 1 : smoothstep(0.7 * own, 1.2 * own, nearest);
+        if (!seen || !keep) {
+          if (previews[i]) setStyle(previews[i], 'opacity', '0');
+          return;
         }
+        const twin = previews[i] ??= makePreview(panel);
+        setStyle(twin, 'transform', p.transform ?? cssObject(m));
+        setStyle(twin, 'clipPath', cut);
+        setStyle(twin, 'opacity', (far * keep).toFixed(2));
+        return;
       }
-      if (!view.compact) panel.style.transform = cssObject(m);
-      // what the buildings in front of it hide (flying too: one that flies
-      // round a corner goes behind the buildings there)
-      // (not in the first moments of its flight, its first CLEAR units
-      // down the street: it leaves the page whole, as it was there; after
-      // that the buildings hide it, when it turns a corner behind them)
-      if (!view.compact) {
-        const seen = depth <= -150 && (p.flying && p.travelled < CLEAR ? clear(panel) : clip(panel, i, p, cam));
-        setStyle(panel, 'opacity', seen ? (far * near).toFixed(2) : '0');
-        setStyle(panel, 'pointerEvents', seen ? '' : 'none');
+      if (placesChanged) {
+        setStyle(panel, 'visibility', '');
+        setStyle(panel, 'transition', '');
+        panel.cvShown = false;
       }
-      // flying: it glitches (cv.css); landed: a flash, once
-      panel.classList.toggle('is-flying', p.flying && p.arrived > 0.03);
-      if (p.flight && !p.flying) {
-        panel.classList.add('is-landing');
-        setTimeout(() => panel.classList.remove('is-landing'), 700);
+      setStyle(panel, 'transform', p.transform ?? cssObject(m));
+      // Hide at once: opacity alone fades over 0.35 s, through the bridge.
+      setStyle(panel, 'clipPath', seen ? cut : 'inset(50%)');
+      setStyle(panel, 'opacity', seen ? (far * near).toFixed(2) : '0');
+      setStyle(panel, 'pointerEvents', seen ? '' : 'none');
+      if (placesChanged) forShadows.push({ matrix: p.still, width: st.w, height: st.h, glow: p.arrived });
+      if (p.flight || trails[i]?.length) {
+        const mid = [m[12] - m[4] * st.h / 2, m[13] - m[5] * st.h / 2, m[14] - m[6] * st.h / 2];
+        lights[i] = { level: p.arrived, flying: p.flying, pos: p.flying ? [mid[0] + m[8] * 120, mid[1], mid[2] + m[10] * 120] : null };
+        trailsOf(i, p, mid, t, lines);
       }
-      // arrived in front of it: it unfolds, its side panel drops down;
-      // left behind (or, flown in, not the one in front), or not on the
-      // camera's path: it folds back
-      if (off < 0.12 && p.arrived >= 1) { setClass(panel, 'is-open', true); setClass(panel, 'is-here', true); } else {
-        if (off > 0.3) setClass(panel, 'is-here', false);
-        if (off > 0.6 && p.arrived >= 1) setClass(panel, 'is-open', false);
-      }
-      // (a phone: not in the street, no shadow there)
-      if (!view.compact) forShadows.push({ matrix: p.still, width: st.w, height: st.h, glow: p.arrived });
-      // its own light: with it while it flies
-      const mid = [m[12] - m[4] * st.h / 2, m[13] - m[5] * st.h / 2, m[14] - m[6] * st.h / 2];
-      lights.push({ level: view.compact ? 0 : p.arrived, flying: p.flying, pos: p.flying ? [mid[0] + m[8] * 120, mid[1], mid[2] + m[10] * 120] : null });
-      if (!view.compact) trailsOf(i, p, mid, t, lines);
       // its edge lit by the sign next to it, flickering with it (on its
       // own element, cv-glow: only its opacity changes, nothing else of
       // the panel is redrawn)
       // (a phone: not in the street, no sign beside it: none, and nothing
       // written on the sheet each time a sign flickers)
-      const g = view.compact ? null : renderer.heroGlow(i);
-      if (g) {
+      const g = renderer.heroGlow(i);
+      if (g && placesChanged) {
         // which side of the panel the sign is on, seen from the front
         const fromLeft = (g.pos[0] - st.x) * Math.cos(st.yaw) - (g.pos[2] - st.z) * Math.sin(st.yaw) < 0;
         setStyle(panel, '--lit', g.color.map((c) => Math.round(c * 255)).join(','));
         setStyle(panel, '--lit-x', fromLeft ? '-1' : '1');
         setStyle(panel, '--lit-dir', fromLeft ? '90deg' : '270deg');
-        const glow = panel.cvGlow || (panel.cvGlow = panel.querySelector('.cv-glow'));
-        if (glow) setStyle(glow, 'opacity', (g.level * p.arrived).toFixed(2));
+        panel.cvGlow = panel.querySelector('.cv-glow');
       }
+      if (g && panel.cvGlow) setStyle(panel.cvGlow, 'opacity', (g.level * p.arrived).toFixed(2));
     });
-    // (a phone: while a sheet is shown, the twins of the other panels are
-    // hidden: in the street behind its glass, the next panel's text would
-    // show through the sheet's own; its own twin is under it, fading in)
-    twinOpacity.forEach((value, i) => setStyle(previews[i], 'opacity', sheetUp >= 0 && sheetUp !== i ? '0' : value));
-    sheetCovers = covers;
     // their shadows (in their resting places) are redrawn only when those
     // change; their own lights; the light trails of those flying
     if (placesChanged) { renderer.setPanels(forShadows); placesChanged = false; }
-    renderer.setPanelGlow(lights);
+    if (lights.length) renderer.setPanelGlow(lights);
     renderer.setTrails(lines);
   }
 }
@@ -1225,37 +1262,19 @@ function trailsOf(i, p, mid, t, lines) {
   }
 }
 
-// not clipped at all
 const CLEAR = 600;
-function clear(panel) {
-  setStyle(panel, 'clipPath', '');
-  return true;
-}
-
-// Clips panel i to what the buildings leave seen of it (and of its side
-// panel, its hangers, its glow round it). Returns false: none of it is seen.
-function clip(panel, i, p, cam) {
-  let value = '';
-  {
-    const s = view.stops[i];
-    const m = p.matrix, c = cam.matrix;
-    const M = 60;   // round it: its glow
-    const left = s.side > 0 && s.aw ? s.aw : 0, right = s.side <= 0 ? s.aw : 0;
-    // (the shadows grown by OCCLUSION_PAD pixels of the screen: at the
-    // panel's distance, that many of its own pixels times distance / focal)
-    const focal = window.innerHeight / 2 / Math.tan(FOV / 2);
-    const pad = OCCLUSION_PAD * Math.hypot(c[12] - m[12], c[13] - m[13], c[14] - m[14]) / focal;
-    value = visible([c[12], c[13], c[14]], {
-      origin: [m[12], m[13], m[14]], right: [m[0], m[1], m[2]], up: [m[4], m[5], m[6]], normal: [m[8], m[9], m[10]],
-      width: s.w, index: i, pad, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
-    }) ?? '';
-  }
-  // (all hidden: clipped to nothing, at once. Its opacity going to 0 is
-  // not enough: it fades (cv.css, 0.35 s), and meanwhile the whole panel
-  // would show through the bridge or the building that hides it)
-  const hidden = value === 'hidden';
-  setStyle(panel, 'clipPath', hidden ? 'inset(50%)' : value);
-  return !hidden;
+// What the buildings leave seen of a panel, including its side panel,
+// hangers and glow: a CSS clip, '' (whole) or 'hidden'.
+function clip(i, p, cam) {
+  const s = view.stops[i];
+  const m = p.matrix, c = cam.matrix;
+  const M = 60;
+  const left = s.side > 0 ? s.aw : 0, right = s.side <= 0 ? s.aw : 0;
+  const pad = OCCLUSION_PAD * Math.hypot(c[12] - m[12], c[13] - m[13], c[14] - m[14]) / view.focal;
+  return visible([c[12], c[13], c[14]], {
+    origin: [m[12], m[13], m[14]], right: [m[0], m[1], m[2]], up: [m[4], m[5], m[6]], normal: [m[8], m[9], m[10]],
+    width: s.w, index: i, pad, u0: -left - M, u1: s.w + right + M, v0: -M - (s.hang ? HANGER : 0), v1: Math.max(s.h, s.ah) + M,
+  }) ?? '';
 }
 
 // which panel is in front, between the ‹ › buttons: "2 / 6" on the main
@@ -1359,7 +1378,8 @@ function sectionName(panel) {
 function start() {
   if (running) return;
   running = true;
-  lastTime = clock();
+  motionTime = lastTime = clock();
+  nextFrame = lastTime;
   requestAnimationFrame(frame);
 }
 function stop() { running = false; }
@@ -1373,6 +1393,13 @@ async function goNight() {
   clearTimers();
   look = 'night';
   updateButton();
+  // A second click while fading back to paper: the street is still here.
+  if (root.classList.contains('cv-leaving')) {
+    root.classList.remove('cv-leaving');
+    shown = '';
+    exposureTarget = 1;
+    return;
+  }
   try {
     await prepare();
   } catch (e) {
@@ -1386,6 +1413,7 @@ async function goNight() {
   start0 = startScene();   // (and the layout)
   progress = goal = lead = start0.at;
   speed = 0;
+  freeMix = Number(free);
   finale = 0;
   const instant = reduceMotion;
   renderer.setCamera(cameraPose(progress, clock()).matrix, FOV);
@@ -1398,11 +1426,10 @@ async function goNight() {
   root.classList.toggle('cv-swift', start0.named);
   root.classList.add('cv-night');
   exposureTarget = 0.55;
-  // the quality is not judged while the page changes (its frames are slow)
-  renderer.holdUntil = clock() + 7;
   if (!instant && window.innerWidth >= 760) {
     const asides = [...document.querySelectorAll('.cv-aside')];
-    asides.forEach((aside) => { aside.style.maxHeight = `${aside.offsetHeight}px`; });
+    const heights = asides.map((aside) => aside.offsetHeight);
+    asides.forEach((aside, i) => { aside.style.maxHeight = `${heights[i]}px`; });
     requestAnimationFrame(() => {
       root.classList.add('cv-tuck');
       asides.forEach((aside) => { aside.style.maxHeight = '0px'; });
@@ -1424,20 +1451,19 @@ async function goNight() {
 async function liftOff() {
   // (its own changes and those inside it, its side panel tucking away;
   // not the endless ones)
-  const changing = panels.flatMap((panel) => (panel.getAnimations ? panel.getAnimations({ subtree: true }) : []))
+  const changing = (camera.getAnimations?.({ subtree: true }) ?? [])
     .filter((a) => a.effect?.getTiming().iterations !== Infinity);
   await Promise.all(changing.map((a) => a.finished.catch(() => {})));
   if (look !== 'night' || root.classList.contains('cv-3d')) return;
-  const t = clock();
-  const { at, lead: lit, named } = start0;   // the place the camera is at (startScene)
-  const before = view.path[at].cam;  // where the camera is (the layout of the page)
+  const { lead: lit, named } = start0;
+  const before = view.path[start0.at];   // where the camera is on paper
   const rects = panels.map((panel) => panel.getBoundingClientRect());
   // their text keeps its width (content-box: the width of the text); one
   // not on the page (a project's own panel: hidden on paper) is as wide
   // as its chapter's
-  const widths = panels.map((panel) => getComputedStyle(panel).width);
+  const widths = phone ? null : panels.map((panel) => getComputedStyle(panel).width);
   panels.forEach((panel, i) => {
-    panel.style.width = rects[i].height ? widths[i] : widths[detourOf(i)?.chapter ?? 0];
+    if (widths) panel.style.width = rects[i].height ? widths[i] : widths[detourOf(i)?.chapter ?? 0];
     panel.classList.add('is-open');
   });
   root.classList.remove('cv-tuck', 'cv-swift');
@@ -1447,25 +1473,26 @@ async function liftOff() {
   // in the street the page's scroll is the camera's place: the browser
   // must not put back one it kept when its back button is used (popstate)
   history.scrollRestoration = 'manual';
-  progress = goal = lead = at;
   layout();
-  showBar();
+  const at = firstPlace(before.panel);
+  progress = goal = lead = at;
   // the camera stays where it was, for now (camShift)
+  const t = motionTime;
   const after = view.path[at].cam;
-  camShift = reduceMotion ? null : { lat: before.lat - after.lat, y: before.y - after.y, start: t, duration: named ? SWIFT_FLIGHT : CAM_SHIFT };
+  camShift = reduceMotion ? null : { lat: before.cam.lat - after.lat, y: before.cam.y - after.y, start: t, duration: named ? SWIFT_FLIGHT : CAM_SHIFT };
   const cam = cameraPose(at, t);
   // (one not on the page: in its place at once, out of sight down its
   // detour; they leave one after the other, the camera's first)
   const first = view.path[at].panel ?? panels.length - 1;
   flights = panels.map((_, i) => (reduceMotion || !rects[i].height ? null : makeFlight(i, pagePose(rects[i], cam), t + Math.abs(i - first) * 0.12, named && i === first ? SWIFT_FLIGHT : FLIGHT_MIN)));
-  shown = '';
   // the city's lights power on now, in a wave along the way, as the panels
   // fly by (generate.js powerDelay): they seem to switch it on
   // (started at a scene further on: from there, lit already)
-  renderer.powerOn(t - lit);
+  renderer.powerOn(clock() - lit);
   // in place now, before the browser draws: no jump
   placePanels(cam, t);
   showWhere();
+  showBar();   // scrolling can force layout: after all the style changes
   exposureTarget = 1;
 }
 
@@ -1511,6 +1538,8 @@ function goPlain() {
       panel.style.scale = '';
       panel.style.transition = '';
       panel.cvStyle = {};
+      panel.cvShown = false;
+      panel.cvShownAt = undefined;
       panel.querySelector('.cv-hangers')?.remove();
     });
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1597,32 +1626,40 @@ function swapGlitch(panel, shown) {
 // where it hangs on a computer: seen as the camera comes, it gives way to
 // the panel itself, the sheet, once there (placePanels). A copy for the
 // eye only: hidden from screen readers, no keyboard, no clicks (inert),
-// no ids. Made at the first frame in the street (the panels have their
-// width then), made again when the layout changes.
+// no ids. Only make a copy when it first comes into view.
 const previewBox = document.createElement('div');
 previewBox.className = 'cv-previews';
 previewBox.setAttribute('aria-hidden', 'true');
 // (before the camera's layer: under the sheets, which are in it)
 camera.before(previewBox);
-let previews = null;
-function makePreviews() {
-  previews = panels.map((panel) => {
-    const twin = panel.cloneNode(true);
-    twin.removeAttribute('id');
-    twin.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
-    twin.classList.remove('is-here', 'is-flying', 'is-landing');
-    twin.classList.add('cv-preview', 'is-open');
-    twin.removeAttribute('hidden');
-    twin.inert = true;
-    for (const name of ['opacity', 'scale', 'visibility', 'pointerEvents', 'clipPath']) twin.style[name] = '';
-    twin.style.opacity = '0';
-    previewBox.append(twin);
-    return twin;
-  });
+const previews = [];
+function makePreview(panel) {
+  const twin = panel.cloneNode(true);
+  twin.removeAttribute('id');
+  twin.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+  twin.classList.remove('is-here', 'is-flying', 'is-landing', 'cv-swap-in', 'cv-swap-out');
+  twin.classList.add('cv-preview', 'is-open');
+  twin.removeAttribute('hidden');
+  twin.inert = true;
+  // Keep the content's own styles (notably each project's --tint).
+  // placePanels sets the twin's transform, clip and opacity below.
+  for (const name of ['visibility', 'pointerEvents', 'transition']) twin.style[name] = '';
+  previewBox.append(twin);
+  return twin;
 }
 function dropPreviews() {
   previewBox.replaceChildren();
-  previews = null;
+  previews.length = 0;
+}
+
+// In camera space, bound all four corners of the preview and its glow.
+// Most haven't lifted into view yet: don't lay out or clip their text.
+function outsideView(m, v, st) {
+  const p = multiply(v, m);   // middle of the top edge, y pointing up
+  const centre = (i) => p[12 + i] - p[4 + i] * st.h / 2;
+  const radius = (i) => Math.abs(p[i]) * (st.w / 2 + 60) + Math.abs(p[4 + i]) * (st.h / 2 + 60);
+  const scale = (radius(2) - centre(2)) / (2 * view.focal);
+  return Math.abs(centre(0)) > radius(0) + view.W * scale || Math.abs(centre(1)) > radius(1) + view.H * scale;
 }
 // A phone's sheet: "◂ swipe ▸" over the bar (cv.css cv-swipe) until the
 // visitor first moves, here or on an earlier visit (remembered)
@@ -1664,15 +1701,21 @@ document.addEventListener('keydown', (event) => {
 // it (from: [its number on the path left, on the new one]). Neither the
 // camera nor the scroll bar moves.
 function usePath(path, from = null) {
+  // We change roads within a small tolerance of the junction. Preserve
+  // the actual distance to it: 1% of a long street isn't 1% of a short one.
+  const branch = Math.min(view.active.branch, path.branch);
+  if (from || progress > branch) {
+    const [before, after] = from ?? [branch, branch];
+    const old = distances(view.active), next = distances(path);
+    progress = placeAt(next, next[after] + distanceAt(old, progress) - old[before]);
+    goal += after - before;
+  }
   activeKey = path.key;
   view.active = path;
   view.path = path.places;
-  if (from) {
-    const by = from[1] - from[0];
-    progress += by;
-    lead += by;
-    goal += by;
-  }
+  // The lead can be several places ahead on a road we're no longer on,
+  // even beyond the end of the new one. Keep the velocity at the fork.
+  lead = progress;
   showBar();
   shown = '';
 }
@@ -1887,7 +1930,7 @@ function setDark(on) {
   if (!renderer || !view) return;
   // where the camera is, and when the power-on wave reached that place
   // (generate.js waveDelay: from the first panel, LIGHT_SPEED along the way)
-  const m = cameraPose(progress, clock()).matrix;
+  const m = cameraPose(progress, motionTime).matrix;
   const path = view.path, i = Math.min(path.length - 1, Math.max(0, Math.floor(progress)));
   const j = Math.min(path.length - 1, i + 1);
   const along = lerp(path[i].s, path[j].s, Math.min(1, progress - i));
@@ -1906,7 +1949,29 @@ window.addEventListener('keydown', (event) => {
   else if (event.key === 'Escape' && !view.active.main) { event.preventDefault(); goBack(); }
 });
 
-let resizeTimer;
+// The first view of a panel, or the credits. A tall panel can occupy
+// several places on one screen but just one on another.
+function firstPlace(panel) {
+  return panel === undefined ? view.path.length - 1 : view.active.spans.get(panel)[0];
+}
+
+let resizeTimer, resizePending = false;
+function resizeView(street) {
+  resizePending = false;
+  renderer.resize();
+  if (look !== 'night') return;
+  const old = view.path;
+  layout();
+  // Keep gliding through a resize, including a fractional free-view
+  // position. Only re-anchor if a tall panel gained or lost a step.
+  if (old.length !== view.path.length || old.some((place, i) => place.panel !== view.path[i].panel)) {
+    progress = goal = lead = firstPlace(old[Math.round(goal)].panel);
+    if (!street) start0.at = goal;
+    speed = 0;
+  }
+  if (street) showBar();
+}
+
 // (a phone's toolbar, hiding as the page scrolls, changes the window's
 // height by a little: ignored, or the city would be laid out again
 // mid-scroll and the camera jump. On a computer, full screen or a toolbar
@@ -1921,17 +1986,8 @@ window.addEventListener('resize', () => {
     if (window.innerWidth === w && (window.innerHeight === h || (phone && Math.abs(window.innerHeight - h) < 0.2 * h))) return;
     lastSize = [window.innerWidth, window.innerHeight];
     if (!renderer) return;
-    renderer.resize();
-    if (look !== 'night') return;
-    // the place the camera is at (or going to) stays the same: the camera
-    // is put there, and the bar (a new height changes the step)
-    const street = root.classList.contains('cv-3d') && view;
-    layout();
-    if (street) {
-      progress = goal = lead = Math.round(goal);
-      speed = 0;
-      showBar();
-    }
+    if (running) resizePending = true;
+    else renderer.resize();
   }, 120);
 });
 

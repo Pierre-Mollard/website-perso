@@ -601,6 +601,8 @@
   }
   .cv-night .cv-section::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
   .cv-night .cv-section::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  /* Only the header and this spacer count toward the tour's height. */
+  .cv-3d body main { padding: 0; }
   .cv-3d .cv-scroll { height: var(--cv-scroll, 300vh); }
   /* the camera rests on a place, never between two: the wheel, a swipe,
      the keys step from one to the next; the scroll bar, let go of, comes
@@ -957,6 +959,9 @@
     transition: opacity 0.2s ease;
   }
   .cv-3d.cv-sheet .cv-camera .cv-hangers, .cv-3d.cv-sheet .cv-camera .cv-scan, .cv-3d.cv-sheet .cv-camera .cv-flash { display: none; }
+  /* The moving previews are separate. Lay out a sheet's text only as
+     its camera approaches, in time for the crossfade. */
+  .cv-3d.cv-sheet .cv-camera > .cv-section:not(.is-here) { content-visibility: hidden; }
   /* its side panel inside it, at its end (as on a narrow screen) */
   .cv-3d.cv-sheet .cv-camera .cv-aside { position: static; width: auto; margin-top: 1rem; }
   .cv-3d.cv-sheet .cv-camera .is-open .cv-aside { transform: none; opacity: 1; }

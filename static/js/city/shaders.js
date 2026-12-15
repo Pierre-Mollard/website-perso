@@ -2,7 +2,7 @@
   The shaders of the city: programs in GLSL (a C-like language) that run on
   the graphics card, for every corner (vertex shaders) and every pixel
   (fragment shaders) of what is drawn. renderer.js compiles them, with a
-  few #defines put on top (gl.js program()): MAX_LIGHTS, HEROES, LAMP_ROWS,
+  few #defines put on top (gl.js programs()): MAX_LIGHTS, BANDS, HEROES, LAMP_ROWS,
   HOME_GRID, HOME_ZERO.
 
   Colours are computed in "linear light" and can be much brighter than
@@ -108,6 +108,7 @@ vec3 fogGlow(vec3 rd, float t) {
 vec3 applyFog(vec3 color, vec3 p) {
   vec3 v = p - uCamPos;
   float t = length(v);
+  if (t <= CLEAR) return color;
   vec3 rd = v / t;
   float transmit = exp(-fogDepth(rd, t));
   vec3 c = color * transmit + uFogColor * (1.0 - transmit) + fogGlow(rd, t);
@@ -271,10 +272,10 @@ uniform vec2 uLampCount[LAMP_ROWS]; // how many in the row, the first's state
 uniform int uLampRows;
 uniform vec2 uLampHead;   // the lamps' height, the reach of their light
 uniform vec3 uLampColor;  // their colour x power
-// Which of the lights of the moment can reach what this draw holds (one bit
-// per light, renderer.js lightMask): a light out of reach of a whole cell
-// of the city adds nothing there, so its pixels skip it.
-uniform uint uLightMask;
+// One bit per light. The intersection of the bands along x, y and z
+// gives a short list even on the ground, which spans the whole city.
+uniform uvec3 uLightBands[BANDS];
+uniform vec4 uBandGrid;   // origin, bands per world unit (renderer.js)
 out vec4 outColor;
 
 // the state of a sign, a lamp... (renderer.js): 0 off .. 1 on; index 0: always on
@@ -289,6 +290,7 @@ float gridAt(vec4 g, float since, float d, float jitter) {
   return x < 0.0 ? 1.0 : x < 0.6 ? mix(0.08, 1.0, flick * step(x / 0.6, hash11(floor(x * 14.0) + jitter * 13.0))) : 0.0;   // cut: flickers, dies
 }
 float gridLevel(vec2 p, float jitter) {
+  if (uGrid.z >= GRID_MAX + 1.2) return uGrid.w;
   float now = gridAt(uGrid, uGrid.z, distance(p, uGrid.xy), jitter);
   if (uGridPrev.w < -0.5) return uGrid.w > 0.5 ? 1.0 : now;
   float then = gridAt(uGridPrev, uGridPrev.z, distance(p, uGridPrev.xy), jitter);
@@ -340,7 +342,7 @@ vec3 lightOne(vec3 p, vec3 n, vec3 v, vec3 r, vec3 across, vec3 albedo, float sp
               vec3 pos, vec3 color, vec4 dir, float range, float tile) {
   vec3 l = pos - p;
   float d2 = dot(l, l);
-  if (d2 > range * range) return vec3(0.0);
+  if (d2 > range * range || (wet == 0.0 && dot(n, l) <= 0.0)) return vec3(0.0);
   float d = sqrt(d2);
   l /= d;
   float q = d2 / (range * range);   // (d / range)², squared again: its 4th power, without pow()
@@ -381,9 +383,10 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 albedo, float spec, float gloss, float w
   vec3 r = reflect(-v, n);
   // (sideways to the mirrored view: only a wet street's streaks need it, lightOne)
   vec3 across = wet > 0.0 ? acrossOf(r) : vec3(0.0);
-  for (int i = 0; i < MAX_LIGHTS; i++) {
-    if (i >= uLightCount) break;
-    if ((uLightMask & (1u << uint(i))) == 0u) continue;
+  ivec3 band = ivec3(clamp((p - uBandGrid.xyz) * uBandGrid.w, 0.0, float(BANDS - 1)));
+  uint mask = uLightBands[band.x].x & uLightBands[band.y].y & uLightBands[band.z].z;
+  for (int i = 0; mask != 0u; i++, mask >>= 1u) {
+    if ((mask & 1u) == 0u) continue;
     color += lightOne(p, n, v, r, across, albedo, spec, gloss, wet,
                       uLightPos[i].xyz, uLightColor[i].rgb, uLightDir[i], uLightPos[i].w, uLightColor[i].w);
   }
@@ -474,7 +477,18 @@ float lightCover(vec3 p, vec3 n, vec3 h) {
   return (abs(n.x) > 0.5 ? 1.0 : c.x) * (abs(n.y) > 0.5 ? 1.0 : c.y) * (abs(n.z) > 0.5 ? 1.0 : c.z);
 }
 
-vec3 building(vec3 p, vec3 n, vec3 v) {
+// Describe the surface here and light it once in main(). Some drivers
+// used to inline a copy of the entire lighting loop at every material,
+// including three copies just for the different kinds of LED screen.
+struct Surface {
+  vec3 albedo;
+  float spec;
+  float gloss;
+  float wet;
+  vec3 emit;
+};
+
+Surface building(vec3 p, vec3 n, vec3 v) {
   vec3 albedo = vC.rgb;
   float style = mod(vC.w, 8.0);   // generate.js facade(): 0 grid .. 6 glass tower
   float shopCode = floor(vC.w / 8.0);   // its face with shops (generate.js mass)
@@ -593,10 +607,10 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
       gloss = mix(gloss, 200.0, shop * frame * open);
     }
   }
-  return shade(p, n, v, albedo, spec, gloss, 0.0) + emit;
+  return Surface(albedo, spec, gloss, 0.0, emit);
 }
 
-vec3 groundColor(vec3 p, vec3 n, vec3 v) {
+Surface ground(vec3 p, vec3 n, vec3 v) {
   float type = vD.x;  // 0: a road along z, 1: pavement, 2: a road along x, 3: the rest, 4: a square
   vec3 albedo = vC.rgb;
   float wet = 0.0;
@@ -637,18 +651,19 @@ vec3 groundColor(vec3 p, vec3 n, vec3 v) {
     }
     albedo *= mix(1.0, 0.5, wet);  // wet ground is darker...
   }
-  vec3 color = shade(p, n, v, albedo, mix(0.05, 1.0, wet), mix(16.0, 400.0, wet), wet);
-  if (type < 2.5 || type > 3.5) color += lampLight(p, n, v, albedo, mix(0.05, 1.0, wet), mix(16.0, 400.0, wet), wet);
+  float spec = mix(0.05, 1.0, wet), gloss = mix(16.0, 400.0, wet);
+  vec3 extra = vec3(0.0);
+  if (type < 2.5 || type > 3.5) extra = lampLight(p, n, v, albedo, spec, gloss, wet);
   // ...and mirrors the sky's haze
   float fresnel = pow5(1.0 - max(dot(n, v), 0.0));
-  return color + uFogColor * wet * (0.12 + 0.8 * fresnel);
+  return Surface(albedo, spec, gloss, wet, extra + uFogColor * wet * (0.12 + 0.8 * fresnel));
 }
 
-vec3 signColor(vec3 p, vec3 n, vec3 v) {
+Surface signBoard(vec3 n) {
   bool thinZ = vB.z < vB.x;  // a blade (seen along z) or flat on a front (seen along x)
   bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
   float state = stateOf(vB.w);
-  if (!face) return shade(p, n, v, vec3(0.03), 0.3, 40.0, 0.0);
+  if (!face) return Surface(vec3(0.03), 0.3, 40.0, 0.0, vec3(0.0));
   // where on its word: read left to right from whichever side it's seen
   float u = thinZ ? (n.z > 0.0 ? vLocal.x + 0.5 : 0.5 - vLocal.x)
                   : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
@@ -662,7 +677,7 @@ vec3 signColor(vec3 p, vec3 n, vec3 v) {
     ? (c * t.g * 0.3 + core * t.b) * strength         // a lightbox: filled letters
     : (core * t.r + c * t.g * 0.06) * strength;       // neon tubes
   vec3 off = c * (t.r + t.b) * 0.03 + vec3(0.006);
-  return mix(off, on, state) + shade(p, n, v, vec3(0.02), 0.5, 80.0, 0.0);
+  return Surface(vec3(0.02), 0.5, 80.0, 0.0, mix(off, on, state));
 }
 
 // ---- the screens: little pixel ads, in an embedded theme
@@ -1160,18 +1175,19 @@ vec3 ad(float program, vec2 uv, vec2 res, float t, float seed) {
 const float ADS = 17.0;
 const float SURF_HOLD = 6.0;
 const float SURF_BURST = 0.45;   // s each side of a switch
-vec3 surfing(vec2 uv, vec2 res, float t, float seed) {
+vec3 playAd(bool surf, vec2 uv, vec2 res, float t, float seed) {
   float k = floor(t / SURF_HOLD);
   float into = t - k * SURF_HOLD;
   float edge = min(into, SURF_HOLD - into);   // s to the nearest switch
-  float burst = 1.0 - smoothstep(0.1, SURF_BURST, edge);
+  float burst = surf ? 1.0 - smoothstep(0.1, SURF_BURST, edge) : 0.0;
   vec2 px = floor(uv * res);
   // (the frame counted round small numbers: the hashes lose their
   // randomness on big ones, the snow would turn to a flat grey)
   float frame = mod(floor(t * 30.0), 97.0);
   float band = floor(px.y / 3.0);
   float slip = step(hash11(band + frame * 7.0 + seed), burst * 0.7) * (hash11(band * 3.1 + frame) - 0.5) * 0.3 * burst;
-  vec3 c = ad(mod(k, ADS), vec2(fract(uv.x + slip), uv.y), res, t, seed);
+  if (surf) uv.x = fract(uv.x + slip);
+  vec3 c = ad(surf ? mod(k, ADS) : vC.w, uv, res, t, seed);
   if (burst > 0.0) {
     float snow = hash21(px * 0.731 + vec2(frame * 1.37, frame * 0.53 + fract(seed) * 9.0));
     float rows = max(step(hash11(band * 1.7 + frame * 3.0 + seed), burst), step(0.85, burst));
@@ -1272,16 +1288,9 @@ vec3 ticker(vec2 uv, float width, float t) {
   return c * mix(0.75, smoothstep(0.5, 0.25, length(f - 0.5)) * 1.6, detail);
 }
 
-vec3 screenColor(vec3 p, vec3 n, vec3 v) {
-  bool thinZ = vB.z < vB.x;
-  bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
-  if (!face) return shade(p, n, v, vec3(0.03), 0.3, 40.0, 0.0);
-  float u = thinZ ? (n.z > 0.0 ? vLocal.x + 0.5 : 0.5 - vLocal.x)
-                  : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
-  float width = thinZ ? vB.x : vB.z;
-  vec2 uv = vec2(u, vLocal.y);
-  if (vC.w > 21.5 && vC.w < 22.5) return ticker(uv, width, uTime) * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
-  if (vC.w > 19.5 && vC.w < 21.5) return credits(uv, width, stateOf(vB.w), uTime) * 3.0 + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
+vec3 screenLight(vec2 uv, float width) {
+  if (vC.w > 21.5 && vC.w < 22.5) return ticker(uv, width, uTime) * stateOf(vB.w);
+  if (vC.w > 19.5 && vC.w < 21.5) return credits(uv, width, stateOf(vB.w), uTime);
   // an LED matrix: big pixels, about 46 across its short side (fewer on
   // a small screen, whose LEDs can't be smaller than 14 units)
   float pitch = max(min(width, vB.y) / 46.0, 14.0);
@@ -1306,7 +1315,7 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
     c = vC.rgb * max(a.r, a.b) * 1.2;
   } else {
     vec2 auv = vec2(cellUv.x, cellUv.y / (1.0 - CAPTION)), ares = vec2(res.x, floor(res.y * (1.0 - CAPTION)));
-    c = surf ? surfing(auv, ares, t, seed) : ad(vC.w, auv, ares, t, seed);
+    c = playAd(surf, auv, ares, t, seed);
     c = mix(c, c * vC.rgb * 1.4, 0.3);  // tinted a little by the screen's colour
   }
   // round LEDs up close; from afar, flat (no shimmering)
@@ -1314,7 +1323,7 @@ vec3 screenColor(vec3 p, vec3 n, vec3 v) {
   vec2 fw = fwidth(uv * res);
   float detail = 1.0 - smoothstep(0.25, 0.7, max(fw.x, fw.y));
   c *= mix(0.75, smoothstep(0.5, 0.25, length(f - 0.5)) * 1.6, detail);
-  return c * 3.0 * stateOf(vB.w) + vec3(0.004) + shade(p, n, v, vec3(0.005), 0.6, 120.0, 0.0);
+  return c * stateOf(vB.w);
 }
 
 // ---- a drive-in (generate.js drive-ins): a side project's picture, as a
@@ -1341,13 +1350,14 @@ vec3 filmPicture(float slot, vec2 uv, float lod) {
 // second, the film jittering a little in the gate, specks of dust and now
 // and then a scratch; where the picture is black, the cloth still faintly
 // lit. vC.w: its slot. Both faces (the back one, against the wall, unseen).
-vec3 filmColor(vec3 p, vec3 n, vec3 v) {
+Surface screen(vec3 n, bool film) {
   bool thinZ = vB.z < vB.x;
   bool face = thinZ ? abs(n.z) > 0.5 : abs(n.x) > 0.5;
-  if (!face) return shade(p, n, v, vec3(0.05), 0.3, 40.0, 0.0);
+  if (!face) return Surface(vec3(film ? 0.05 : 0.03), 0.3, 40.0, 0.0, vec3(0.0));
   float u = thinZ ? (n.z > 0.0 ? vLocal.x + 0.5 : 0.5 - vLocal.x)
                   : (n.x > 0.0 ? 0.5 - vLocal.z : vLocal.z + 0.5);
   vec2 uv = vec2(u, vLocal.y);
+  if (!film) return Surface(vec3(0.005), 0.6, 120.0, 0.0, screenLight(uv, thinZ ? vB.x : vB.z) * 3.0 + vec3(0.004));
   // (the frame counted round small numbers: the hashes lose their randomness on big ones)
   float frame = mod(floor(uTime * 24.0), 251.0);
   float flicker = 0.93 + 0.07 * hash11(frame);
@@ -1358,7 +1368,7 @@ vec3 filmColor(vec3 p, vec3 n, vec3 v) {
   float scratch = step(0.985, hash11(frame * 3.3)) * (1.0 - smoothstep(0.0, 0.003, abs(uv.x - hash11(frame * 5.1))));
   float specks = step(0.9993, hash21(floor(uv * vec2(320.0, 180.0)) + frame * 1.3));
   vec3 col = (img * spot * flicker + 0.015) * vC.rgb * (1.0 - 0.8 * specks) + vec3(0.15 * scratch);
-  return col * 2.4 * stateOf(vB.w) + shade(p, n, v, vec3(0.03), 0.6, 30.0, 0.0);
+  return Surface(vec3(0.03), 0.6, 30.0, 0.0, col * 2.4 * stateOf(vB.w));
 }
 
 // The beam: the light in the haze between the lens and the screen, in a
@@ -1513,15 +1523,19 @@ void main() {
     return;
   }
   vec3 color;
-  if (kind == 0.0) color = building(p, n, v);
-  else if (kind == 1.0) color = shade(p, n, v, vC.rgb, 0.04 + vC.w * 0.5, 16.0 + vC.w * 120.0, 0.0);
-  else if (kind == 2.0) color = vC.rgb * vC.w * stateOf(vB.w) * lightCover(p, n, halfPixel);
-  else if (kind == 3.0) color = signColor(p, n, v);
-  else if (kind == 4.0) color = groundColor(p, n, v);
-  else if (kind == 7.0) color = screenColor(p, n, v);
-  else if (kind == 9.0) color = filmColor(p, n, v);
-  else if (vC.w < 0.0) color = shade(p, n, v, vC.rgb, 0.6, 90.0, 0.0);  // a car's body
-  else color = vC.rgb * vC.w * lightCover(p, n, halfPixel);  // a car's lights
+  if (kind == 2.0 || (kind == 5.0 && vC.w >= 0.0)) {
+    color = vC.rgb * vC.w * lightCover(p, n, halfPixel);
+    if (kind == 2.0) color *= stateOf(vB.w);  // cars keep their lights
+  } else {
+    Surface s;
+    if (kind == 0.0) s = building(p, n, v);
+    else if (kind == 1.0) s = Surface(vC.rgb, 0.04 + vC.w * 0.5, 16.0 + vC.w * 120.0, 0.0, vec3(0.0));
+    else if (kind == 3.0) s = signBoard(n);
+    else if (kind == 4.0) s = ground(p, n, v);
+    else if (kind == 5.0) s = Surface(vC.rgb, 0.6, 90.0, 0.0, vec3(0.0));  // a car's body
+    else s = screen(n, kind == 9.0);
+    color = s.emit + shade(p, n, v, s.albedo, s.spec, s.gloss, s.wet);
+  }
   outColor = vec4(applyFog(color, p) * uEncode, 1.0);
 }
 `;

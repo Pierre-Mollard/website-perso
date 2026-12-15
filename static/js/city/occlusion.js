@@ -82,8 +82,6 @@ function across(poly, u) {
 // each cell listing the blocks over it): only those in the cells under the
 // space between the camera and the panel are looked at, a few dozen of
 // the thousands of the city (this runs for every panel, every frame).
-// And a panel seen from where it was last time, as it was, gets the same
-// answer again without working it out (the camera at rest: most frames).
 const GRID = 2000;
 const heights = new Float64Array(8);   // (work space: a block's corners over a panel's plane)
 export function makeOcclusion(solids) {
@@ -100,7 +98,8 @@ export function makeOcclusion(solids) {
   const seenAt = new Int32Array(solids.length);
   let query = 0;
   const found = [];
-  // the blocks whose cells meet the box lo..hi, in their order in `solids`
+  // The blocks whose cells meet the box lo..hi. Their order doesn't
+  // matter: the columns below merge the shadows before drawing the clip.
   const near = (lo, hi) => {
     query++;
     found.length = 0;
@@ -109,22 +108,37 @@ export function makeOcclusion(solids) {
         for (const i of grid[z * nx + x]) if (seenAt[i] !== query) { seenAt[i] = query; found.push(i); }
       }
     }
-    return found.sort((a, b) => a - b);
+    return found;
   };
-  const memo = new Map();   // panel index -> { key, value }: the last answer
   return function visible(camera, panel) {
-    const key = `${camera.join()}|${panel.origin.join()}|${panel.right.join()}|${panel.up.join()}|${panel.normal.join()}|${panel.width}|${panel.pad}|${panel.u0}|${panel.u1}|${panel.v0}|${panel.v1}`;
-    const last = memo.get(panel.index);
-    if (last && last.key === key) return last.value;
-    const value = work(camera, panel);
-    memo.set(panel.index, { key, value });
-    return value;
+    return clip(camera, panel, solids, near);
   };
-  function work(camera, panel) {
+}
+
+// The four sides of the pyramid from the eye to the padded panel. A
+// block wholly outside any one side cannot cast a shadow on the panel.
+// Test its farthest corner along the inward normal, before projecting
+// all eight corners and building a polygon.
+function outside(block, eye, plane) {
+  const [x, y, z] = plane;
+  return x * ((x > 0 ? block.x1 : block.x0) - eye[0])
+    + y * ((y > 0 ? block.top : block.y0) - eye[1])
+    + z * ((z > 0 ? block.z1 : block.z0) - eye[2]) < -0.01;
+}
+
+function clip(C, panel, solids, near) {
   const { origin: O, right: R, up: U, normal: N, width, index = -1, pad = 0, u0, u1, v0, v1 } = panel;
-  const C = camera;
-  let sC = dot(N, [C[0] - O[0], C[1] - O[1], C[2] - O[2]]);
+  const eye = [C[0] - O[0], C[1] - O[1], C[2] - O[2]];
+  let sC = dot(N, eye);
   if (Math.abs(sC) < 1) return null;
+  // On the panel, each side's equation is just a bound along R or U.
+  // Tilt it about that edge until the eye lies on the plane too.
+  const side = (axis, bound, sign) => {
+    const tilt = (bound - dot(axis, eye)) / sC;
+    return axis.map((a, i) => sign * (a + tilt * N[i]));
+  };
+  const left = side(R, u0 - pad - width / 2, 1), right = side(R, u1 + pad - width / 2, -1);
+  const top = side(U, pad - v0, -1), bottom = side(U, -v1 - pad, 1);
   const flip = Math.sign(sC);
   sC *= flip;
   const sMax = 0.995 * sC;   // nearer the camera than that: no matter (it would spread to infinity)
@@ -140,6 +154,7 @@ export function makeOcclusion(solids) {
     // only blocks in the space between the camera and the region
     if (f.x0 > hi[0] || f.x1 < lo[0] || f.y0 > hi[1] || f.top < lo[1] || f.z0 > hi[2] || f.z1 < lo[2]) continue;
     if (f.panel !== undefined && f.panel === index) continue;
+    if (outside(f, C, left) || outside(f, C, right) || outside(f, C, top) || outside(f, C, bottom)) continue;
     // (each corner's height over the panel's plane, first without making
     // any array: most blocks stop here, wholly behind it or beyond the camera)
     let sLo = Infinity, sHi = -Infinity;
@@ -178,6 +193,12 @@ export function makeOcclusion(solids) {
     const us = poly.map((p) => p[0]), vs = poly.map((p) => p[1]);
     const minU = Math.min(...us), maxU = Math.max(...us);
     if (minU - pad > u1 || maxU + pad < u0 || Math.min(...vs) - pad > v1 || Math.max(...vs) + pad < v0) continue;
+    // One convex shadow covers all four corners: no need for columns
+    // or the other buildings behind it.
+    if (minU <= u0 && maxU >= u1) {
+      const a = across(poly, u0), b = across(poly, u1);
+      if (a && b && a[0] <= v0 && a[1] >= v1 && b[0] <= v0 && b[1] >= v1) return 'hidden';
+    }
     shadows.push({ poly, minU, maxU });
   }
   if (!shadows.length) return null;
@@ -289,5 +310,4 @@ export function makeOcclusion(solids) {
     k = m + 1;
   }
   return `path(evenodd, "${d}")`;
-  }
 }
