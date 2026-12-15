@@ -6,10 +6,17 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-15
+
+The CV is online, with its 3D night city.
+
+Faster pages too, after a performance audit (Lighthouse on phones, tablets
+and desktops, before the CV was added): every page scored 99 or 100 on
+every device, each page loads about 590 KB less (maxicom 2.5 MB less), and
+nothing jumps while a page loads any more.
+
 ### Added
-- A CV page (`/cv/`, WEB-3), still a draft (preview only, until the
-  last placeholders in `content/cv.toml` are replaced; the build refuses
-  to publish it while one is left). Its texts are the validated CV, in
+- A CV page (`/cv/`, WEB-3). Its texts are the validated CV, in
   French, and their English translation. It opens as a plain
   CV on paper; then the paper fades, a 3D night city lights up behind it,
   and each section lifts off the page to hang as a panel in the city.
@@ -157,7 +164,7 @@ its section below becomes the notes of the GitHub release (see README.md).
   when the camera moves on. With the mouse over a panel, the city behind
   it fades to almost grey over a second or so, so the text stands out,
   and gets its colour back when the mouse leaves (not on a phone, whose
-  sheet covers the city). The "draft" badge is gone from the CV. On the
+  sheet covers the city). On the
   side projects' rooftop, Claude (the Claude Code mascot) stands on a sun
   lounger in sunglasses, a glowing cocktail on a table beside it. Pressed again, the
   power comes back the same way, each light stuttering on. The
@@ -170,6 +177,12 @@ its section below becomes the notes of the GitHub release (see README.md).
   moves a little, or is left out; balconies stop where a screen hangs).
   The panels are glass a little more opaque, the city blurred behind
   them, for reading.
+- Videos on project pages: a media file can be an `.mp4` with a `poster`
+  (its first frame, shown at once). It loads and plays only when on screen
+  (`static/js/video.js`), and never for visitors who ask for less motion:
+  they keep the poster.
+- `scripts/make_video.py`: turns a GIF or an animated WebP into an `.mp4`
+  and its poster, keeping each frame's duration.
 
 ### Changed
 - New portrait on the CV and in the header. The home page sets the name
@@ -272,34 +285,6 @@ its section below becomes the notes of the GitHub release (see README.md).
   new `[as_written]` table: one page, no `/fr/` copy). It was never a page,
   but Google tried it (the old site's script held the string) and Search
   Console listed it as a 404.
-
-### Fixed
-- CV, night: the camera could get stuck before the end, the scroll bar at
-  the bottom and no way on: a second press while it was arriving at the end
-  of a detour, or a window made a little taller (full screen). Where the
-  visitor is going is now kept by the page itself; the scroll bar shows it,
-  and still sets it when moved by hand (`static/js/cv.js`, `goal`).
-- CV, night: the scroll bar covers the whole tour, the jobs and the
-  projects too: its thumb no longer changes size in the side streets, a
-  place on it is always the same panel, and dragging it to a job or a
-  project flies there.
-
-## [2.0.4] - 2026-12-09
-
-Faster pages, after a performance audit (Lighthouse on phones, tablets and
-desktops): every page now scores 99 or 100 on every device, each page
-loads about 590 KB less (maxicom 2.5 MB less), and nothing jumps while a
-page loads any more.
-
-### Added
-- Videos on project pages: a media file can be an `.mp4` with a `poster`
-  (its first frame, shown at once). It loads and plays only when on screen
-  (`static/js/video.js`), and never for visitors who ask for less motion:
-  they keep the poster.
-- `scripts/make_video.py`: turns a GIF or an animated WebP into an `.mp4`
-  and its poster, keeping each frame's duration.
-
-### Changed
 - The animations of the maxicom page (themes, plots, AI agent demo) and
   braille-snake's tmux demo are videos: 2 to 6 times lighter than the GIFs
   and animated WebPs they replace.
@@ -322,8 +307,19 @@ page loads any more.
   colour, like braille-snake and terminal-anim.
 - terminal-anim is marked "Work in progress": the library is not quite
   ready yet.
-- The tree-sitter-ptuscript pages (English and French) are in
+- The tree-sitter-ptuscript pages and the CV (English and French) are in
   `scripts/frozen-urls.txt`.
+
+### Fixed
+- CV, night: the camera could get stuck before the end, the scroll bar at
+  the bottom and no way on: a second press while it was arriving at the end
+  of a detour, or a window made a little taller (full screen). Where the
+  visitor is going is now kept by the page itself; the scroll bar shows it,
+  and still sets it when moved by hand (`static/js/cv.js`, `goal`).
+- CV, night: the scroll bar covers the whole tour, the jobs and the
+  projects too: its thumb no longer changes size in the side streets, a
+  place on it is always the same panel, and dragging it to a job or a
+  project flies there.
 
 ## [2.0.3] - 2026-12-09
 

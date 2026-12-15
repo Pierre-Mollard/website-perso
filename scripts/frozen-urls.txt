@@ -67,6 +67,10 @@
 /tree-sitter-ptuscript/
 /fr/tree-sitter-ptuscript/
 
+# The CV (published in 2.1.0)
+/cv/
+/fr/cv/
+
 # Files at the root: app-ads.txt is read by AdMob, the icons by browsers
 /app-ads.txt
 /favicon.svg

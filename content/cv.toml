@@ -9,9 +9,8 @@
 # The texts are those of the validated CV (in French, 2026-12-11); the
 # English is a translation of it.
 #
-# draft = true: only in the preview (serve.py), never online. Remove it
-# once the content is final (WEB-42, WEB-43) and no placeholder is left.
-draft = true
+# Online since 2.1.0. To take it offline, add the line `draft = true` here:
+# the CV is then only in the preview (serve.py).
 
 title = { en = "CV", fr = "CV" }
 meta_description = { en = "CV of Pierre Mollard, embedded systems engineer: bare metal, RTOS, drivers, secure boot and embedded cybersecurity.", fr = "CV de Pierre Mollard, ingénieur systèmes embarqués : bare metal, RTOS, pilotes, secure boot et cybersécurité embarquée." }
