@@ -64,7 +64,6 @@ const root = document.documentElement;
 const cv = document.querySelector('.cv');
 const camera = document.querySelector('.cv-camera');
 const panels = [...document.querySelectorAll('.cv-section')];
-const scroller = document.querySelector('.cv-scroll');
 let canvas = document.querySelector('.cv-gl');   // (a new one after a release: release())
 const controls = document.querySelector('.cv-controls');
 const toggle = document.querySelector('.cv-toggle');
@@ -126,7 +125,7 @@ const LOOKS = {
   guided: { yaw: 0.025, pitch: 0.012, slide: 15, box: 1, band: 0 },
   free: { yaw: 0.32, pitch: 0.16, slide: 140, box: 0.82, band: 0.15 },
 };
-let free = false;                      // free view: wide look, the scroll stops anywhere
+let free = false;                      // free view: wide look, the camera stops anywhere
 const lookNow = () => (free ? LOOKS.free : LOOKS.guided);
 const SPEED = 9000;                    // a panel's flight from the page: units a second, along the way...
 const FLIGHT_MIN = 1.3, FLIGHT_MAX = 4;  // ...but never shorter nor longer than that (s)
@@ -501,7 +500,16 @@ function layout() {
   // the scroll: 90% of the window's height from one place to the next
   const step = 0.9 * H;
   const active = paths.find((p) => p.key === activeKey) ?? main;
-  view = { W, H, focal, narrow, compact, stops, paths, active, path: active.places, rails, step };
+  // the whole tour, in the page's order: every place of every panel, the
+  // jobs' and the projects' too, then the credits. What the scroll bar
+  // shows (barPlace); `firsts`: where each panel's first place is in it
+  const tour = [], firsts = [];
+  stops.forEach((st, i) => {
+    firsts.push(tour.length);
+    st.views.forEach((_, k) => tour.push({ panel: i, k }));
+  });
+  tour.push({ panel: -1, k: 0 });
+  view = { W, H, focal, narrow, compact, stops, paths, active, path: active.places, rails, step, tour, firsts };
   // A phone (or a narrow window): the panels are not in the street but
   // the one in front is a flat sheet from under the header down to the
   // buttons at most, scrolled with a finger (cv.css cv-sheet); the city
@@ -519,19 +527,47 @@ function layout() {
   fitScroll();
 }
 
-// The page as tall as the path now (a step per place), and where a scroll
-// comes to rest: on a place, if near one (cv.css scroll-snap; each mark
-// where the page is scrolled by i steps: from the page's top)
+// The page as tall as the whole tour, a step per place: the same on the
+// main road and on a detour, so the scroll bar's thumb keeps its size and
+// a place on the bar is always the same panel. At its bottom at the
+// credits (`rest`: what else is on the page, its margins)
 function fitScroll() {
-  const { path, step, H } = view;
-  root.style.setProperty('--cv-scroll', `${(path.length - 1) * step + H}px`);
-  const from = scroller.getBoundingClientRect().top + window.scrollY;
-  scroller.replaceChildren(...path.map((_, i) => {
-    const mark = document.createElement('div');
-    mark.className = 'cv-snap';
-    mark.style.top = `${i * step - from}px`;
-    return mark;
-  }));
+  const { tour, step, H } = view;
+  const length = (tour.length - 1) * step;
+  root.style.setProperty('--cv-scroll', `${length + H}px`);
+  const rest = root.scrollHeight - window.innerHeight - length;
+  if (rest > 0) root.style.setProperty('--cv-scroll', `${length + H - rest}px`);
+}
+
+// Where the visitor is going. `goal` is the only thing that says so: a key,
+// the wheel, a button, a swipe set it (go), the scroll bar too when it is
+// moved by hand (barMoved); the camera goes to it. The bar only shows it
+// (showBar): whatever the browser does with the bar (a window made taller,
+// a scroll cut short), the camera still goes where it was asked to.
+let goal = 0;       // a place of the path: 2, the third; 2.4, on the way (free view)
+let lead = 0;       // what the camera follows: it joins the goal in half a second, so it sets off gently
+let setOff = 0;     // not before then (clock): a phone's sheet fades out first (go)
+const LEAD = 6;     // how fast it joins it (1/s)
+let barAt = 0;      // where showBar last left the bar: elsewhere, the visitor moved it
+let barHeld = false;   // the visitor is moving it
+let byBar = false;     // what is going on comes from the bar: it must not be moved under the hand
+// where the camera is going, as a place of the tour: past what is between
+// (pending, mainNext: a panel or a place it reaches by another path)
+function barPlace() {
+  if (pending !== null) return view.firsts[pending];
+  const path = mainNext !== null ? view.paths[0] : view.active;
+  const at = Math.max(0, Math.min(path.places.length - 1, mainNext ?? goal));
+  const placeOf = (p) => {
+    const i = path.places[p].panel;
+    return i === undefined ? view.tour.length - 1 : view.firsts[i] + p - path.spans.get(i)[0];
+  };
+  return lerp(placeOf(Math.floor(at)), placeOf(Math.ceil(at)), at % 1);
+}
+function showBar() {
+  if (byBar) return;
+  window.scrollTo({ top: barPlace() * view.step, behavior: 'instant' });
+  barAt = window.scrollY;
+  barHeld = false;
 }
 
 // ------------------------------------------------------------ the camera
@@ -904,7 +940,7 @@ function frame(now) {
   // screen of 120 or 144 Hz too (twice the work for a camera this slow,
   // and a phone warms up). The browser calls frame() at the screen's rate:
   // a call too early after the last frame drawn is skipped.
-  const resting = !!view && look === 'night' && Math.abs(window.scrollY / view.step - progress) < 0.002 && Math.abs(speed) < 0.01 && !flights.some(Boolean);
+  const resting = !!view && look === 'night' && Math.abs(goal - progress) < 0.002 && Math.abs(speed) < 0.01 && !flights.some(Boolean);
   const settled = resting && t - lastMove > 2 && Math.abs(mouse.tx - mouse.x) < 0.002;
   // (resting at a quality that can't hold 60 a second: a steady 30 rather
   // than an uneven 35 to 50)
@@ -921,23 +957,24 @@ function frame(now) {
   lastTime = t;
   const work = performance.now();
 
-  // the camera glides after the scroll (glide) and the mouse
-  // (only in the street: before, the scroll is the paper's)
-  const target = !root.classList.contains('cv-3d') ? progress : view.step ? Math.min(view.path.length - 1, window.scrollY / view.step) : 0;
-  glide(target, dt);
+  // the camera glides to the goal (glide)
+  if (t >= setOff) lead = Math.abs(goal - lead) < 1e-4 ? goal : goal + (lead - goal) * Math.exp(-dt * LEAD);
+  glide(reduceMotion ? goal : lead, dt);
   // on a detour: back on the main road's path where they are the same
-  // place again, once the camera is there and the scroll at rest
+  // place again, once the camera is there (and staying there)
+  byBar = barHeld;
   const way = view.active;
-  if (!way.main && aim === null) {
-    if (target <= way.branch + 0.01 && progress <= way.branch + 0.01) leaveDetour(null);
-    else if (way.rejoin >= 0 && target >= way.rejoin - 0.01 && progress >= way.rejoin - 0.01) leaveDetour([way.rejoin, way.rejoinMain]);
+  if (!way.main) {
+    if (goal <= way.branch + 0.01 && progress <= way.branch + 0.01) leaveDetour(null);
+    else if (way.rejoin >= 0 && goal >= way.rejoin - 0.01 && progress >= way.rejoin - 0.01) leaveDetour([way.rejoin, way.rejoinMain]);
   }
   // a panel asked for further on (openPanel), once at the place to go from
-  if (pending !== null && aim === null && Math.abs(progress - target) < 0.01) {
+  if (pending !== null && Math.abs(progress - goal) < 0.01) {
     const i = pending;
     pending = null;
     flyToPanel(i);
   }
+  byBar = false;
   mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt * 3));
   mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt * 3));
   // the city's light: comes up slowly, goes quickly (back to plain)
@@ -1075,8 +1112,8 @@ function placePanels(cam, t) {
         // its top
         // (only once the camera is there, and where it is going: asked to
         // go elsewhere, it goes at once, before the camera moves: go)
-        const goal = aim ?? Math.round(window.scrollY / view.step);
-        const shown = p.arrived >= 1 && off < 0.03 && !!span && goal >= span[0] && goal <= span[1];
+        const to = Math.round(goal);
+        const shown = p.arrived >= 1 && off < 0.03 && !!span && to >= span[0] && to <= span[1];
         if (shown && panel.cvStyle?.opacity !== '1') { panel.scrollTop = 0; panel.cvShownAt = t; }
         // (in or out: a glitch, not a fade, swapGlitch)
         if (shown !== !!panel.cvShown) { panel.cvShown = shown; swapGlitch(panel, shown); }
@@ -1347,7 +1384,7 @@ async function goNight() {
   }
   if (look !== 'night') return;   // plain chosen meanwhile
   start0 = startScene();   // (and the layout)
-  progress = start0.at;
+  progress = goal = lead = start0.at;
   speed = 0;
   finale = 0;
   const instant = reduceMotion;
@@ -1392,7 +1429,7 @@ async function liftOff() {
   await Promise.all(changing.map((a) => a.finished.catch(() => {})));
   if (look !== 'night' || root.classList.contains('cv-3d')) return;
   const t = clock();
-  const { at, lead, named } = start0;   // the place the camera is at (startScene)
+  const { at, lead: lit, named } = start0;   // the place the camera is at (startScene)
   const before = view.path[at].cam;  // where the camera is (the layout of the page)
   const rects = panels.map((panel) => panel.getBoundingClientRect());
   // their text keeps its width (content-box: the width of the text); one
@@ -1410,10 +1447,9 @@ async function liftOff() {
   // in the street the page's scroll is the camera's place: the browser
   // must not put back one it kept when its back button is used (popstate)
   history.scrollRestoration = 'manual';
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  progress = at;
+  progress = goal = lead = at;
   layout();
-  if (at) window.scrollTo({ top: at * view.step, behavior: 'instant' });
+  showBar();
   // the camera stays where it was, for now (camShift)
   const after = view.path[at].cam;
   camShift = reduceMotion ? null : { lat: before.lat - after.lat, y: before.y - after.y, start: t, duration: named ? SWIFT_FLIGHT : CAM_SHIFT };
@@ -1426,7 +1462,7 @@ async function liftOff() {
   // the city's lights power on now, in a wave along the way, as the panels
   // fly by (generate.js powerDelay): they seem to switch it on
   // (started at a scene further on: from there, lit already)
-  renderer.powerOn(t - lead);
+  renderer.powerOn(t - lit);
   // in place now, before the browser draws: no jump
   placePanels(cam, t);
   showWhere();
@@ -1463,7 +1499,6 @@ function goPlain() {
     if (dark) setDark(false);
     dropPreviews();
     cv.style.perspective = '';
-    scroller.replaceChildren();
     setFree(false);
     panels.forEach((panel) => {
       panel.classList.remove('is-open', 'is-here', 'is-flying', 'is-landing', 'cv-aside-left');
@@ -1496,21 +1531,22 @@ document.querySelector('.cv-print').addEventListener('click', () => window.print
 
 // From one place to the next, one at a time: the camera always rests at a
 // panel (or the credits), never between two (Jira WEB-3, phase 3). A turn
-// of the wheel, a swipe, a key, a button: one step. Counted from where the
-// page is scrolled, or from where a step is taking it (aim: quick presses
-// add up). The scroll bar still works: it comes to rest on a place
-// (cv.css scroll-snap).
-let aim = null;
+// of the wheel, a swipe, a key, a button: one step, counted from where the
+// camera is going (goal: quick presses add up). The scroll bar still
+// works: it covers the whole tour, jobs and projects too (barMoved).
 function step(by) {
   if (!root.classList.contains('cv-3d') || !view) return;
   pending = null;   // (the visitor goes elsewhere: a panel asked for earlier is forgotten)
-  const at = aim ?? Math.round(window.scrollY / view.step);
+  const way = view.active;
+  // (past a detour's end already: counted from there, go)
+  const past = mainNext !== null && way.rejoin >= 0 && goal === way.rejoin ? mainNext - way.rejoinMain : 0;
+  const at = Math.round(goal) + past;
   // on the way back from a detour to its list ("Back to the list", the
   // camera not there yet): onward means along the main road, once at the
   // list (leaveDetour), not back into the detour
-  const way = view.active;
   if (!way.main && by > 0 && at === way.branch && progress > way.branch + 0.01) {
     mainNext = (mainNext ?? way.branch) + by;
+    showBar();
     return;
   }
   go(at + by);
@@ -1522,20 +1558,21 @@ let mainNext = null;   // the main road's place to go on to, once off the detour
 let pending = null;    // a panel to fly to once the camera is where it can go from (frame)
 function go(i) {
   const way = view.active;
+  mainNext = null;   // (asked to go elsewhere meanwhile: forgotten)
   if (!way.main && way.rejoin >= 0 && i > way.rejoin) {
     mainNext = way.rejoinMain + (i - way.rejoin);
     i = way.rejoin;
   }
-  aim = Math.max(0, Math.min(view.path.length - 1, i));
-  const top = aim * view.step;
-  if (view.compact && Math.abs(window.scrollY - top) > 1) moved();
-  const scroll = () => window.scrollTo({ top, behavior: reduceMotion ? 'instant' : 'smooth' });
+  const to = Math.max(0, Math.min(view.path.length - 1, i));
   // (a phone's sheet: it fades out first, the camera sets off after it,
   // SHEET_OUT s later; the next one shows once the camera is there:
   // placePanels)
-  clearTimeout(goLater);
-  if (view.compact && root.classList.contains('cv-3d') && Math.abs(window.scrollY - top) > 1) goLater = setTimeout(scroll, SHEET_OUT * 1000);
-  else scroll();
+  if (view.compact && Math.abs(to - goal) > 0.01) {
+    moved();
+    if (root.classList.contains('cv-3d')) setOff = clock() + SHEET_OUT;
+  }
+  goal = to;
+  showBar();
 }
 const SHEET_OUT = 0.2;
 const SHEET_IN = 0.34;   // (cv.css cv-swap-in: its twin stays under it until then)
@@ -1587,7 +1624,6 @@ function dropPreviews() {
   previewBox.replaceChildren();
   previews = null;
 }
-let goLater = 0;
 // A phone's sheet: "◂ swipe ▸" over the bar (cv.css cv-swipe) until the
 // visitor first moves, here or on an earlier visit (remembered)
 function moved() {
@@ -1625,17 +1661,19 @@ document.addEventListener('keydown', (event) => {
 
 // The camera's path changes, where the two are the same place: up to a
 // chapter's list (the same place numbers on both), or at the panel after
-// it (from: [its number on the path left, on the new one]). The scroll
-// moves with it; the camera doesn't.
+// it (from: [its number on the path left, on the new one]). Neither the
+// camera nor the scroll bar moves.
 function usePath(path, from = null) {
   activeKey = path.key;
   view.active = path;
   view.path = path.places;
-  fitScroll();
   if (from) {
-    progress += from[1] - from[0];
-    window.scrollTo({ top: from[1] * view.step, behavior: 'instant' });
+    const by = from[1] - from[0];
+    progress += by;
+    lead += by;
+    goal += by;
   }
+  showBar();
   shown = '';
 }
 // back on the main road (frame: the camera is where they meet)
@@ -1653,15 +1691,16 @@ function leaveDetour(from) {
 function goMain(m) {
   const way = view.active;
   if (way.main || m <= way.branch) { go(m); return; }
-  mainNext = m;
   go(way.rejoin >= 0 ? way.rejoin : way.branch);
+  mainNext = m;
+  showBar();
 }
 // The camera to panel i: on the main road, or on its detour, which it
 // takes at the chapter's list (going there first if it is further on).
 function flyToPanel(i) {
   // there already (a tall panel read in steps: wherever in it)
   const here = view.active.spans.get(i);
-  if (here && progress >= here[0] - 0.01 && progress <= here[1] + 0.01 && pending === null) return;
+  if (here && [progress, goal].every((p) => p >= here[0] - 0.01 && p <= here[1] + 0.01) && pending === null) return;
   const d = detourOf(i);
   if (!d) { goMain(view.paths[0].spans.get(i)[0]); return; }
   const path = view.paths.find((p) => p.detour === d);
@@ -1697,7 +1736,6 @@ function goBack() {
 function backToList() {
   if (view.active.main) return;
   pending = null;
-  mainNext = null;
   go(view.active.branch);
 }
 window.addEventListener('popstate', (event) => {
@@ -1710,14 +1748,48 @@ window.addEventListener('popstate', (event) => {
   else if (location.hash === '' && view.active.main) flyToScene(0);
   else backToList();
 });
+// The scroll bar moved by hand: the camera goes to the place of the tour
+// nearest to where it is, by the detours too. Moved by showBar: nothing
+// to do.
+function barMoved() {
+  if (!root.classList.contains('cv-3d') || !view || Math.abs(window.scrollY - barAt) < 2) return;
+  barAt = window.scrollY;
+  barHeld = true;
+  // (at its very end: the credits, whatever the page's height)
+  const last = view.tour.length - 1;
+  const end = barAt >= root.scrollHeight - window.innerHeight - 2;
+  const { panel, k } = view.tour[end ? last : Math.min(last, Math.round(barAt / view.step))];
+  byBar = true;
+  pending = null;
+  if (panel < 0) goMain(view.paths[0].places.length - 1);
+  else if (view.active.spans.has(panel)) {
+    const [first, lastOne] = view.active.spans.get(panel);
+    go(Math.min(first + k, lastOne));
+  } else flyToPanel(panel);
+  byBar = false;
+}
+// Let go of: the bar comes to rest on the place the camera goes to
+function barRest() {
+  if (!barHeld || !root.classList.contains('cv-3d') || !view) return;
+  showBar();
+}
+// Free view: the wheel, or a finger up and down, moves the camera along
+// its path by so many pixels, stopping anywhere
+function roll(px) {
+  pending = null;
+  mainNext = null;
+  goal = Math.max(0, Math.min(view.path.length - 1, goal + px / view.step));
+  showBar();
+}
 // (where the browser has no scrollend event, Safari before 26.2: when no
 // scroll came for 150 ms)
-if ('onscrollend' in window) {
-  window.addEventListener('scrollend', () => { aim = null; }, { passive: true });
-} else {
-  let quiet;
-  window.addEventListener('scroll', () => { clearTimeout(quiet); quiet = setTimeout(() => { aim = null; }, 150); }, { passive: true });
-}
+const hasScrollEnd = 'onscrollend' in window;
+let quiet;
+window.addEventListener('scroll', () => {
+  barMoved();
+  if (!hasScrollEnd) { clearTimeout(quiet); quiet = setTimeout(barRest, 150); }
+}, { passive: true });
+if (hasScrollEnd) window.addEventListener('scrollend', barRest, { passive: true });
 
 // The wheel: its events are taken (no scrolling by them), and a turn makes
 // one step. A trackpad sends a stream of them, still coming for a second
@@ -1734,17 +1806,19 @@ function wheelSteps(on) {
   else window.removeEventListener('wheel', onWheel);
 }
 function onWheel(event) {
-  // (ctrl + wheel: the browser's zoom; free view: the wheel scrolls)
-  if (!root.classList.contains('cv-3d') || event.ctrlKey || free) return;
+  // (ctrl + wheel: the browser's zoom)
+  if (!root.classList.contains('cv-3d') || event.ctrlKey) return;
   // (a narrow window's sheet, cv-sheet: the wheel scrolls its text; on the
   // city above it, it steps)
   if (view?.compact && event.target.closest?.('.cv-section')) return;
   event.preventDefault();
+  const turn = event.deltaY * (event.deltaMode === 1 ? 30 : event.deltaMode === 2 ? 600 : 1);
+  if (free) { roll(turn); return; }
   const now = performance.now() / 1000;
   if (now - wheelLast > QUIET) { wheelSum = 0; wheelSpent = false; }
   wheelLast = now;
   if (wheelSpent) return;
-  wheelSum += event.deltaY * (event.deltaMode === 1 ? 30 : event.deltaMode === 2 ? 600 : 1);
+  wheelSum += turn;
   if (Math.abs(wheelSum) > 40) {
     step(Math.sign(wheelSum));
     wheelSpent = true;
@@ -1762,6 +1836,13 @@ window.addEventListener('touchstart', (event) => {
     swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, sheet: !!event.target.closest?.('.cv-section') };
   }
 }, { passive: true });
+window.addEventListener('touchmove', (event) => {
+  if (!free || !swipe || !view || !root.classList.contains('cv-3d') || event.touches.length !== 1) return;
+  if (view.compact && swipe.sheet) return;   // (a phone's sheet: its text scrolls)
+  const y = event.touches[0].clientY;
+  roll((swipe.last ?? swipe.y) - y);
+  swipe.last = y;
+}, { passive: true });
 window.addEventListener('touchend', (event) => {
   if (!swipe || !root.classList.contains('cv-3d') || free) return;
   const t = event.changedTouches[0];
@@ -1778,8 +1859,8 @@ document.querySelector('.cv-up').addEventListener('click', goBack);
 // at the end, back to the start: the camera flies back along the way
 restart.addEventListener('click', () => { pending = null; go(0); });
 // Free view (cv.css cv-free-view): the mouse looks around widely, and the
-// wheel, a finger or the scroll bar move the camera freely, stopping
-// anywhere between two places (the keys and ‹ › still step). Back to
+// wheel or a finger moves the camera freely, stopping anywhere between two
+// places (the keys, ‹ › and the scroll bar still go from place to place). Back to
 // guided: to the nearest place.
 const freeButton = document.querySelector('.cv-freeview');
 function setFree(on) {
@@ -1787,7 +1868,7 @@ function setFree(on) {
   root.classList.toggle('cv-free-view', on);
   freeButton.setAttribute('aria-pressed', String(on));
   aimLook();
-  if (!on && view && root.classList.contains('cv-3d')) go(Math.round(window.scrollY / view.step));
+  if (!on && view && root.classList.contains('cv-3d')) go(Math.round(goal));
 }
 freeButton.addEventListener('click', () => setFree(!free));
 
@@ -1828,28 +1909,28 @@ window.addEventListener('keydown', (event) => {
 let resizeTimer;
 // (a phone's toolbar, hiding as the page scrolls, changes the window's
 // height by a little: ignored, or the city would be laid out again
-// mid-scroll and the camera jump)
+// mid-scroll and the camera jump. On a computer, full screen or a toolbar
+// shown does it too: laid out again)
 let lastSize = [window.innerWidth, window.innerHeight];
 window.addEventListener('resize', () => {
+  // (a taller window can push the bar back: not the visitor moving it)
+  if (view && root.classList.contains('cv-3d')) showBar();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     const [w, h] = lastSize;
-    if (window.innerWidth === w && Math.abs(window.innerHeight - h) < 0.2 * h) return;
+    if (window.innerWidth === w && (window.innerHeight === h || (phone && Math.abs(window.innerHeight - h) < 0.2 * h))) return;
     lastSize = [window.innerWidth, window.innerHeight];
     if (!renderer) return;
     renderer.resize();
     if (look !== 'night') return;
-    // the place the camera is at (or going to) stays the same: a new
-    // height changes the scroll from one place to the next (layout step),
-    // the scroll is put back on that place, the camera with it
+    // the place the camera is at (or going to) stays the same: the camera
+    // is put there, and the bar (a new height changes the step)
     const street = root.classList.contains('cv-3d') && view;
-    const at = street ? (aim ?? Math.round(window.scrollY / view.step)) : null;
     layout();
-    if (at !== null) {
-      aim = null;
-      progress = at;
+    if (street) {
+      progress = goal = lead = Math.round(goal);
       speed = 0;
-      window.scrollTo({ top: at * view.step, behavior: 'instant' });
+      showBar();
     }
   }, 120);
 });

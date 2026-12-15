@@ -40,7 +40,7 @@
 
 import { programs, nextTask, texture, shadowTexture, framebuffer, multisampleFramebuffer, deleteFramebuffer, unitBox } from './gl.js';
 import { SCENE_VS, SCENE_FS, DEPTH_FS, FULLSCREEN_VS, SKY_FS, DOWN_FS, UP_FS, COMPOSITE_FS } from './shaders.js';
-import { KIND, FLOATS, STEPS } from './format.js';
+import { KIND, FLOATS, STEPS, HOME_GRID, HOME_ZERO } from './format.js';
 import { paintAtlas } from './atlas.js';
 import { Films } from './films.js';
 import { multiply, perspective, ortho, lookAt, invertPose, transformPoint, normalize, linearColor, hash } from './math.js';
@@ -160,7 +160,8 @@ export class CityRenderer {
   // the shaders, compiled without freezing the page (gl.js programs): the
   // biggest first, each in its own task
   async init() {
-    const defines = { MAX_LIGHTS: this.maxLights, HEROES, LAMP_ROWS };
+    // (the last two as GLSL decimals: "200.0")
+    const defines = { MAX_LIGHTS: this.maxLights, HEROES, LAMP_ROWS, HOME_GRID: HOME_GRID.toFixed(1), HOME_ZERO: HOME_ZERO.toFixed(1) };
     Object.assign(this, await programs(this.gl, {
       scene: [SCENE_VS, SCENE_FS, defines],
       depth: [SCENE_VS, DEPTH_FS, defines],

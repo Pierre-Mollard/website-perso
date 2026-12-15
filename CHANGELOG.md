@@ -172,6 +172,9 @@ its section below becomes the notes of the GitHub release (see README.md).
   them, for reading.
 
 ### Changed
+- CV, night, blackout: a building goes dark, and lights up again, all at
+  once: all its sides, floors and wings. The wave used to cross each front
+  window by window; it now goes from building to building.
 - CV, night: the neon signs no longer repeat themselves (there were seven
   "RTOS" round the Experience list, eleven "TOEIC" round Education): no two
   with the same word within sight of each other, and they talk about the
@@ -267,6 +270,17 @@ its section below becomes the notes of the GitHub release (see README.md).
   new `[as_written]` table: one page, no `/fr/` copy). It was never a page,
   but Google tried it (the old site's script held the string) and Search
   Console listed it as a 404.
+
+### Fixed
+- CV, night: the camera could get stuck before the end, the scroll bar at
+  the bottom and no way on: a second press while it was arriving at the end
+  of a detour, or a window made a little taller (full screen). Where the
+  visitor is going is now kept by the page itself; the scroll bar shows it,
+  and still sets it when moved by hand (`static/js/cv.js`, `goal`).
+- CV, night: the scroll bar covers the whole tour, the jobs and the
+  projects too: its thumb no longer changes size in the side streets, a
+  place on it is always the same panel, and dragging it to a job or a
+  project flies there.
 
 ## [2.0.4] - 2026-12-09
 

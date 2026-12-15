@@ -2,7 +2,8 @@
   The shaders of the city: programs in GLSL (a C-like language) that run on
   the graphics card, for every corner (vertex shaders) and every pixel
   (fragment shaders) of what is drawn. renderer.js compiles them, with a
-  few #defines put on top (gl.js program()): MAX_LIGHTS, HEROES, LAMP_ROWS.
+  few #defines put on top (gl.js program()): MAX_LIGHTS, HEROES, LAMP_ROWS,
+  HOME_GRID, HOME_ZERO.
 
   Colours are computed in "linear light" and can be much brighter than
   white (HDR: a neon tube is 10 times white). The last step (COMPOSITE)
@@ -477,7 +478,13 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
   vec3 albedo = vC.rgb;
   float style = mod(vC.w, 8.0);   // generate.js facade(): 0 grid .. 6 glass tower
   float shopCode = floor(vC.w / 8.0);   // its face with shops (generate.js mass)
-  float floorH = vD.x, colW = vD.y, lit = vD.z, warmth = vD.w;
+  // (lit, warmth: 0..1, plus the way to the building's place, format.js HOME_GRID)
+  vec2 steps = floor(vD.zw * 0.5);
+  float floorH = vD.x, colW = vD.y, lit = vD.z - 2.0 * steps.x, warmth = vD.w - 2.0 * steps.y;
+  // the blackout: the whole building at once, all its fronts, floors and
+  // boxes (one place, one moment, one flicker)
+  vec2 home = floor(vMid.xz / HOME_GRID + steps - HOME_ZERO + 0.5) * HOME_GRID;
+  float power = gridLevel(home, fract(vB.w * 0.37));
   vec3 emit = vec3(0.0);
   float spec = 0.03, gloss = 12.0;
 
@@ -549,8 +556,7 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
 
     float share = style < 0.5 ? 0.4 : style < 1.5 ? 0.84 : style < 2.5 ? 0.08 : style < 3.5 ? 0.3 : style < 4.5 ? 0.4 : style < 5.5 ? 0.25 : 0.9;
     vec3 average = (style > 2.5 && style < 4.5 ? inside : mix(uWindowWarm, uWindowCool, warmth)) * 0.6 * lit * share * step(220.0, p.y) * (tower ? 0.55 : 1.0);
-    // (a building goes dark at once, all its floors: the blackout)
-    emit = mix(average, isLit * window * glass, detail) * gridLevel(p.xz, fract(seed * 0.37));
+    emit = mix(average, isLit * window * glass, detail) * power;
 
     // glass mirrors the sky, more at a grazing view: a glass tower most
     float fresnel = 0.04 + 0.96 * pow5(1.0 - max(dot(n, v), 0.0));
@@ -579,7 +585,7 @@ vec3 building(vec3 p, vec3 n, vec3 v) {
       float frame = band(fz, 0.04, 0.96, fwidth(alongShops / 430.0));
       float open = step(hash21(vec2(unit, seed)), 0.62);
       vec3 shopLight = mix(uWindowWarm, uWindowCool, hash21(vec2(unit, seed + 5.0))) * 2.2;
-      emit = shop * frame * open * shopLight * (0.55 + 0.45 * smoothstep(25.0, 235.0, p.y)) * gridLevel(p.xz, fract(seed * 0.37));
+      emit = shop * frame * open * shopLight * (0.55 + 0.45 * smoothstep(25.0, 235.0, p.y)) * power;
       // closed: a ribbed shutter
       vec3 shutter = vec3(0.05) * (0.6 + 0.4 * step(0.5, fract(p.y / 14.0)));
       albedo = mix(albedo, shutter, shop * frame * (1.0 - open));

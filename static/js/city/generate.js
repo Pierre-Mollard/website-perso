@@ -43,7 +43,7 @@ import { seeded, linearColor, hash } from './math.js';
 import { layoutAtlas, wordAspect as aspect, STRIP_CHARS } from './atlas.js';
 import { MAIN, AVENUE } from './route.js';
 
-import { KIND, FLOATS } from './format.js';
+import { KIND, FLOATS, HOME_GRID, HOME_ZERO } from './format.js';
 export { KIND, FLOATS };   // (format.js: shared with the renderer)
 
 // the main street (route.js MAIN), in world units (about CSS pixels: see math.js)
@@ -1045,8 +1045,12 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   // One box of a building, with its fronts. code: which of its faces has
   // shop windows on its ground floor (shaders.js building): 0 none, 1 the
   // one looking to -x, 2 +x, 3 -z, 4 +z.
+  // The building's place (format.js HOME_GRID): its first box's middle, for
+  // all its boxes (the same f).
   function mass(x, y, z, w, h, d, f, code = 0) {
-    box(KIND.BUILDING, x, y, z, w, h, d, f.seed, f.color[0], f.color[1], f.color[2], f.style + 8 * code, f.floorH, f.colW, f.lit, f.warmth);
+    f.home ??= [x, z].map((v) => Math.round(v / HOME_GRID) * HOME_GRID);
+    const [hx, hz] = [f.home[0] - x, f.home[1] - z].map((v) => 2 * (HOME_ZERO + Math.max(-HOME_ZERO, Math.min(HOME_ZERO, Math.round(v / HOME_GRID)))));
+    box(KIND.BUILDING, x, y, z, w, h, d, f.seed, f.color[0], f.color[1], f.color[2], f.style + 8 * code, f.floorH, f.colW, f.lit + hx, f.warmth + hz);
     if (!quiet) footprints.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, top: y + h });
   }
 
