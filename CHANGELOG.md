@@ -6,6 +6,8 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-16
+
 ### Added
 - Fly through the CV's night city in photo mode. Use WASD (ZQSD on AZERTY)
   to move, Space to climb, C to descend and Shift to fly faster. Hold Shift
