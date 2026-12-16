@@ -14,11 +14,12 @@ const CRUISE = 1400;    // world units a second, about as fast as the flying car
 // A notch at a time, from lining up a close-up to crossing the whole city.
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 const CLEAR = 80;       // room for the near plane of the lens
+const ROUND = [CLEAR, CLEAR, CLEAR];
 const LOW = 160, HIGH = 40000;   // above the traffic, up past the tallest spires (about 30 000)
 
 // Start with the buildings and bridges that hide the CV panels. Off the
 // route the camera can also run into screens, signs and balconies.
-function obstacles({ solids, instances }) {
+export function obstacles({ solids, instances }) {
   const blocks = solids.slice();
   for (let i = 0; i < instances.length; i += FLOATS) {
     const kind = instances[i + 3];
@@ -34,34 +35,38 @@ function obstacles({ solids, instances }) {
 
 // Sweep one axis at a time: stop at a wall, but keep sliding along it.
 // Check the whole step so even a thin bridge can't be skipped at speed.
-function slide(at, to, lo, hi) {
-  if (at <= lo - CLEAR) return Math.min(to, lo - CLEAR);
-  if (at >= hi + CLEAR) return Math.max(to, hi + CLEAR);
+function slide(at, to, lo, hi, clear) {
+  if (at <= lo - clear) return Math.min(to, lo - clear);
+  if (at >= hi + clear) return Math.max(to, hi + clear);
   return to;   // starting inside the clearance: let the camera out
 }
 
-function move(blocks, ground, at, delta) {
-  const { x0, x1, z0, z1 } = ground;
+// room: how far it may go at all. clear: how close to a wall, along x, y
+// and z (cv-drive.js: half the size of the car).
+export function move(blocks, room, at, delta, clear = ROUND) {
+  const { x0, x1, z0, z1, low, high } = room;
+  const [cx, cy, cz] = clear;
   const [x, y, z] = at;
   let nx = Math.max(x0, Math.min(x1, x + delta[0]));
-  let ny = Math.max(LOW, Math.min(HIGH, y + delta[1]));
+  let ny = Math.max(low, Math.min(high, y + delta[1]));
   let nz = Math.max(z0, Math.min(z1, z + delta[2]));
   for (const b of blocks) {
-    if (y <= b.y0 - CLEAR || y >= b.top + CLEAR) continue;
-    if (z > b.z0 - CLEAR && z < b.z1 + CLEAR) nx = slide(x, nx, b.x0, b.x1);
+    if (y <= b.y0 - cy || y >= b.top + cy) continue;
+    if (z > b.z0 - cz && z < b.z1 + cz) nx = slide(x, nx, b.x0, b.x1, cx);
   }
   for (const b of blocks) {
-    if (nx <= b.x0 - CLEAR || nx >= b.x1 + CLEAR) continue;
-    if (y > b.y0 - CLEAR && y < b.top + CLEAR) nz = slide(z, nz, b.z0, b.z1);
+    if (nx <= b.x0 - cx || nx >= b.x1 + cx) continue;
+    if (y > b.y0 - cy && y < b.top + cy) nz = slide(z, nz, b.z0, b.z1, cz);
   }
   for (const b of blocks) {
-    if (nx <= b.x0 - CLEAR || nx >= b.x1 + CLEAR) continue;
-    if (nz > b.z0 - CLEAR && nz < b.z1 + CLEAR) ny = slide(y, ny, b.y0, b.top);
+    if (nx <= b.x0 - cx || nx >= b.x1 + cx) continue;
+    if (nz > b.z0 - cz && nz < b.z1 + cz) ny = slide(y, ny, b.y0, b.top, cy);
   }
   return [nx, ny, nz];
 }
 
 export function makeFlight(city, origin, calm) {
+  const room = { ...city.ground, low: LOW, high: HIGH };
   let position = origin, blocks;
   const velocity = [0, 0, 0];
   const held = new Set(), tapped = new Set();
@@ -116,7 +121,7 @@ export function makeFlight(city, origin, calm) {
     });
     if (delta.some(Boolean)) {
       blocks ??= obstacles(city);   // no need to build this just to take a photo
-      const next = move(blocks, city.ground, position, delta);
+      const next = move(blocks, room, position, delta);
       // Lose only the speed into a wall or map edge. Slide along it and
       // let the first keystroke away from it move the camera immediately.
       for (let i = 0; i < 3; i++) if (next[i] !== position[i] + delta[i]) velocity[i] = 0;

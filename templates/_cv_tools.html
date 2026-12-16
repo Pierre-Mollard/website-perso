@@ -85,6 +85,43 @@
   </div>
 </dialog>
 
+{# The hidden driving mode (cv-drive.js), laid out as the viewfinder is.
+   The pedals are for fingers only; a keyboard has its own keys. #}
+{% set d = cv.drive %}
+<dialog class="cv-viewfinder cv-drive" aria-label="{{ d.title }}" aria-describedby="cv-drive-keys">
+  <header>
+    <span>{{ d.title }}</span>
+    <button type="button" class="cv-settings-button" data-settings aria-controls="cv-settings" aria-expanded="false" aria-label="{{ tools.settings }}" title="{{ tools.settings }}">{{ tool_icon('settings') }}</button>
+    <button type="button" class="cv-close" aria-label="{{ tools.close }}">×</button>
+  </header>
+  <p class="cv-crash" aria-hidden="true" hidden>SEGFAULT</p>
+  <div class="cv-dash">
+    <p class="cv-photo-keys" id="cv-drive-keys">
+      <span><kbd>{{ tools.move_keys }}</kbd> {{ d.pedals }}</span>
+      <span class="cv-on-road"><kbd>{{ tools.space }}</kbd> {{ d.handbrake }}</span>
+      <span class="cv-in-sky"><kbd>{{ tools.space }} / C</kbd> {{ d.lanes }}</span>
+      <span><kbd>{{ tools.shift }}</kbd> {{ d.boost }}</span>
+      <span><kbd>F</kbd> <span class="cv-on-road">{{ d.fly }}</span><span class="cv-in-sky">{{ d.land }}</span></span>
+      <span><kbd>R</kbd> {{ d.respawn }}</span>
+    </p>
+    <div>
+      <output class="cv-kmh" aria-live="off">0</output> km/h
+      <span class="cv-lane" data-street="{{ d.street }}" data-lane="{{ d.lane }}"></span>
+      <button type="button" class="cv-respawn" aria-label="{{ d.respawn }}" title="{{ d.respawn }}">↺</button>
+      <button type="button" class="cv-fly"><span class="cv-on-road">▲ {{ d.fly }}</span><span class="cv-in-sky">▼ {{ d.land }}</span></button>
+    </div>
+  </div>
+  <div class="cv-pedals">
+    <button type="button" data-hold="left" aria-label="{{ d.left }}">◀</button>
+    <button type="button" data-hold="right" aria-label="{{ d.right }}">▶</button>
+    <button type="button" class="cv-in-sky" data-hold="down" aria-label="{{ d.down }}">⤓</button>
+    <button type="button" class="cv-in-sky" data-hold="up" aria-label="{{ d.up }}">⤒</button>
+    <button type="button" data-hold="turbo" aria-label="{{ d.boost }}">»</button>
+    <button type="button" data-hold="back" aria-label="{{ d.brake }}">■</button>
+    <button type="button" data-hold="forward" aria-label="{{ d.gas }}">▲</button>
+  </div>
+</dialog>
+
 {# The city's settings (cv-settings.js), in one panel for the whole night:
    it moves into the buttons' bar or the viewfinder, whichever opened it.
    A value as written here is the city as designed: "Restore defaults". #}

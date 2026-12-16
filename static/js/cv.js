@@ -159,6 +159,7 @@ const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, 
 const photo = makePhoto(reduceMotion);
 const settings = makeSettings((values) => { options = values; renderer?.tune(values.city); });
 let options = settings.values;   // what the visitor chose in the settings panel
+let drive = null;   // the hidden driving mode, loaded when it is found (startDrive)
 const tour = makeTour(ticket, controls, panels.length + 1, reduceMotion, advanceTour);   // plus the final billboard
 
 let look = 'plain';     // where the page is going: 'plain' or 'night'
@@ -1010,7 +1011,7 @@ function frame(now) {
   // the screen's rate isn't a multiple of it (e.g. 90 or 144 Hz).
   const street = look === 'night' && root.classList.contains('cv-3d');
   const held = tour.active && (tour.paused || guide.active || !menu.hidden || document.hidden);
-  const resting = photo.active ? photo.still : street && !camShift && !flights.some(Boolean)
+  const resting = drive?.active ? false : photo.active ? photo.still : street && !camShift && !flights.some(Boolean)
     && (held || (Math.abs(goal - progress) < 0.002 && Math.abs(speed) < 0.01 * FAR))
     && (reduceMotion || Math.max(Math.abs(mouse.tx - mouse.x), Math.abs(mouse.ty - mouse.y), Math.abs(Number(free) - freeMix)) < 0.002);
   const settled = resting && (view.compact || t - lastMove > 2);
@@ -1029,7 +1030,8 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, t - lastTime));
   nextFrame = (t - due < gap ? due : t) + gap;
   lastTime = t;
-  if (photo.active) photo.render(renderer, t, dt);
+  if (drive?.active) drive.render(renderer, t, dt, options.city.traffic);
+  else if (photo.active) photo.render(renderer, t, dt);
   else drawTour(t, dt, resting, street, held);
   showStats(t);
   // the graphics card gave up: plain, and no button (it would fail again)
@@ -1127,7 +1129,7 @@ function release() {
 // settings' performance counter, everything with ?debug
 const debug = new URLSearchParams(location.search).has('debug');
 // (and, for a look from the browser's console: cvDebug)
-if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, motionTime), camera: () => photo.active ? photo.camera() : cameraPose(progress, motionTime), open: (i) => openPanel(i) };
+if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, motionTime), drive: () => drive, camera: () => drive?.active ? drive.camera() : photo.active ? photo.camera() : cameraPose(progress, motionTime), open: (i) => openPanel(i) };
 let debugBox = null, debugNext = 0, debugLast = 0, debugFrames = 0;
 let panelsMs = 0;   // the time spent placing the panels (drawTour)
 function showStats(t) {
@@ -1565,6 +1567,7 @@ function goPlain() {
   guide.close();
   settings.close();
   photo.close();
+  drive?.close();
   setMenu(false);
   look = 'plain';
   updateButton();
@@ -1766,15 +1769,48 @@ controls.addEventListener('click', (event) => {
   else if (what === 'print') window.print();
 });
 // The settings panel, above the bar or in the viewfinder: where its button is.
-const viewfinder = document.querySelector('.cv-viewfinder');
 for (const button of document.querySelectorAll('[data-settings]')) {
   button.addEventListener('click', () => {
     const inMenu = menu.contains(button);
-    settings.toggle(viewfinder.contains(button) ? viewfinder : controls, button, inMenu ? menuButton : button);
+    settings.toggle(button.closest('dialog') ?? controls, button, inMenu ? menuButton : button);
     if (inMenu) setMenu(false);
   });
 }
-viewfinder.addEventListener('close', settings.close);
+for (const dialog of document.querySelectorAll('.cv-viewfinder')) dialog.addEventListener('close', settings.close);
+
+// The secret: type "gta" in the night city (or tap the name of the place,
+// between ‹ and ›, five times in a row) to drive a car through it
+// (cv-drive.js, only downloaded then).
+let finding = false;
+async function startDrive() {
+  if (finding || !renderer || !view || look !== 'night' || !root.classList.contains('cv-3d')) return;
+  finding = true;
+  try {
+    const { makeDrive } = await import('./cv-drive.js');
+    drive ??= makeDrive(reduceMotion);
+    // (the visitor may have left, or opened something, while it loaded)
+    if (!renderer || look !== 'night' || document.querySelector('dialog[open]')) return;
+    settings.close();
+    setMenu(false);
+    drive.open(cameraPose(progress, motionTime), FOV, cityData);
+    renderer.setPanels([]);
+    renderer.setTrails([]);
+    placesChanged = true;   // (as for a photo, above)
+  } catch (e) {
+    console.warn('cv: no car today:', e.message || e);
+  } finally {
+    finding = false;
+  }
+}
+const SECRET = 'gta';
+let typed = '', taps = [];
+where.addEventListener('click', () => {
+  const now = clock();
+  taps = [...taps, now].filter((t) => now - t < 3);
+  if (taps.length < 5) return;
+  taps = [];
+  startDrive();
+});
 // (the menu closed by a tap anywhere else, or Esc)
 document.addEventListener('click', (event) => {
   if (!menu.hidden && !event.target.closest('.cv-menu, .cv-menu-button')) setMenu(false);
@@ -2074,9 +2110,11 @@ function setDark(on) {
 }
 blackoutButtons[0].addEventListener('click', () => setDark(!dark));
 window.addEventListener('keydown', (event) => {
-  if (photo.active || guide.active || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
+  if (photo.active || drive?.active || guide.active || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
   if (event.key === ' ' && event.target.closest?.('button, a')) return;   // (there it presses the button)
   if (!root.classList.contains('cv-3d') || !view) return;
+  typed = (typed + event.key.toLowerCase()).slice(-SECRET.length);
+  if (typed === SECRET) { typed = ''; startDrive(); return; }
   const by = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': event.shiftKey ? -1 : 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[event.key];
   if (by) { event.preventDefault(); step(by); }
   else if (event.key === 'Home') { event.preventDefault(); restart.click(); }

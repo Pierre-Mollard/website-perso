@@ -173,6 +173,9 @@ void facing(inout vec3 local, inout vec3 normal, vec3 toEye) {
   normal = -normal;
 }
 
+// v turned by a rotation written as a quaternion (cv-drive.js)
+vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+
 void main() {
   float kind = iA.w;
   vec3 p;
@@ -187,6 +190,13 @@ void main() {
     vec3 q = local * iB.xyz;
     p = iA.xyz + vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z);
     n = vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
+    vMid = iA.xyz;
+  } else if (kind == 12.0) {
+    // a part of the visitor's car (cv-drive.js): turned any way (iD)
+    // round its middle (iA.xyz)
+    facing(local, n, turned(vec4(-iD.xyz, iD.w), uEye.xyz - iA.xyz * uEye.w));
+    p = iA.xyz + turned(iD, vec3(local.x, local.y - 0.5, local.z) * iB.xyz);
+    n = turned(iD, n);
     vMid = iA.xyz;
   } else {
     vec3 base = iA.xyz;
@@ -1502,7 +1512,12 @@ void main() {
     return;
   }
   vec3 color;
-  if (kind == 2.0 || (kind == 5.0 && vC.w >= 0.0)) {
+  if (kind == 12.0) {
+    // the visitor's car: its lights (strength >= 0), or its body, with the
+    // street lamps passing over it and a little light of its own
+    if (vC.w >= 0.0) color = vC.rgb * vC.w;
+    else color = vC.rgb * 0.22 + shade(p, n, v, vC.rgb, 0.6, 90.0, 0.0) + lampLight(p, n, v, vC.rgb, 0.6, 90.0, 0.0);
+  } else if (kind == 2.0 || (kind == 5.0 && vC.w >= 0.0)) {
     color = vC.rgb * vC.w * lightCover(p, n, halfPixel);
     if (kind == 2.0) color *= stateOf(vB.w);  // cars keep their lights
   } else {

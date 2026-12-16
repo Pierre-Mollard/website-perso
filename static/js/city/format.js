@@ -7,7 +7,7 @@
 
 // Every thing of the city is a box (gl.js unitBox) of FLOATS numbers (an
 // "instance", generate.js explains them), of one of these kinds
-export const KIND = { BUILDING: 0, SOLID: 1, GLOW: 2, SIGN: 3, GROUND: 4, MOVER: 5, PANEL: 6, SCREEN: 7, GLASS: 8, FILM: 9, BEAM: 10, SEARCH: 11 };
+export const KIND = { BUILDING: 0, SOLID: 1, GLOW: 2, SIGN: 3, GROUND: 4, MOVER: 5, PANEL: 6, SCREEN: 7, GLASS: 8, FILM: 9, BEAM: 10, SEARCH: 11, CAR: 12 };
 export const FLOATS = 16;
 
 // Shared screen programs, in the order of shaders.js ad(). The next

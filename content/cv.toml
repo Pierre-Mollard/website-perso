@@ -215,6 +215,26 @@ reset = { en = "Reset view", fr = "Réinitialiser la vue" }
 save = { en = "Save PNG", fr = "Enregistrer en PNG" }
 failed = { en = "Couldn’t save the photo. Try again.", fr = "Impossible d’enregistrer la photo. Réessayez." }
 
+# The hidden driving mode: type "gta" in the night city, or tap the name of
+# the place between the arrows five times (static/js/cv-drive.js).
+[drive]
+title = "GTA: Grand Tour Auto"
+pedals = { en = "Drive", fr = "Conduire" }
+handbrake = { en = "Handbrake", fr = "Frein à main" }
+boost = { en = "Turbo", fr = "Turbo" }
+fly = { en = "Take off", fr = "Décoller" }
+land = { en = "Land", fr = "Atterrir" }
+lanes = { en = "Lane up / down", fr = "Voie du dessus / dessous" }
+up = { en = "Lane up", fr = "Voie du dessus" }
+down = { en = "Lane down", fr = "Voie du dessous" }
+respawn = { en = "Back on the road", fr = "Retour sur la route" }
+street = { en = "Street", fr = "Rue" }
+lane = { en = "Sky lane", fr = "Voie" }
+left = { en = "Left", fr = "Gauche" }
+right = { en = "Right", fr = "Droite" }
+gas = { en = "Accelerate", fr = "Accélérer" }
+brake = { en = "Brake", fr = "Freiner" }
+
 # Jobs, newest first. An entry is a company and my role there (role,
 # company, dates, place...), or a company where I had several roles: the
 # company (company, dates, place), then each role in an

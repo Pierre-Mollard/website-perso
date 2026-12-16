@@ -259,6 +259,13 @@ export class CityRenderer {
     this.trailBuffer = trails.buffer;
     this.trailData = new Float32Array(FLOATS * this.trailMax);
     this.trailCount = 0;
+    // the visitor's car (setCar)
+    this.carMax = 48;
+    const car = makeVao(new Float32Array(FLOATS * this.carMax), gl.DYNAMIC_DRAW);
+    this.carVao = car.vao;
+    this.carBuffer = car.buffer;
+    this.carCount = 0;
+    this.carLights = [];
     this.emptyVao = gl.createVertexArray();  // the full-screen triangle needs no data
     await nextTask();
 
@@ -633,6 +640,17 @@ export class CityRenderer {
     }
   }
 
+  // The visitor's car (cv-drive.js), null: none. { data, count }: its boxes
+  // (KIND.CAR), lights: the ones it carries, always among those picked
+  setCar(car) {
+    this.carCount = car?.count ?? 0;
+    this.carLights = car?.lights ?? [];
+    if (!car) return;
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.carBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, car.data, 0, car.count * FLOATS);
+  }
+
   // the colour of the sign next to each panel and how lit it is now
   // (cv.js lights the panel's edge with it): { color [r, g, b] in 0..1 sRGB, level, pos }
   heroGlow(i) {
@@ -738,16 +756,17 @@ export class CityRenderer {
     best.length = 0;
     scores.length = 0;
     const consider = (l) => {
-      const level = this.stateData[l.state || 0];   // (state 0: the power near the camera, updateStates)
+      const level = l.own ? 1 : this.stateData[l.state || 0];   // (state 0: the power near the camera, updateStates; own: the visitor's car)
       if (level <= 0.001) return;
       const dx = l.pos[0] - fx, dy = l.pos[1] - fy, dz = l.pos[2] - fz;
-      const score = l.power * level / (dx * dx + dy * dy + dz * dz + 4e5);
+      const score = l.own ? Infinity : l.power * level / (dx * dx + dy * dy + dz * dz + 4e5);
       if (best.length === n && score <= scores[n - 1]) return;
       let k = Math.min(best.length, n - 1);
       while (k > 0 && scores[k - 1] < score) { scores[k] = scores[k - 1]; best[k] = best[k - 1]; k--; }
       scores[k] = score;
       best[k] = l;
     };
+    for (const l of this.carLights) consider(l);
     for (const l of this.lights) consider(l);
     for (const l of this.panelLights) consider(l);
     if (!this.lightArrays) {
@@ -755,7 +774,7 @@ export class CityRenderer {
     }
     const { pos, col, dir } = this.lightArrays;
     best.forEach((l, i) => {
-      const level = this.stateData[l.state || 0];   // (state 0: the power near the camera, updateStates)
+      const level = l.own ? 1 : this.stateData[l.state || 0];
       const p = l.power * level, o = i * 4;
       pos[o] = l.pos[0]; pos[o + 1] = l.pos[1]; pos[o + 2] = l.pos[2]; pos[o + 3] = l.range;
       // (its shadow map's tile: a sign's, once drawn)
@@ -995,6 +1014,10 @@ export class CityRenderer {
     this.lightBands(u, lights);
     gl.drawElementsInstanced(gl.TRIANGLES, this.boxIndices, gl.UNSIGNED_SHORT, 0, visible.count);
     this.draws++;
+    if (this.carCount) {
+      gl.bindVertexArray(this.carVao);
+      gl.drawElementsInstanced(gl.TRIANGLES, this.boxIndices, gl.UNSIGNED_SHORT, 0, this.carCount);
+    }
     // (what follows, over the city: no depth written)
     gl.depthMask(false);
 
