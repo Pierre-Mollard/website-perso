@@ -77,9 +77,9 @@ build stops if a language is missing.
   first. App logos and `static/images/logo.png` and `contact.png` get a
   small WebP copy for display, made by the build (`STATIC_WEBP` in
   `scripts/build.py`); the PNG stays the picture shown when a page is
-  shared. The CV uses `static/images/me.jpg` directly; the header gets
-  a 64 px WebP made from it. Keep images at most about 1400 px wide:
-  the column is 800 px.
+  shared. Supply both portraits in `static/images/`: `me.jpg` (224 px) for
+  the CV and `me.webp` (64 px) for the header. Keep images at most about
+  1400 px wide: the column is 800 px.
 - **Show coloured source code**: a `code` section with an `.html` file made
   by `scripts/highlight_code.lua` (Neovim colours the file with tree-sitter,
   the way the editor shows it; the command is at the top of the script).

@@ -67,10 +67,10 @@ CSS_FILES = ["theme.css", "site.css", "glitch.css"]
 # that loads them (cv.css: the CV page only).
 
 # Small WebP copies for display, twice the size shown for sharp screens.
-# The original stays for sharing and, for the portrait, the CV and print.
+# The originals stay for sharing.
 # A template asks for the copy with the webp filter:
 # {{ "/images/logo.png" | webp }} -> /images/logo.webp
-STATIC_WEBP = {"/images/logo.png": 64, "/images/contact.png": 512, "/images/me.jpg": 64}
+STATIC_WEBP = {"/images/logo.png": 64, "/images/contact.png": 512}
 
 # The JavaScript files whose `...` strings are GLSL shaders (programs for
 # the graphics card): minify_assets takes their comments and indentation
