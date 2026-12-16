@@ -97,6 +97,18 @@ const LEVELS = [
 ];
 const LOWEST = LEVELS.length - 1;
 
+// The visitor's own choice of quality (cv-settings.js), held whatever it
+// costs. `ultra` also draws far things down to half a pixel.
+const FORCED = {
+  low: { scale: 0.5, samples: false, lights: 0.6, lod: 2 },
+  medium: { scale: 0.72, samples: false, lights: 0.8, lod: 1.5 },
+  high: { scale: 1, samples: false, lights: 1, lod: 1 },
+  ultra: { scale: 1, samples: true, lights: 1, lod: 0.5 },
+};
+// Where the far haze starts, and where it is thickest: the render distance
+// setting moves both. The lens sees a little further.
+const HAZE_FROM = 22000, HAZE_TO = 80000, LENS_FAR = 140000;
+
 export class CityRenderer {
   // canvas: the <canvas>; palette: colours from theme.css; options.calm: no
   // flicker nor blink (visitors who ask for less motion); options.light: a
@@ -140,6 +152,8 @@ export class CityRenderer {
     this.level = this.bestLevel;
     this.restLevel = this.level;
     this.drops = LEVELS.map(() => 0);   // how many times each level was left, too slow
+    this.forced = null;   // the quality chosen by the visitor, if any (tune)
+    this.tuning = { distance: 1, fog: 1, bloom: 1, exposure: 1, saturation: 1, lens: true, traffic: true };
     this.applyLevel();
     this.scaleNow = LEVELS[this.level].scale;   // the share of the pixels drawn now (render: it glides)
 
@@ -431,9 +445,22 @@ export class CityRenderer {
   // whether moving or resting (more lights at rest would light up the
   // street when the camera stops); the resting level never worse than it
   applyLevel() {
-    this.lightShare = LEVELS[this.level].lights;
+    const q = this.forced ?? LEVELS[this.level];
+    this.lightShare = q.lights;
     if (this.restLevel > this.level) this.restLevel = this.level;
-    this.lodPixels = LEVELS[this.level].lod;
+    this.lodPixels = q.lod;
+  }
+
+  // The visitor's settings (cv-settings.js), 1 being the city as designed:
+  // { detail: 'auto' or a name of FORCED, distance, fog, bloom, exposure,
+  // saturation (multipliers), lens, traffic (on or off) }
+  tune({ detail, ...tuning }) {
+    this.forced = FORCED[detail] ?? null;
+    this.tuning = tuning;
+    this.applyLevel();
+    // A frame's cost may have changed: let `auto` try every level again.
+    this.drops.fill(0);
+    this.frameTimes.length = this.workTimes.length = this.goodWindows = 0;
   }
 
   // ------------------------------------------------------------ sizes
@@ -492,7 +519,7 @@ export class CityRenderer {
     this.view = invertPose(worldMatrix);
     // Reading the canvas's CSS width here would force the browser to lay
     // out the whole page on every frame of the paper-to-night transition.
-    this.proj = perspective(fovy, this.aspect, 20, 140000);
+    this.proj = perspective(fovy, this.aspect, 20, LENS_FAR * Math.max(1, this.tuning.distance));
     this.fovy = fovy;
     this.viewProj = multiply(this.proj, this.view);
     this.camPos = [worldMatrix[12], worldMatrix[13], worldMatrix[14]];
@@ -855,7 +882,7 @@ export class CityRenderer {
     const gl = this.gl;
     const cpuStart = performance.now();
     this.draws = 0;   // the city's draws this frame (drawRun; stats, cv.js ?debug)
-    if (adapt) this.adapt(t, resting); else this.lastT = undefined;
+    if (adapt && !this.forced) this.adapt(t, resting); else this.lastT = undefined;
     const query = this.timerStart();
     this.updateStates(t);
     this.assignSpots();
@@ -866,7 +893,7 @@ export class CityRenderer {
     // the pixels, gliding up (over about half a second) when the camera
     // comes to rest, dropping at once when it moves
     const shown = resting ? this.restLevel : this.level;
-    const q = LEVELS[shown];
+    const q = this.forced ?? LEVELS[shown], tuning = this.tuning;
     const dt = this.lastRenderT === undefined ? 0 : Math.max(0, t - this.lastRenderT);
     this.lastRenderT = t;
     if (q.scale <= this.scaleNow || dt === 0) this.scaleNow = q.scale;
@@ -1064,12 +1091,14 @@ export class CityRenderer {
     gl.uniform2f(cu.uSceneTexel, 1 / this.fullWidth, 1 / this.fullHeight);
     gl.uniform2f(cu.uBloomUsed, b0.used[0] / b0.w, b0.used[1] / b0.h);
     gl.uniform2f(cu.uBloomTexel, 1 / b0.w, 1 / b0.h);
-    gl.uniform1f(cu.uExposure, exposure * 0.25);
-    gl.uniform1f(cu.uBloomStrength, 0.2);
+    gl.uniform1f(cu.uExposure, exposure * 0.25 * tuning.exposure);
+    gl.uniform1f(cu.uBloomStrength, 0.2 * tuning.bloom);
     gl.uniform1f(cu.uDecode, 1 / this.encode);
     gl.uniform1f(cu.uTime, t);
     gl.uniform1f(cu.uGlitch, glitch);
-    gl.uniform1f(cu.uDesaturate, 0.8 * reading);    // at most: 80 % toward grey
+    // (reading: at most 80 % toward grey; below 0, more colour than usual)
+    gl.uniform1f(cu.uDesaturate, 1 - (1 - 0.8 * reading) * tuning.saturation);
+    gl.uniform1f(cu.uLens, tuning.lens ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     if (query) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(query); }
@@ -1090,11 +1119,13 @@ export class CityRenderer {
     gl.uniform1i(u.uFogLights, Math.round(8 * this.lightShare));
     gl.uniform3fv(u.uCamPos, this.camPos);
     // fog: density at the ground, how fast it thins with height, glow of the lights in it
-    gl.uniform3f(u.uFog, 1 / 7000, 1 / 2600, 0.05);
+    const { fog, distance } = this.tuning;
+    gl.uniform3f(u.uFog, fog / 7000, 1 / 2600, 0.05);
     gl.uniform3fv(u.uFogColor, this.colors.fog);
     // the far haze: from 22 km, thickest (but never whole) at 80 km, where
-    // the city ends (generate.js EXTRA): no edge to be seen
-    gl.uniform3f(u.uHaze, 22000, 80000, 0.95);
+    // the city ends (generate.js EXTRA): no edge to be seen. Nearer, it
+    // hides all: what is past it isn't drawn (visibleRuns)
+    gl.uniform3f(u.uHaze, HAZE_FROM * distance, HAZE_TO * distance, distance < 1 ? 1 : 0.95);
   }
 
   bindTexture(prog, name, tex, unit) {
@@ -1219,8 +1250,12 @@ export class CityRenderer {
     // a thing `size` big at `distance` is size * focal / distance pixels
     const focal = this.height / 2 / Math.tan(this.fovy / 2);
     const perUnit = lod ? this.lodPixels / focal : 0;
+    // what the visitor's settings leave out: past the haze, the traffic
+    const { distance: range, traffic } = this.tuning;
+    const horizon = lod && range < 1 ? HAZE_TO * range : Infinity;
     const out = [];
     for (const cell of this.cells) {
+      if (cell.traffic && !traffic) continue;
       const { min, max } = cell;
       let inside = true;
       for (const [a, b, c, d] of planes) {
@@ -1232,6 +1267,7 @@ export class CityRenderer {
       const dy = Math.max(min[1] - cy, 0, cy - max[1]);
       const dz = Math.max(min[2] - cz, 0, cz - max[2]);
       const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (distance > horizon) continue;
       const smallest = distance * perUnit;
       let count = cell.count;
       for (let k = 0; k < STEPS.length; k++) if (STEPS[k] <= smallest) { count = cell.lod[k]; break; }

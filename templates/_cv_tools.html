@@ -61,6 +61,7 @@
 <dialog class="cv-viewfinder" aria-label="{{ tools.photo }}" aria-describedby="cv-aim">
   <header>
     <span>{{ tool_icon('photo') }}{{ tools.photo }} <span class="cv-resolution"></span></span>
+    <button type="button" class="cv-settings-button" data-settings aria-controls="cv-settings" aria-expanded="false" aria-label="{{ tools.settings }}" title="{{ tools.settings }}">{{ tool_icon('settings') }}</button>
     <button type="button" class="cv-close" aria-label="{{ tools.close }}">×</button>
   </header>
   <div class="cv-shutter">
@@ -83,3 +84,41 @@
     <p role="alert" hidden>{{ tools.failed }}</p>
   </div>
 </dialog>
+
+{# The city's settings (cv-settings.js), in one panel for the whole night:
+   it moves into the buttons' bar or the viewfinder, whichever opened it.
+   A value as written here is the city as designed: "Restore defaults". #}
+<form class="cv-settings" id="cv-settings" aria-label="{{ tools.settings }}" autocomplete="off" hidden>
+  <label for="cv-detail">{{ tools.detail }}</label>
+  <select id="cv-detail" name="detail">
+    {% for level in ['auto', 'low', 'medium', 'high', 'ultra'] %}
+    <option value="{{ level }}"{{ ' selected' if loop.first }}>{{ tools[level] }}</option>
+    {% endfor %}
+  </select>
+  <label for="cv-fps">{{ tools.fps }}</label>
+  <select id="cv-fps" name="fps">
+    <option value="auto" selected>{{ tools.auto }}</option>
+    <option value="30">30</option>
+    <option value="60">60</option>
+    <option value="max">{{ tools.unlimited }}</option>
+  </select>
+  {% for name, low, high, step, value in [
+    ('distance', 15, 150, 5, 100),
+    ('fog', 0, 200, 5, 100),
+    ('bloom', 0, 200, 5, 100),
+    ('exposure', -2, 2, 0.1, 0),
+    ('saturation', 0, 200, 5, 100)
+  ] %}
+  <label for="cv-{{ name }}">{{ tools[name] }}</label>
+  <output for="cv-{{ name }}"></output>
+  <input type="range" id="cv-{{ name }}" name="{{ name }}" min="{{ low }}" max="{{ high }}" step="{{ step }}" value="{{ value }}">
+  {% endfor %}
+  {% for name, on in [('lens', true), ('traffic', true), ('stats', false)] %}
+  <label for="cv-{{ name }}">{{ tools[name] }}</label>
+  <input type="checkbox" id="cv-{{ name }}" name="{{ name }}"{{ ' checked' if on }}>
+  {% endfor %}
+  <div>
+    <button type="reset">{{ tools.defaults }}</button>
+    <button type="button" class="cv-done">{{ tools.done }}</button>
+  </div>
+</form>

@@ -48,7 +48,7 @@ function moverReach(src, i) {
 // instances (Float32Array), count -> { instances (in their new order),
 // cells: [{ start, count, min [x, y, z], max, lod [count per STEPS],
 // occluders (how many of its first the depth pre-pass draws), moving
-// (true: cars, no shadow) }],
+// (true: cars, no shadow), traffic (cars only, not the elevators) }],
 // always: { start, count, occluders (all of them) } }
 //
 // The moving boxes (7 000 or so cars) are in cells of their own too, by
@@ -100,13 +100,13 @@ export function prepareCity(instances, count) {
     list.push({ start: at, count: indices.length, min, max, lod, occluders: indices.filter((i) => sizes.get(i) >= OCCLUDER).length });
     indices.forEach(put);
   }
-  for (const indices of lanes.values()) {
+  for (const [key, indices] of lanes) {
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (const i of indices) {
       const [lo, hi] = moverReach(instances, i);
       for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], lo[k]); max[k] = Math.max(max[k], hi[k]); }
     }
-    list.push({ start: at, count: indices.length, min, max, lod: STEPS.map(() => indices.length), occluders: 0, moving: true });
+    list.push({ start: at, count: indices.length, min, max, lod: STEPS.map(() => indices.length), occluders: 0, moving: true, traffic: !key.startsWith('m2') });
     indices.forEach(put);
   }
   // (what is in no cell: the huge things, the ground and the streets)

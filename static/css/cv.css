@@ -1217,7 +1217,7 @@
 @media print {
   @page { margin: 14mm; }
   .site-header, .site-footer, .cv-scene, .cv-scroll, .cv-controls, .cv-hangers,
-  .cv-guide, .cv-viewfinder, .cv-debug, .cv-previews, dialog::backdrop { display: none !important; }
+  .cv-guide, .cv-viewfinder, .cv-settings, .cv-debug, .cv-previews, dialog::backdrop { display: none !important; }
   .cv-skill { all: unset; }
   body { background: #fff; }
   main { max-width: none; padding: 0; }

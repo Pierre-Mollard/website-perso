@@ -11,6 +11,11 @@ its section below becomes the notes of the GitHub release (see README.md).
   to move, Space to climb, C to descend and Shift to fly faster. Hold Shift
   and scroll to set the cruising speed from 0.1× to 8×. Drag or use the
   arrow keys to look around. Esc returns to the CV where you left it.
+- Settings for the CV's night city: a small button in its bar, and in photo
+  mode. Force the level of detail, or leave it automatic; choose the frame
+  rate and the render distance; adjust the fog, light bloom, exposure and
+  colour; switch off the traffic or the lens effects; show a performance
+  counter. The city changes as you adjust it, and your choices are remembered.
 
 ## [2.1.0] - 2026-12-15
 

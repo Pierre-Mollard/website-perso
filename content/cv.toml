@@ -173,6 +173,25 @@ stop = { en = "End tour", fr = "Arrêter la visite" }
 map = { en = "Metro map", fr = "Plan du métro" }
 skills = { en = "Skill explorer", fr = "Explorateur de compétences" }
 photo = { en = "Photo mode", fr = "Mode photo" }
+settings = { en = "City settings", fr = "Réglages de la ville" }
+detail = { en = "Level of detail", fr = "Niveau de détail" }
+auto = { en = "Auto", fr = "Auto" }
+low = { en = "Low", fr = "Faible" }
+medium = { en = "Medium", fr = "Moyen" }
+high = { en = "High", fr = "Élevé" }
+ultra = { en = "Ultra", fr = "Ultra" }
+fps = { en = "Frame rate (fps)", fr = "Images par seconde" }
+unlimited = { en = "Unlimited", fr = "Illimité" }
+distance = { en = "Render distance", fr = "Distance d’affichage" }
+fog = { en = "Fog density", fr = "Densité du brouillard" }
+bloom = { en = "Light bloom", fr = "Halo lumineux" }
+exposure = { en = "Exposure", fr = "Exposition" }
+saturation = { en = "Colour", fr = "Couleur" }
+lens = { en = "Lens effects", fr = "Effets d’objectif" }
+traffic = { en = "Traffic", fr = "Circulation" }
+stats = { en = "Performance counter", fr = "Compteur de performances" }
+defaults = { en = "Restore defaults", fr = "Valeurs par défaut" }
+done = { en = "Done", fr = "Terminé" }
 close = { en = "Close", fr = "Fermer" }
 intro = { en = "Intro", fr = "Accueil" }
 credits = { en = "Credits", fr = "Générique" }

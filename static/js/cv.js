@@ -30,7 +30,8 @@
   (cv-tour.js) follows the scroll bar's route, including both detours.
   The metro map and skill explorer (cv-guide.js) go straight to a station
   instead, like a deep link. Photo mode (cv-photo.js) pauses the tour to
-  fly around (cv-flight.js) and frame a shot.
+  fly around (cv-flight.js) and frame a shot. The city's settings
+  (cv-settings.js) open over the tour or the photo mode.
   The mouse turns the camera's head to look around (a sideways drag on a
   phone). On arrival a
   panel unfolds (is-open): its details open one by one, its side panel
@@ -66,6 +67,7 @@ import { makeRoute } from './city/route.js';
 import { makeOcclusion } from './city/occlusion.js';
 import { makeGuide } from './cv-guide.js';
 import { makePhoto } from './cv-photo.js';
+import { makeSettings } from './cv-settings.js';
 import { makeTour } from './cv-tour.js';
 
 const root = document.documentElement;
@@ -155,6 +157,8 @@ const underBridges = route.main.map((i) => route.stops[i]).filter((st) => st.bri
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
 const photo = makePhoto(reduceMotion);
+const settings = makeSettings((values) => { options = values; renderer?.tune(values.city); });
+let options = settings.values;   // what the visitor chose in the settings panel
 const tour = makeTour(ticket, controls, panels.length + 1, reduceMotion, advanceTour);   // plus the final billboard
 
 let look = 'plain';     // where the page is going: 'plain' or 'night'
@@ -238,6 +242,7 @@ function prepare() {
       r.dispose();   // its memory on the graphics card, freed
       throw e;
     }
+    r.tune(settings.values.city);   // (after the timings: they are of the city as designed)
     visible = makeOcclusion(cityData.solids);
     renderer = r;
     return r;
@@ -693,7 +698,7 @@ window.addEventListener('pointermove', (event) => {
 }, { passive: true });
 window.addEventListener('pointerdown', (event) => {
   // (a phone's sheets: a sideways swipe goes to the next place instead)
-  if (event.pointerType !== 'mouse' && !view?.compact && !event.target.closest?.('dialog')) {
+  if (event.pointerType !== 'mouse' && !view?.compact && !event.target.closest?.('dialog, .cv-settings')) {
     drag = { id: event.pointerId, x: event.clientX, from: mouse.tx };
   }
 }, { passive: true });
@@ -1011,8 +1016,9 @@ function frame(now) {
   const settled = resting && (view.compact || t - lastMove > 2);
   // (resting at a quality that can't hold 60 a second: a steady 30 rather
   // than an uneven 35 to 50)
-  const slowRest = resting && renderer.restMs > 14 && renderer.restLevel < renderer.level;
-  const gap = settled || slowRest ? 1 / 30 : 1 / 60;
+  const slowRest = resting && !renderer.forced && renderer.restMs > 14 && renderer.restLevel < renderer.level;
+  // (or the rate the visitor chose; "max": as fast as the screen)
+  const gap = options.fps === 'max' ? 0 : options.fps !== 'auto' ? 1 / Number(options.fps) : settled || slowRest ? 1 / 30 : 1 / 60;
   const due = Math.min(nextFrame, lastTime + gap);
   if (t + 0.001 < due) { requestAnimationFrame(frame); return; }
   // Resizing the drawing buffer clears it. Update the layout, camera and
@@ -1025,6 +1031,7 @@ function frame(now) {
   lastTime = t;
   if (photo.active) photo.render(renderer, t, dt);
   else drawTour(t, dt, resting, street, held);
+  showStats(t);
   // the graphics card gave up: plain, and no button (it would fail again)
   if (renderer.lost) { goPlain(); stop(); release(); toggle.hidden = true; return; }
   // back to plain, the city faded out: its memory freed (release)
@@ -1090,10 +1097,9 @@ function drawTour(t, dt, resting, street, held) {
     if (!flights[target]) tour.read(dt, panels[target], view.compact);
   }
 
-  const panelsMs = performance.now() - work;
+  panelsMs = performance.now() - work;
   // The paper's layout transition isn't a measure of the city's speed.
   renderer.render(t, { exposure, glitch, reading, resting, adapt: street });
-  if (debug) showDebug(t, panelsMs);
 }
 
 let nextFrame = 0;
@@ -1110,28 +1116,44 @@ function release() {
   renderer.dispose();
   renderer = null;
   preparing = null;
+  debugBox?.remove();
+  debugBox = null;
   const fresh = canvas.cloneNode(false);
   canvas.replaceWith(fresh);
   canvas = fresh;
 }
 
-// ?debug: what each frame costs, in a corner (renderer.js stats)
+// What each frame costs, in a corner (renderer.js stats): a line for the
+// settings' performance counter, everything with ?debug
 const debug = new URLSearchParams(location.search).has('debug');
 // (and, for a look from the browser's console: cvDebug)
 if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, motionTime), camera: () => photo.active ? photo.camera() : cameraPose(progress, motionTime), open: (i) => openPanel(i) };
 let debugBox = null, debugNext = 0, debugLast = 0, debugFrames = 0;
-function showDebug(t, panelsMs) {
+let panelsMs = 0;   // the time spent placing the panels (drawTour)
+function showStats(t) {
+  if (!debug && !options.stats) {
+    debugBox?.remove();
+    debugBox = null;
+    return;
+  }
   debugFrames++;
-  if (t < debugNext) return;
   if (!debugBox) {
+    debugLast = t;
+    debugFrames = 0;
+    debugNext = t + 0.25;
     debugBox = document.createElement('pre');
     debugBox.className = 'cv-debug';
     debugBox.style.cssText = 'position:fixed;left:8px;top:70px;z-index:20;margin:0;padding:6px 8px;font:11px/1.4 monospace;color:#cfe;background:rgba(0,0,0,.7);pointer-events:none';
     document.body.append(debugBox);
   }
+  if (t < debugNext) return;
   const s = renderer.stats;
   const fps = debugFrames / Math.max(0.001, t - debugLast);
-  debugBox.textContent = [
+  debugBox.textContent = !debug ? [
+    `${fps.toFixed(0)} fps`,
+    s.gpu === null ? `CPU ${s.cpu.toFixed(1)} ms` : `GPU ${s.gpu.toFixed(1)} ms`,
+    `${renderer.width} × ${renderer.height}`,
+  ].join(' · ') : [
     `${fps.toFixed(0)} fps (frames drawn)`,
     `render (cpu) ${s.cpu.toFixed(1)} ms   gpu ${s.gpu === null ? 'n/a' : s.gpu.toFixed(1) + ' ms'}`,
     `panels ${panelsMs.toFixed(1)} ms`,
@@ -1541,6 +1563,7 @@ function goPlain() {
   clearTimers();
   tour.stop();
   guide.close();
+  settings.close();
   photo.close();
   setMenu(false);
   look = 'plain';
@@ -1730,6 +1753,7 @@ controls.addEventListener('click', (event) => {
   // A dialog restores focus to its opener, which must still be visible.
   if (!menu.hidden) menuButton.focus({ preventScroll: true });
   setMenu(false);
+  settings.close();
   if (what === 'map' || what === 'skills') guide.open(what);
   else if (what === 'photo') {
     photo.open(cameraPose(progress, motionTime), FOV, cityData);
@@ -1741,7 +1765,17 @@ controls.addEventListener('click', (event) => {
   else if (what === 'blackout') setDark(!dark);
   else if (what === 'print') window.print();
 });
-// (closed by a tap anywhere else, or Esc)
+// The settings panel, above the bar or in the viewfinder: where its button is.
+const viewfinder = document.querySelector('.cv-viewfinder');
+for (const button of document.querySelectorAll('[data-settings]')) {
+  button.addEventListener('click', () => {
+    const inMenu = menu.contains(button);
+    settings.toggle(viewfinder.contains(button) ? viewfinder : controls, button, inMenu ? menuButton : button);
+    if (inMenu) setMenu(false);
+  });
+}
+viewfinder.addEventListener('close', settings.close);
+// (the menu closed by a tap anywhere else, or Esc)
 document.addEventListener('click', (event) => {
   if (!menu.hidden && !event.target.closest('.cv-menu, .cv-menu-button')) setMenu(false);
 });
@@ -1950,7 +1984,7 @@ function wheelSteps(on) {
 }
 function onWheel(event) {
   // (ctrl + wheel: the browser's zoom)
-  if (!root.classList.contains('cv-3d') || event.ctrlKey || event.target.closest?.('dialog, .cv-menu')) return;
+  if (!root.classList.contains('cv-3d') || event.ctrlKey || event.target.closest?.('dialog, .cv-menu, .cv-settings')) return;
   // Reading within a sheet pauses the tour. Changing stations takes over.
   if (view?.compact && event.target.closest?.('.cv-section')) { tour.pause(); return; }
   event.preventDefault();

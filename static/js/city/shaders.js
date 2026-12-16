@@ -1717,7 +1717,8 @@ uniform float uBloomStrength;
 uniform float uDecode;
 uniform float uTime;
 uniform float uGlitch;
-uniform float uDesaturate;   // 0 .. 1: how far toward grey (a panel being read)
+uniform float uDesaturate;   // 0 .. 1: how far toward grey (a panel being read); below 0: more colour
+uniform float uLens;         // 1: a real lens's flaws (colours apart, dark corners, grain), 0: none
 out vec4 outColor;
 
 vec3 hdr(vec2 uv) {
@@ -1740,17 +1741,17 @@ void main() {
     if (hash11(band + frame * 7.0) < 0.35 * uGlitch) uv.x += (hash11(band * 3.1 + frame) - 0.5) * 0.06 * uGlitch;
   }
   vec2 fromCentre = uv - 0.5;
-  float split = 0.0015 + 0.008 * uGlitch;  // colours drift apart toward the edges
+  float split = 0.0015 * uLens + 0.008 * uGlitch;  // colours drift apart toward the edges
   vec3 c = vec3(hdr(uv - fromCentre * split).r, hdr(uv).g, hdr(uv + fromCentre * split).b);
   c *= uExposure;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, 0.5 + 0.5 * smoothstep(0.04, 0.7, l));
   c = aces(c);
   // toward grey of the same brightness (after the curve: what the eye sees)
-  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), uDesaturate);
-  c *= 1.0 - 0.4 * pow(length(fromCentre) * 1.3, 2.4);
+  c = max(mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), uDesaturate), 0.0);
+  c *= 1.0 - uLens * 0.4 * pow(length(fromCentre) * 1.3, 2.4);
   c = pow(c, vec3(1.0 / 2.2));
-  c += (hash21(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * 0.03;
+  c += (hash21(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * 0.03 * uLens;
   outColor = vec4(c, 1.0);
 }
 `;

@@ -454,9 +454,10 @@ html:not(.cv-3d) .cv-steps { display: none; }
   .cv-stop-code { padding-inline: 0.2rem; }
 }
 
-/* No CV, page furniture or performance meter in the viewfinder. Keep
-   their dimensions available for layout if the phone turns. */
-.cv-3d:has(.cv-viewfinder[open]) :is(.cv, .cv-controls, .site-header, .cv-debug) { opacity: 0; pointer-events: none; }
+/* No CV or page furniture in the viewfinder (the performance counter only
+   if asked for). Keep their dimensions for layout if the phone turns. */
+.cv-3d:has(.cv-viewfinder[open]) :is(.cv, .cv-controls, .site-header),
+.cv-3d:has(.cv-viewfinder.is-clear) .cv-debug { opacity: 0; pointer-events: none; }
 .cv-viewfinder, .cv-viewfinder::backdrop { background: transparent; }
 .cv-viewfinder {
   width: 100%;
@@ -471,7 +472,7 @@ html:not(.cv-3d) .cv-steps { display: none; }
 .cv-viewfinder.is-clear > * { visibility: hidden; }
 .cv-viewfinder header, .cv-shutter { position: absolute; pointer-events: none; }
 .cv-viewfinder header { inset: 1rem 1rem auto; display: flex; align-items: center; }
-.cv-viewfinder header > span, .cv-viewfinder .cv-close, .cv-shutter > div {
+.cv-viewfinder header > *, .cv-shutter > div {
   background: var(--cv-sheet);
   border: 1px solid var(--cv-night-rule);
   border-top: 2px solid var(--cv-pick);
@@ -480,7 +481,9 @@ html:not(.cv-3d) .cv-steps { display: none; }
 .cv-viewfinder header > span { min-height: 2.85rem; padding: 0.5rem 0.9rem; }
 .cv-viewfinder header svg, .cv-viewfinder output { color: var(--cv-pick); }
 .cv-resolution { color: var(--cv-night-muted); }
-.cv-viewfinder .cv-close, .cv-shutter > div { pointer-events: auto; }
+.cv-viewfinder header button, .cv-shutter > div { pointer-events: auto; }
+.cv-viewfinder .cv-settings-button { width: 2.85rem; height: 2.85rem; margin-left: auto; }
+.cv-viewfinder .cv-settings-button + .cv-close { margin-left: 0.5rem; }
 .cv-shutter { bottom: max(1rem, env(safe-area-inset-bottom)); width: 100%; text-align: center; padding: 0 0.75rem; }
 .cv-shutter > div {
   display: inline-flex;
@@ -529,4 +532,72 @@ html:not(.cv-3d) .cv-steps { display: none; }
   .cv-shutter .cv-save { padding: 0.45rem 0.65rem; min-height: 2.8rem; }
   .cv-shutter .cv-save svg { display: none; }
   .cv-shutter p { max-width: 24rem; }
+}
+
+/* The city's settings: a small glass panel, above the bar's right end or
+   under the viewfinder's buttons. The city stays in sight beside it. */
+.cv-settings:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.45rem 0.9rem;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.6rem);
+  box-sizing: border-box;
+  width: 21rem;
+  max-width: 100%;
+  max-height: calc(100dvh - 9.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 0.9rem 1rem;
+  font: 0.8rem/1.35 var(--font-mono);
+  color: var(--cv-night-ink);
+  background: var(--cv-sheet);
+  border: 1px solid var(--cv-night-rule);
+  border-top: 2px solid var(--cv-pick);
+  border-radius: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  cursor: auto;
+}
+.cv-viewfinder .cv-settings { top: 4.4rem; right: 1rem; bottom: auto; max-width: calc(100% - 2rem); max-height: calc(100dvh - 5.5rem); z-index: 1; }
+/* (a phone: over the sheet's text, which must not show through) */
+.cv-sheet .cv-controls .cv-settings { background: color-mix(in srgb, var(--bg) 96%, transparent); }
+.cv-settings output { color: var(--cv-pick); text-align: right; }
+.cv-settings input { accent-color: var(--cv-pick); cursor: pointer; margin: 0; }
+.cv-settings [type="range"] { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.cv-settings [type="checkbox"] { width: 1.1rem; height: 1.1rem; justify-self: end; }
+.cv-settings select {
+  font: inherit;
+  color: inherit;
+  color-scheme: dark;
+  padding: 0.3rem 0.4rem;
+  background: var(--bg-code);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+.cv-settings div { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.35rem; }
+/* (the same in the bar and in the viewfinder, whose buttons differ) */
+.cv-3d .cv-settings div button {
+  font: inherit;
+  padding: 0.5rem 0.8rem;
+  color: var(--cv-night-ink);
+  background: transparent;
+  border: 1px solid var(--cv-night-rule);
+  border-radius: 2px;
+  box-shadow: none;
+}
+.cv-3d .cv-settings div button:hover { color: var(--cv-pick); border-color: var(--cv-pick); }
+.cv-settings :focus-visible { outline: 2px solid var(--cv-pick); outline-offset: 1px; }
+[data-settings][aria-expanded="true"] svg { filter: drop-shadow(0 0 5px var(--cv-pick)); }
+@media (pointer: coarse) {
+  .cv-settings:not([hidden]) { gap: 0.6rem 0.9rem; }
+  .cv-settings [type="range"] { height: 1.75rem; }
+  .cv-3d .cv-settings div button { min-height: 2.75rem; }
+}
+@media (max-width: 35rem) {
+  .cv-settings:not([hidden]) { width: 100%; max-height: 55dvh; }
+  .cv-viewfinder .cv-settings { top: 4.1rem; right: 0.75rem; max-width: calc(100% - 1.5rem); }
 }
