@@ -6,6 +6,12 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+### Added
+- Fly through the CV's night city in photo mode. Use WASD (ZQSD on AZERTY)
+  to move, Space to climb, C to descend and Shift to fly faster. Hold Shift
+  and scroll to set the cruising speed from 0.1× to 8×. Drag or use the
+  arrow keys to look around. Esc returns to the CV where you left it.
+
 ## [2.1.0] - 2026-12-15
 
 The CV is online, with its 3D night city.

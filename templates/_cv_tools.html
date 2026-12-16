@@ -64,11 +64,20 @@
     <button type="button" class="cv-close" aria-label="{{ tools.close }}">×</button>
   </header>
   <div class="cv-shutter">
-    <p id="cv-aim">{{ tools.aim }}</p>
+    <p id="cv-aim">
+      {{ tools.aim }}
+      <span class="cv-photo-keys">
+        <span><kbd>{{ tools.move_keys }}</kbd> {{ tools.move }}</span>
+        <span><kbd>{{ tools.space }}</kbd> {{ tools.ascend }}</span>
+        <span><kbd>C</kbd> {{ tools.descend }}</span>
+        <span><kbd>{{ tools.shift }}</kbd> {{ tools.boost }}</span>
+        <span><kbd>{{ tools.shift }} + {{ tools.wheel }}</kbd> {{ tools.speed }} <output class="cv-speed" aria-label="{{ tools.speed }}"></output></span>
+      </span>
+    </p>
     <div>
       <button type="button" class="cv-reset" aria-label="{{ tools.reset }}" title="{{ tools.reset }}">↺</button>
       <input type="range" min="0.7" max="3" value="1" step="0.05" aria-label="Zoom">
-      <output>1×</output>
+      <output class="cv-zoom">1×</output>
       <button type="button" class="cv-save">{{ tool_icon('photo') }}{{ tools.save }}</button>
     </div>
     <p role="alert" hidden>{{ tools.failed }}</p>

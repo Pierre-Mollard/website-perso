@@ -461,6 +461,7 @@ html:not(.cv-3d) .cv-steps { display: none; }
 .cv-viewfinder {
   width: 100%;
   height: 100%;
+  outline: none;  /* focus is on the full viewport while flying; the buttons have their own rings */
   touch-action: none;
   user-select: none;
   cursor: grab;
@@ -490,15 +491,40 @@ html:not(.cv-3d) .cv-steps { display: none; }
   cursor: auto;
 }
 .cv-shutter p { font: 0.85rem/1.45 var(--font-sans); margin: 0.65rem auto; text-shadow: var(--text-halo); }
+.cv-photo-keys {
+  display: grid;
+  grid-template-columns: repeat(5, max-content);
+  justify-content: center;
+  gap: 0.35rem 1.25rem;
+  margin-top: 0.45rem;
+  text-align: left;
+}
+.cv-photo-keys kbd, .cv-speed {
+  font: bold 0.8rem var(--font-mono);
+  color: var(--cv-pick);
+}
+.cv-photo-keys kbd {
+  padding: 0.12em 0.35em;
+  border-radius: 0.2em;
+  background: var(--cv-sheet);
+}
+@media (pointer: coarse) {
+  .cv-photo-keys { display: none; }
+}
 .cv-shutter input { width: 12rem; min-width: 2.5rem; margin: 0; accent-color: var(--cv-pick); cursor: pointer; }
-.cv-shutter output { min-width: 5ch; }
+.cv-zoom { min-width: 5ch; }
 .cv-shutter .cv-reset { min-width: 2.8rem; height: 3.45rem; font-size: 1.45rem; }
 .cv-shutter .cv-save { padding: 0.65rem 1rem; border-radius: 2px; background: var(--cv-pick); color: var(--on-hover); font-weight: bold; }
 .cv-shutter .cv-save:hover { color: var(--bg); background: var(--cv-neon); }
 .cv-shutter .cv-save:disabled { opacity: 0.6; }
+@media (max-width: 48rem) {
+  .cv-photo-keys { grid-template-columns: repeat(4, max-content); }
+  .cv-photo-keys > :last-child { grid-column: 1 / -1; text-align: center; }
+}
 @media (max-width: 35rem) {
   .cv-viewfinder { font-size: 0.75rem; }
   .cv-viewfinder header { inset: 0.75rem 0.75rem auto; }
+  .cv-photo-keys { grid-template-columns: repeat(2, max-content); }
   .cv-shutter > div { gap: 0.35rem; }
   .cv-shutter .cv-save { padding: 0.45rem 0.65rem; min-height: 2.8rem; }
   .cv-shutter .cv-save svg { display: none; }

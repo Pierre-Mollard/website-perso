@@ -183,6 +183,15 @@ other = { en = "Other skills", fr = "Autres compétences" }
 empty = { en = "No matching skills", fr = "Aucune compétence trouvée" }
 used = { en = "Where I used it", fr = "Où je l’ai utilisée" }
 aim = { en = "Drag to look around · Tap the city to hide or show controls", fr = "Glissez pour regarder autour de vous · Touchez la ville pour masquer ou afficher les commandes" }
+move_keys = { en = "WASD", fr = "ZQSD" }
+move = { en = "Move", fr = "Se déplacer" }
+space = { en = "Space", fr = "Espace" }
+ascend = { en = "Ascend", fr = "Monter" }
+descend = { en = "Descend", fr = "Descendre" }
+shift = { en = "Shift", fr = "Maj" }
+boost = { en = "Boost", fr = "Accélérer" }
+wheel = { en = "Wheel", fr = "Molette" }
+speed = { en = "Speed", fr = "Vitesse" }
 reset = { en = "Reset view", fr = "Réinitialiser la vue" }
 save = { en = "Save PNG", fr = "Enregistrer en PNG" }
 failed = { en = "Couldn’t save the photo. Try again.", fr = "Impossible d’enregistrer la photo. Réessayez." }

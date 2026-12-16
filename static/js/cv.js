@@ -30,7 +30,7 @@
   (cv-tour.js) follows the scroll bar's route, including both detours.
   The metro map and skill explorer (cv-guide.js) go straight to a station
   instead, like a deep link. Photo mode (cv-photo.js) pauses the tour to
-  frame a shot.
+  fly around (cv-flight.js) and frame a shot.
   The mouse turns the camera's head to look around (a sideways drag on a
   phone). On arrival a
   panel unfolds (is-open): its details open one by one, its side panel
@@ -82,7 +82,6 @@ const restart = document.querySelector('.cv-restart');
 const header = document.querySelector('.site-header');
 const { quote } = document.querySelector('.cv-scene').dataset;   // the billboard at the end: its lines, "|" between them
 const guide = makeGuide(camera, visitStop);
-const photo = makePhoto();
 
 // what each panel is (route.js plan): a chapter's list (data-chapter), a
 // panel of its detour (data-detour), or of the main road; and what the city
@@ -155,6 +154,7 @@ const underBridges = route.main.map((i) => route.stops[i]).filter((st) => st.bri
   .map((st) => ({ s: st.s + st.bridge.ahead, y: st.bridge.y }));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+const photo = makePhoto(reduceMotion);
 const tour = makeTour(ticket, controls, panels.length + 1, reduceMotion, advanceTour);   // plus the final billboard
 
 let look = 'plain';     // where the page is going: 'plain' or 'night'
@@ -195,7 +195,7 @@ function prepare() {
       neon: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssColor(`--cv-neon-${i}`)),
     };
     // the code that draws the city, fetched at once (its imports with it)
-    for (const module of ['renderer', 'gl', 'shaders', 'format', 'atlas', 'pixels', 'films', 'visibility']) preload(`./city/${module}.js`);
+    for (const module of ['renderer', 'gl', 'shaders', 'atlas', 'pixels', 'films', 'visibility']) preload(`./city/${module}.js`);
     // (made once: after a release, the night again only needs a renderer)
     let made = cityData;
     if (!made) {
@@ -1023,7 +1023,7 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, t - lastTime));
   nextFrame = (t - due < gap ? due : t) + gap;
   lastTime = t;
-  if (photo.active) photo.render(renderer, t);
+  if (photo.active) photo.render(renderer, t, dt);
   else drawTour(t, dt, resting, street, held);
   // the graphics card gave up: plain, and no button (it would fail again)
   if (renderer.lost) { goPlain(); stop(); release(); toggle.hidden = true; return; }
@@ -1118,7 +1118,7 @@ function release() {
 // ?debug: what each frame costs, in a corner (renderer.js stats)
 const debug = new URLSearchParams(location.search).has('debug');
 // (and, for a look from the browser's console: cvDebug)
-if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, motionTime), camera: () => cameraPose(progress, motionTime), open: (i) => openPanel(i) };
+if (debug) window.cvDebug = { view: () => view, route, flights: () => flights, camShift: () => camShift, progress: () => progress, pose: (i) => panelPose(i, motionTime), camera: () => photo.active ? photo.camera() : cameraPose(progress, motionTime), open: (i) => openPanel(i) };
 let debugBox = null, debugNext = 0, debugLast = 0, debugFrames = 0;
 function showDebug(t, panelsMs) {
   debugFrames++;
@@ -1732,7 +1732,7 @@ controls.addEventListener('click', (event) => {
   setMenu(false);
   if (what === 'map' || what === 'skills') guide.open(what);
   else if (what === 'photo') {
-    photo.open(cameraPose(progress, motionTime), FOV);
+    photo.open(cameraPose(progress, motionTime), FOV, cityData);
     renderer.setPanels([]);
     renderer.setTrails([]);
     placesChanged = true;   // restore the panels and their shadows on return

@@ -1601,12 +1601,15 @@ void main() {
   float m = max(dot(rd, uMoonDir), 0.0);
   float cloud = 0.0;
   vec2 cloudAt = vec2(1e9);   // where the view ray meets the clouds (x, z)
-  if (rd.y > 0.005) {
-    float t = (7500.0 - uCamPos.y) / rd.y;
+  // Fade out the underside as the camera flies through the cloud layer.
+  // Above it, the meeting point would be behind the eye.
+  float toClouds = 7500.0 - uCamPos.y;
+  if (rd.y > 0.005 && toClouds > 0.0) {
+    float t = toClouds / rd.y;
     cloudAt = uCamPos.xz + rd.xz * t;
     vec2 q = cloudAt / 7000.0;
     cloud = smoothstep(0.38, 0.85, fbm(q + vec2(uTime * 0.003, 0.0)));
-    cloud *= exp(-t / 90000.0);
+    cloud *= smoothstep(0.0, 300.0, toClouds) * exp(-t / 90000.0);
     // lit from below by the city; the side toward the moon a little brighter
     sky = mix(sky, uCloudLit * (1.0 + 2.0 * pow(m, 8.0)), cloud * 0.9);
   }

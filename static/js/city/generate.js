@@ -646,8 +646,10 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
   const crossingAt = (z, margin = 0) => crossings.find((c) => Math.abs(z - c.z) < c.half + margin);
   const inCrossing = (z, margin = 0) => crossingAt(z, margin) !== undefined;
 
-  // the ground of every block: one big slab, under everything
-  box(KIND.GROUND, AVENUE.c / 2, -14, (firstZ + endZ) / 2, FAR_X * 2 + 30000, 2, firstZ - endZ + 24000, 1, 0.05, 0.05, 0.055, 0, 3);
+  // The slab extends past the last buildings on every side, leaving room
+  // to fly round the skyline and look back at the city in photo mode.
+  const ground = [AVENUE.c / 2, -14, (firstZ + endZ) / 2, FAR_X * 2 + 30000, 2, firstZ - endZ + 24000];
+  box(KIND.GROUND, ...ground, 1, 0.05, 0.05, 0.055, 0, 3);
   // the streets along z (the main street, the avenue) and their pavements, cut at each crossing
   for (const st of [MAIN, AVENUE]) {
     const cuts = [firstZ, ...crossings.flatMap((c) => [c.z + c.half, c.z - c.half]), endZ];
@@ -3336,7 +3338,8 @@ export function generateCity({ route, palette, seed = 1983, detail = 1, credits:
     // reach, colour and power
     lamps: { rows: lampRows, y: LAMP_Y, range: 2200, color: lampColor, power: 3.2e5 },
     atlas: { height: atlas.height, places: atlas.places },
-    bounds: { firstZ, lastZ, endZ, x0: -9000, x1: AVENUE.c + 9000 },
+    bounds: { firstZ, lastZ, endZ, x0: -9000, x1: AVENUE.c + 9000 },   // moon shadows along the tour
+    ground: roomOf(...ground),   // the full map, including the distant districts
     megas,
     // the blocks of the buildings and of the footbridges (cv.js hides what
     // of a panel is behind them)

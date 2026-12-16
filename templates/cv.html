@@ -40,11 +40,12 @@
 {# the small modules it imports, asked for at once rather than one after
    another; the city's renderer and generator only come after the page
    (cv.js prepare: the plain CV loads first, on a slow connection too) #}
-{% for module in ['math', 'route', 'occlusion'] %}
+{% for module in ['math', 'route', 'occlusion', 'format'] %}
 <link rel="modulepreload" href="/js/city/{{ module }}.js">
 {% endfor %}
 <link rel="modulepreload" href="/js/cv-guide.js">
 <link rel="modulepreload" href="/js/cv-photo.js">
+<link rel="modulepreload" href="/js/cv-flight.js">
 <link rel="modulepreload" href="/js/cv-tour.js">
 {% endblock %}
 {% block content %}

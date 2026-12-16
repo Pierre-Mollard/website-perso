@@ -1,17 +1,19 @@
 /*
-  The viewfinder borrows the camera's position, not its controls. Turning
-  and zooming here leave the tour exactly where it was, even mid-flight.
+  The viewfinder borrows the camera's position, not its controls. Flying,
+  turning and zooming here leave the tour exactly where it was.
 */
 import { pose } from './city/math.js';
+import { makeFlight } from './cv-flight.js';
 
-export function makePhoto() {
+export function makePhoto(reduceMotion) {
   const dialog = document.querySelector('.cv-viewfinder');
   const zoom = dialog.querySelector('input');
-  const value = dialog.querySelector('output');
+  const zoomValue = dialog.querySelector('.cv-zoom');
+  const speed = dialog.querySelector('.cv-speed');
   const size = dialog.querySelector('.cv-resolution');
   const save = dialog.querySelector('.cv-save');
   const error = dialog.querySelector('[role="alert"]');
-  let start, lens, yaw, pitch, fov;
+  let start, lens, yaw, pitch, fov, flight;
   let drag = null, changed = false, capture = false;
 
   function aim(horizontal, vertical) {
@@ -24,32 +26,48 @@ export function makePhoto() {
   }
   function magnify(ratio) {
     zoom.value = ratio;
-    value.value = `${zoom.value}×`;
+    zoomValue.value = `${zoom.value}×`;
     fov = 2 * Math.atan(lens / zoom.valueAsNumber);
     aim(yaw, pitch);
   }
   function reset() {
+    flight.reset();
+    speed.value = '';
     yaw = start.yaw;
     pitch = start.pitch;
     magnify(1);
   }
-  function open(cam, angle) {
+  function open(cam, angle, city) {
     start = cam;
+    flight = makeFlight(city, [cam.matrix[12], cam.matrix[13], cam.matrix[14]], reduceMotion);
     lens = Math.tan(angle / 2);
     reset();
-    drag = null;
     capture = false;
     error.hidden = true;
     dialog.classList.remove('is-clear');
     dialog.showModal();
+    dialog.focus({ preventScroll: true });   // Space lifts off instead of pressing Close
   }
+  // Key releases can land in another window or after Escape.
+  function stop() {
+    drag = null;
+    flight?.stop();
+  }
+  dialog.addEventListener('close', stop);
+  window.addEventListener('blur', stop);
+  document.addEventListener('visibilitychange', stop);
+  dialog.addEventListener('keyup', (event) => flight.key(event));
   dialog.querySelector('.cv-close').addEventListener('click', () => dialog.close());
   dialog.querySelector('.cv-reset').addEventListener('click', reset);
   zoom.addEventListener('input', () => magnify(zoom.value));
   dialog.addEventListener('wheel', (event) => {
     if (event.ctrlKey) return;
     event.preventDefault();
-    magnify(zoom.valueAsNumber - Math.sign(event.deltaY) * 0.1);
+    if (event.shiftKey) {
+      // Some browsers turn Shift + wheel into a horizontal scroll.
+      const factor = flight.changeSpeed(-Math.sign(event.deltaY || event.deltaX));
+      speed.value = factor === 1 ? '' : `${factor.toLocaleString(document.documentElement.lang)}×`;
+    } else if (event.deltaY) magnify(zoom.valueAsNumber - Math.sign(event.deltaY) * 0.1);
   }, { passive: false });
 
   function toggleControls() {
@@ -74,20 +92,20 @@ export function makePhoto() {
     aim(drag.yaw + dx * perPixel, drag.pitch + dy * perPixel);
   });
   dialog.addEventListener('pointerup', (event) => {
+    // After using the shutter or slider with the mouse, steer again with
+    // Space and the arrows. Tab still gives the controls their native keys.
+    if (event.target.closest('.cv-shutter')) dialog.focus({ preventScroll: true });
     if (event.pointerId === drag?.id && !drag.moved) toggleControls();
   });
   dialog.addEventListener('lostpointercapture', () => { drag = null; });
   dialog.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     if (event.key === 'Tab') dialog.classList.remove('is-clear');
     if (event.key === 'h' || event.key === 'H') toggleControls();
-    if (event.target === zoom) return;
-    const step = fov / 12;
+    if (event.target === zoom && event.key.startsWith('Arrow')) return;
+    if (event.key === ' ' && event.target.closest('button')) return;
+    if (flight.key(event)) { event.preventDefault(); return; }
     switch (event.key) {
-      case 'ArrowLeft': aim(yaw + step, pitch); break;
-      case 'ArrowRight': aim(yaw - step, pitch); break;
-      case 'ArrowUp': aim(yaw, pitch + step); break;
-      case 'ArrowDown': aim(yaw, pitch - step); break;
       case '+': case '=': magnify(zoom.valueAsNumber + 0.1); break;
       case '-': magnify(zoom.valueAsNumber - 0.1); break;
       default: return;
@@ -100,6 +118,8 @@ export function makePhoto() {
     capture = true;
   });
   function download(canvas) {
+    // Disabling a focused shutter would send the next keystroke to the page.
+    if (document.activeElement === save) dialog.focus({ preventScroll: true });
     save.disabled = true;
     const done = (blob) => {
       save.disabled = false;
@@ -117,10 +137,13 @@ export function makePhoto() {
     try { canvas.toBlob(done, 'image/png'); } catch { done(null); }
   }
 
-  function render(renderer, t) {
-    const m = start.matrix;
+  function camera() {
+    return { matrix: pose(...flight.position, yaw, pitch), yaw, pitch };
+  }
+  function render(renderer, t, dt) {
+    if (flight.moving) aim(...flight.advance(yaw, pitch, fov, dt));
     // The aspect ratio can change when a phone turns, even at rest.
-    renderer.setCamera(pose(m[12], m[13], m[14], yaw, pitch), fov);
+    renderer.setCamera(camera().matrix, fov);
     const resolution = `${renderer.fullWidth} × ${renderer.fullHeight}`;
     if (size.textContent !== resolution) size.textContent = resolution;
     renderer.render(t, { resting: !changed, capture, adapt: !capture });
@@ -134,7 +157,7 @@ export function makePhoto() {
 
   return {
     get active() { return dialog.open; },
-    get still() { return !changed; },
-    open, render, close: () => dialog.close(),
+    get still() { return !changed && !flight.moving; },
+    open, camera, render, close: () => dialog.close(),
   };
 }
