@@ -603,7 +603,6 @@ html:not(.cv-3d) .cv-steps { display: none; }
 }
 
 /* The hidden driving mode (cv-drive.js), a dashboard instead of the shutter. */
-.cv-drive, .cv-drive:active { cursor: default; }
 .cv-drive header > span { color: var(--accent); font-weight: bold; }
 .cv-drive:not(.is-flying) .cv-in-sky, .cv-drive.is-flying .cv-on-road { display: none; }
 .cv-dash {

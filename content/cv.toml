@@ -228,6 +228,10 @@ lanes = { en = "Lane up / down", fr = "Voie du dessus / dessous" }
 up = { en = "Lane up", fr = "Voie du dessus" }
 down = { en = "Lane down", fr = "Voie du dessous" }
 respawn = { en = "Back on the road", fr = "Retour sur la route" }
+mouse = { en = "Mouse", fr = "Souris" }
+look = { en = "Look around", fr = "Regarder autour" }
+view = { en = "Camera", fr = "Caméra" }
+behind = { en = "Look back", fr = "Regarder derrière" }
 street = { en = "Street", fr = "Rue" }
 lane = { en = "Sky lane", fr = "Voie" }
 left = { en = "Left", fr = "Gauche" }

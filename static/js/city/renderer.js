@@ -260,7 +260,7 @@ export class CityRenderer {
     this.trailData = new Float32Array(FLOATS * this.trailMax);
     this.trailCount = 0;
     // the visitor's car (setCar)
-    this.carMax = 48;
+    this.carMax = 420;   // (its own boxes, the wrecks' and the explosions': cv-wrecks.js)
     const car = makeVao(new Float32Array(FLOATS * this.carMax), gl.DYNAMIC_DRAW);
     this.carVao = car.vao;
     this.carBuffer = car.buffer;
@@ -639,6 +639,10 @@ export class CityRenderer {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, n * FLOATS);
     }
   }
+
+  // Some boxes of the city's data were changed: send them again, even if
+  // the camera hasn't moved (visibility.js reusable)
+  cityChanged() { this.visibility.last = null; }
 
   // The visitor's car (cv-drive.js), null: none. { data, count }: its boxes
   // (KIND.CAR), lights: the ones it carries, always among those picked
