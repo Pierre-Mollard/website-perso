@@ -75,7 +75,7 @@ learning = [
 
 # the experience's side panel: the technologies that matter most, of all
 # the jobs (each job lists its own)
-highlights = ["C", "C++", "Python", "Bash", "Rust", "Bare metal", "RTOS", "Embedded Linux", "U-Boot", "Secure boot", "POSIX", "OpenMP", "Qt", "ROS", "JTAG", "TRACE32", "Jenkins", "MCP", "Kotlin"]
+highlights = ["C", "C++", "Python", "Bash", "Rust", "Bare metal", "RTOS", "Embedded Linux", "U-Boot", "Secure boot", "POSIX", "OpenMP", "Qt", "ROS", "JTAG", "TRACE32", "CI/CD", "Jenkins", { en = "Testing", fr = "Tests" }, { en = "Automation", fr = "Automatisation" }, { en = "AI agents", fr = "Agents IA" }, "MCP", "Kotlin"]
 
 # night look: the words of the neon signs round the Experience list, the
 # first on its big sign (without them: words of the street, like "KiCad")
@@ -272,7 +272,7 @@ place = "Bordeaux"
   company = { en = "for Thales (LMDC)", fr = "pour Thales (LMDC)" }
   dates = { en = "2024 – present", fr = "2024 – aujourd'hui" }
   summary = { en = "Drivers, middleware and secure boot on four programmes: defence, radars, a mission computer", fr = "Pilotes, middleware et secure boot sur quatre programmes : défense, radars, calculateur de mission" }
-  lead = { en = "TSN consultant, on assignments for other Thales entities: TSIS from 2022 to 2024, then LMDC since 2024. Below, my four missions for LMDC, each with excellent feedback from the client.", fr = "Consultant TSN, en mission pour d'autres entités du groupe Thales : TSIS de 2022 à 2024, puis LMDC depuis 2024. Ci-dessous, mes quatre missions pour LMDC, chacune avec d'excellents retours du client." }
+  lead = { en = "TSN consultant, on assignments for other Thales entities: TSIS from 2022 to 2024, then LMDC since 2024. Below, my four missions for LMDC, each with excellent feedback from the client. On the three before the current one, AI agents were among my development tools.", fr = "Consultant TSN, en mission pour d'autres entités du groupe Thales : TSIS de 2022 à 2024, puis LMDC depuis 2024. Ci-dessous, mes quatre missions pour LMDC, chacune avec d'excellents retours du client. Sur les trois précédant l'actuelle, des agents IA faisaient partie de mes outils de développement." }
   points = [
     { title = { en = "Airborne defence system", fr = "Système de défense aéroporté" }, dates = { en = "2026 – present", fr = "2026 – aujourd'hui" }, text = { en = "driver development, in a team of 5", fr = "développement de pilotes, en équipe de 5" } },
     { title = { en = "Fighter aircraft radar", fr = "Radar d'un avion de combat" }, dates = "2025 – 2026", text = { en = "platform, middleware and drivers of a high-throughput parallel bus, in a team of 9; integration with the FPGA on several hardware targets, fixing technical issues", fr = "plateforme, middleware et pilotes d'un bus parallèle à fort débit, en équipe de 9 ; intégration avec le FPGA sur plusieurs cibles matérielles, correction de faits techniques" } },
@@ -284,8 +284,9 @@ place = "Bordeaux"
   screen = "RADAR"
   stack = [
     "C", "Bash", { en = "Drivers", fr = "Pilotes" }, "Middleware", "U-Boot", "Secure boot", "BSP", "POSIX",
-    "FPGA", "H.264", "UDP", "serial", "Jenkins", "Make", "RTRT", "terminal", "tmux", "Vim", "Neovim",
-    "tree-sitter", "Jira", "Kanban",
+    "FPGA", "H.264", "UDP", "serial", "CI/CD", "Jenkins", { en = "Testing", fr = "Tests" }, { en = "Automation", fr = "Automatisation" },
+    "Make", "RTRT", "terminal", "tmux", "Vim", "Neovim", "tree-sitter",
+    { en = "AI agents", fr = "Agents IA" }, "Jira", "Kanban",
   ]
   related = ["ANSSI"]  # mentioned in the text, outside the stack (skill explorer)
 
@@ -308,12 +309,14 @@ place = "Bordeaux"
   screen = "SCOPE 1GS/s"
   stack = [
     "Python", "Qt", "Bash", "POSIX", "UDP", "serial", "terminal", "JSON", "Jinja", "Elasticsearch",
+    "CI/CD", { en = "Testing", fr = "Tests" }, { en = "Automation", fr = "Automatisation" },
     "Jira", "Scrum", { en = "Project management", fr = "Gestion de projet" },
   ]
 
 [[experience]]
 role = { en = "Software and Validation Engineering Consultant", fr = "Consultant ingénieur logiciel et validation" }
-company = { en = "Capgemini, for Bosch", fr = "Capgemini, pour Bosch" }
+# Altran when I joined, bought by Capgemini
+company = { en = "Altran / Capgemini, for Bosch", fr = "Altran / Capgemini, pour Bosch" }
 dates = { en = "2022 · 10 months", fr = "2022 · 10 mois" }
 place = "Toulouse"
 trips = [{ en = "Abstatt, Germany", fr = "Abstatt, Allemagne" }]
@@ -327,7 +330,7 @@ points = [
 neon = ["RADAR", "C++", "MATLAB", "SAFe", "JENKINS", "JIRA"]
 neon_themes = ["radar", "maths", "testing"]
 screen = "FFT 1024"
-stack = ["C++", "MATLAB", "Bash", "Jenkins", "Visual Studio", "SAFe", "Jira"]
+stack = ["C++", "MATLAB", "Bash", "CI/CD", "Jenkins", { en = "Testing", fr = "Tests" }, { en = "Automation", fr = "Automatisation" }, "Visual Studio", "SAFe", "Jira"]
 
 [[experience]]
 role = { en = "End-of-studies internship", fr = "Stage de fin d'études" }
@@ -382,7 +385,7 @@ stack = [{ en = "Project management", fr = "Gestion de projet" }, "Management", 
 # screenshots of its page's gallery in turns, n side by side.
 [[projects]]
 slug = "maxicom"
-keywords = ["Python", "Bash", "ASCII", "terminal", "tmux", "Vim", "Neovim", "Jira", "Kanban"]
+keywords = [{ en = "AI agents", fr = "Agents IA" }, "Python", "Bash", "ASCII", "terminal", "tmux", "Vim", "Neovim", "Jira", "Kanban"]
 neon_themes = ["serial", "buses", "terminal"]
 screen = "/dev/ttyUSB0"   # the serial console
 film = { still = "plots-live-poster.webp", video = "plots-live.mp4" }
@@ -465,7 +468,15 @@ items = ["ESP-IDF", "FreeRTOS", "Qt", "ROS", "OpenMP", "Flutter", "Unity"]
 
 [[skills]]
 group = { en = "Tools", fr = "Outils" }
-items = ["Git", "Make", "CMake", "Bash", "Jenkins", { label = "Lauterbach TRACE32", match = "TRACE32" }, { label = "MATLAB / Simulink", match = "MATLAB" }, "Elasticsearch", "Jira", "Neovim", { label = { en = "AI agent integration (MCP)", fr = "intégration d'agents IA (MCP)" }, match = "MCP" }]
+items = ["Git", "Make", "CMake", "Bash", { label = "Lauterbach TRACE32", match = "TRACE32" }, { label = "MATLAB / Simulink", match = "MATLAB" }, "Elasticsearch", "Jira", "Neovim"]
+
+[[skills]]
+group = { en = "Testing & CI/CD", fr = "Tests et CI/CD" }
+items = ["CI/CD", "Jenkins", { en = "testing", fr = "tests" }, { en = "automation", fr = "automatisation" }]
+
+[[skills]]
+group = { en = "AI tooling", fr = "Outillage IA" }
+items = [{ en = "AI agents", fr = "agents IA" }, { label = { en = "MCP servers", fr = "serveurs MCP" }, match = "MCP" }, "opencode"]
 
 [[skills]]
 group = { en = "Methods", fr = "Méthodes" }

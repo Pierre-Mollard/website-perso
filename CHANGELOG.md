@@ -6,6 +6,13 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-18
+
+### Changed
+- CV: CI/CD, testing, automation, AI agents, MCP and opencode among the
+  skills, and on the jobs and the project where they were used. The job for
+  Bosch now reads "Altran / Capgemini".
+
 ## [2.2.0] - 2026-12-16
 
 ### Added
