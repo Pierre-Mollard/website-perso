@@ -2,7 +2,7 @@
 # Exact versions so CI and local builds are identical; Dependabot proposes
 # updates (.github/dependabot.yml). Installed by scripts/serve.py into .venv/.
 markdown==3.11.4
-pymdown-extensions==13.1.2  # magiclink: bare URLs and emails become links, like GitHub markdown
+pymdown-extensions==14.0  # magiclink: bare URLs and emails become links, like GitHub markdown
 jinja2==3.1.6
 pillow==13.0.0  # images: their size for the page, and the small WebP copies of the logos
 rjsmin==1.3.0  # the published JavaScript, minified (build.py minify_assets)
