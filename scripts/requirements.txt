@@ -9,4 +9,4 @@ rjsmin==1.3.0  # the published JavaScript, minified (build.py minify_assets)
 rcssmin==1.3.0  # the published CSS, minified
 # needed by the packages above
 markupsafe==3.0.4
-pyyaml==6.0.4
+pyyaml==6.0.5
