@@ -6,6 +6,15 @@ its section below becomes the notes of the GitHub release (see README.md).
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-22
+
+### Changed
+- terminal-anim and esp32-ledstripfx-lib are no longer marked "Work in
+  progress" (nor the latter "in progress" on the CV). The terminal-anim page
+  says that its development is paused.
+- esp32-ledstripfx-lib page: installation and code example updated for the
+  released version (v0.2.0).
+
 ## [2.3.0] - 2026-12-18
 
 ### Changed

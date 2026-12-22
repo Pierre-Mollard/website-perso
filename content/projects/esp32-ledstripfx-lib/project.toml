@@ -5,7 +5,6 @@ name = "esp32-ledstripfx-lib"
 title = ["led", "stripfx"]  # the second part is drawn in the accent colour
 category = "embedded"  # see content/categories.toml
 order = 1  # position in its category (menu, home page)
-status = "wip"  # extracted from another project, still being cleaned up
 language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/esp32-ledstripfx-lib"
 accent = "#f7768e"  # Tokyo Night red
@@ -17,9 +16,9 @@ kind = "features"
 title = { en = "Features", fr = "Fonctionnalités" }
 items = [
   { en = "Effects: solid, rainbow, breathe, blink, colour wipe, chase, spin, pulse, gradient spin", fr = "Effets : couleur unie, arc-en-ciel, respiration, clignotement, balayage, chenillard, rotation, pulsation, dégradé tournant" },
-  { en = "Progress bars: one value (`percent`) or two on the same strip (`dual percent`)", fr = "Barres de progression : une valeur (`percent`) ou deux sur le même ruban (`dual percent`)" },
+  { en = "Progress bars: one value (`percent`) or two on the same strip (`timer`)", fr = "Barres de progression : une valeur (`percent`) ou deux sur le même ruban (`timer`)" },
   { en = "Palettes: rainbow, heat, ocean, French (blue, white, red), or up to 3 colours of your own", fr = "Palettes : arc-en-ciel, chaleur, océan, tricolore (bleu, blanc, rouge), ou jusqu'à 3 couleurs au choix" },
-  { en = "Runs in its own FreeRTOS task at about 60 frames per second; calls only post to a queue, they never block", fr = "Tourne dans sa propre tâche FreeRTOS à environ 60 images par seconde ; les appels ne font que poster dans une file, ils ne bloquent jamais" },
+  { en = "Runs in its own FreeRTOS task, with an adjustable frame rate; calls only post to a queue, they never block", fr = "Tourne dans sa propre tâche FreeRTOS, à une fréquence d'images réglable ; les appels ne font que poster dans une file, ils ne bloquent jamais" },
   { en = "An effect can last a set time, then the previous one comes back (`ledstripfx_set_effect_with_duration`)", fr = "Un effet peut durer un temps donné, puis le précédent revient (`ledstripfx_set_effect_with_duration`)" },
   { en = "Presets read from and written to JSON (cJSON), to store them or set them from an API", fr = "Presets lus et écrits en JSON (cJSON), pour les sauvegarder ou les régler depuis une API" },
 ]
@@ -31,13 +30,16 @@ title = { en = "Add it to an ESP-IDF project", fr = "L'ajouter à un projet ESP-
 window = "bash"
 lines = [
   { en = "# As a component of your project", fr = "# Comme composant de votre projet" },
-  ["cd", "my-project/components"],
-  ["git clone", "https://github.com/Pierre-Mollard/esp32-ledstripfx-lib ledstripfx"],
+  ["cd", "my-project"],
+  ["git submodule add", "https://github.com/Pierre-Mollard/esp32-ledstripfx-lib components/ledstripfx"],
+  "",
+  { en = "# In main/CMakeLists.txt", fr = "# Dans main/CMakeLists.txt" },
+  "# idf_component_register(SRCS \"main.c\" REQUIRES ledstripfx)",
   "",
   { en = "# Then in your code: #include \"ledstripfx.h\"", fr = "# Puis dans votre code : #include \"ledstripfx.h\"" },
-  { en = "# ledstripfx_init(GPIO_NUM_13, 125, 24);  (data pin, brightness, LED count)", fr = "# ledstripfx_init(GPIO_NUM_13, 125, 24);  (broche data, luminosité, nombre de LED)" },
+  "# ledstripfx_config_t config = { .data_pin = GPIO_NUM_13, .num_leds = 24, .brightness = 125 };",
+  "# ESP_ERROR_CHECK(ledstripfx_init(&config));",
   "",
-  ["cd", ".."],
   "idf.py build flash monitor",
 ]
 

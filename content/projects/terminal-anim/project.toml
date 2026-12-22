@@ -4,12 +4,12 @@ name = "terminal-anim"
 title = ["terminal", "-anim"]  # the second part is drawn in the accent colour
 category = "terminal"  # see content/categories.toml
 order = 2  # position in its category (menu, home page)
-status = "wip"  # the library is not quite ready yet
 language = "C"  # for search engines
 github = "https://github.com/Pierre-Mollard/terminal-anim"
 accent = "#bb9af7"  # Tokyo Night purple
 tags = ["C", "cmake", "terminal"]
 subtitle = { en = "A C library to draw in the terminal, with no dependencies. Inspired by Terminal Text Effects.", fr = "Une bibliothèque C pour dessiner dans le terminal, sans dépendances. Inspirée de Terminal Text Effects." }
+description = { en = "A toy project, made to learn how terminals work, in C. Its development is paused indefinitely.", fr = "Un petit projet fait pour apprendre le fonctionnement des terminaux, en C. Son développement est en pause pour une durée indéterminée." }
 
 [[sections]]
 kind = "media"

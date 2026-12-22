@@ -397,7 +397,7 @@ slug = "esp32-ledstripfx-lib"
 keywords = ["RTOS", { en = "Drivers", fr = "Pilotes" }, "Middleware", "POSIX", "Make", "embedded", "Kanban"]
 neon_themes = ["leds", "embedded"]
 screen = "WS2812"   # a rainbow running on a strip
-tags = { en = "C, ESP-IDF, FreeRTOS, in progress", fr = "C, ESP-IDF, FreeRTOS, en cours" }
+tags = { en = "C, ESP-IDF, FreeRTOS", fr = "C, ESP-IDF, FreeRTOS" }
 text = { en = "an ESP-IDF component for animated effects on WS2812 LED strips (rainbow, breathe, chase, progress bars), set up from a C struct or a JSON preset.", fr = "composant ESP-IDF d'effets animés pour rubans LED WS2812 (rainbow, breathe, chase, progress bars), configurables via une struct C ou un preset JSON." }
 
 [[projects]]
